@@ -96,22 +96,18 @@ try{
  await page.mouse.move(0,0)
  await page.waitForTimeout(500)
  assert.equal(await page.locator('[data-rack-module="conversation"]').evaluate(el=>getComputedStyle(el).position),'relative')
- // Resizing mounts a phone voice frame before T3 binds it to the selected thread.
- // Finish that transition before reloading, then wait for the restored conversation.
- const openPhoneVoice=async()=>{
-  await expectPhoneConversation(page)
-  await activate(page.getByRole('button',{name:'Out Loud controls'}))
-  const voice=page.frameLocator('#phone-voice iframe[src*="voice_thread="]')
-  await voice.getByText(`Thread · ${prompt}`,{exact:true}).waitFor()
-  await voice.getByText('Send a message in T3 or pick a thread in Threads first.',{exact:true}).waitFor({state:'hidden'})
- }
  await page.setViewportSize({width:390,height:844})
- await openPhoneVoice()
+ await expectPhoneConversation(page)
  await page.reload({ waitUntil: 'domcontentloaded' })
- await openPhoneVoice()
- await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
- await conversation().getByText('Reading aloud…',{exact:true}).waitFor()
- await activate(conversation().getByRole('button',{name:'Interrupt and listen',exact:true}))
+ await expectPhoneConversation(page)
+ // The native screen can appear before the voice frame binds to the restored thread.
+ const phoneVoice=page.frameLocator('#phone-voice iframe[src*="voice_thread="]')
+ await page.getByRole('button',{name:'Out Loud controls',expanded:false}).click()
+ await phoneVoice.getByText(`Thread · ${prompt}`,{exact:true}).waitFor()
+ await phoneVoice.getByText('Send a message in T3 or pick a thread in Threads first.',{exact:true}).waitFor({state:'hidden'})
+ await activate(phoneVoice.getByRole('button',{name:'Out Loud',exact:true,pressed:false}))
+ await phoneVoice.getByText('Reading aloud…',{exact:true}).waitFor()
+ await activate(phoneVoice.getByRole('button',{name:'Interrupt and listen',exact:true}))
  await wait(()=>contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1)?.active))
  await dictate('A phone voice draft')
  const phoneDraft = conversation().locator('.t3-voice > div').filter({hasText:'A phone voice draft'})
