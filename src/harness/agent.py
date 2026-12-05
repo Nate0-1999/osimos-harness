@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_ai import Agent, PromptedOutput, UsageLimits, capture_run_messages
+from pydantic_ai.agent.wrapper import WrapperAgent
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
@@ -47,7 +50,7 @@ from harness.model_router import (
 from harness.model_router import (
     ModelConfigurationError as ModelConfigurationError,
 )
-from harness.prompt_run import edited_prompt_hint, prompt_agent, with_home_prompts, wording
+from harness.prompt_run import edited_prompt_hint, prompt_snapshot, with_home_prompts, wording
 from harness.pydantic_ai_adapter import (
     MemoryCapability,
     ReturnShareCapability,
@@ -203,6 +206,42 @@ class SeedVerdictResult(ExtractionVerdictDraft):
     omitted_parameter: str | None = None
 
 
+class _PromptAgent(WrapperAgent):
+    """Select static instructions and keep dynamic callbacks in the same run snapshot."""
+
+    def __init__(self, owner, build, ids):
+        self.home = owner.prompt_home
+        self.owner = owner
+        self.build = build
+        self.ids = ids
+        self._cached = None
+
+    @property
+    def wrapped(self):
+        with prompt_snapshot(self.home):
+            words = tuple(wording(key) for key in self.ids)
+            if self._cached is None or self._cached[0] != words:
+                self._cached = words, self.build(self.owner)
+            return self._cached[1]
+
+    @with_home_prompts(lambda agent: agent.home)
+    async def run(self, *args, **kwargs):
+        return await self.wrapped.run(*args, **kwargs)
+
+    @asynccontextmanager
+    async def iter(self, *args, **kwargs):
+        with prompt_snapshot(self.home):
+            async with self.wrapped.iter(*args, **kwargs) as run:
+                yield run
+
+
+def prompt_agent(*ids):
+    def decorate(build):
+        return cached_property(lambda owner: _PromptAgent(owner, build, ids))
+
+    return decorate
+
+
 class HarnessAgent:
     """Own the chat agent, tools-free remember agent, and C.5 usage walls."""
 
@@ -231,7 +270,6 @@ class HarnessAgent:
             request_limit=2,
             total_tokens_limit=settings.run_total_tokens_limit,
         )
-        self._prompt_agents = {}
 
     @prompt_agent("chat.memory")
     def _chat_agent(self):

@@ -111,7 +111,7 @@ export function AgentPrompts() {
       {roles[agent] && <AgentPolicies key={agent} roleFilter={roles[agent]} />}
       <h3>Prompts</h3>
       {agent === 'Chat' && <Button onClick={() => { select('memory/Memory injection'); setOpen('inject.intro') }}>View recalled memory instructions</Button>}
-      {agent === 'Compaction' && <p>This thread’s /compact instructions take priority, then active learned instructions, then the Settings prompt.</p>}
+      {agent === 'Compaction' && <p>{items[side].find(p => p.id === 'compaction.summary')?.fixed_text}</p>}
       {sides.map(s => errors[s] && <p key={s} role="status">{errors[s]}</p>)}
       {!items[side].length && !errors[side] && <p role="status">Loading prompts…</p>}
       {items[side].filter(p => p.agent === agent || (agent === 'Document seeding' && p.id === 'remember.repair')

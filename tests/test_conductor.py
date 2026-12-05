@@ -96,24 +96,31 @@ def _child(child_id: str, surface: str, location: Path, *, blast: str = "leaf") 
     )
 
 
+@pytest.mark.parametrize("home_value", ["configured", "", "  "])
 def test_expansion_refuses_scope_growth_and_worker_brief_carries_the_fence(
     tmp_path: Path,
     monkeypatch,
+    home_value,
 ) -> None:
     """SPEC D.2 114 and P3 require G4 scope subdivision plus the G5 mini-boot."""
 
     from harness.agent_prompts import PROMPTS, HomePrompts
 
-    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path / "ambient"))
+    prompt_home = tmp_path if home_value == "configured" else tmp_path / ".osimos"
+    home_value = str(tmp_path) if home_value == "configured" else home_value
     p = PROMPTS["symphony.assignment"]
-    HomePrompts(tmp_path).save(p, "Inspect this signed assignment", p.digest)
+    HomePrompts(prompt_home).save(p, "Inspect this signed assignment", p.digest)
     allowed = tmp_path / "allowed"
     outside = tmp_path / "outside"
     allowed.mkdir()
     outside.mkdir()
     events: list[dict[str, object]] = []
     with WorkerSupervisor(tmp_path / "supervisor") as supervisor:
-        conductor = Conductor(supervisor=supervisor, event_sink=events.append)
+        conductor = Conductor(
+            supervisor=supervisor, event_sink=events.append, environment={"OSIMOS_HOME": home_value}
+        )
         conductor.claim(_claim(("component/allowed",)))
         with pytest.raises(ScopeExpansionError, match="adds surfaces"):
             conductor.expand((_child("outside", "component/outside", outside),))

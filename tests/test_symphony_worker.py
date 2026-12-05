@@ -399,7 +399,22 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
     }
     (out / "assignment.json").write_text(json.dumps(assignment))
 
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    prompt = PROMPTS["symphony.complete"]
+    guidance = "Include the observed file date."
+    HomePrompts(tmp_path).save(prompt, guidance, prompt.digest)
+    requests = []
+
     async def respond(messages, info):
+        requests.append(
+            [
+                part.content
+                for message in messages
+                for part in message.parts
+                if getattr(part, "part_kind", None) == "user-prompt"
+            ]
+        )
         yield json.dumps(
             {
                 "completed": True,
@@ -444,6 +459,7 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
 
     await symphony_worker.run(out / "assignment.json")
 
+    assert requests and all(any(guidance in part for part in parts) for parts in requests)
     result = json.loads((out / "result.json").read_text())
     assert result["artifacts"] == ["README.md", "README.md (line 1)"]
     assert result["evidence_refs"][2] == "/elsewhere/n.txt"

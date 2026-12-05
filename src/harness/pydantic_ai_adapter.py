@@ -525,13 +525,15 @@ class WorkspaceCapability(Capability[MemoryToolContext]):
         super().__init__(
             id="workspace",
             defer_loading=False,
-            instructions=[wording("chat.workspace")],
             # M4AH walk: type, click, read_page and screenshot sent in one response ran at once,
             # so the read finished before the click; browser steps run one at a time, in order.
             tools=[
                 Tool(function, sequential=function in BROWSER_TOOLS) for function in WORKSPACE_TOOLS
             ],
         )
+
+    def get_instructions(self):
+        return [wording("chat.workspace")]
 
 
 def swarm_delegate(dispatch):

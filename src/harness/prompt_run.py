@@ -78,27 +78,6 @@ def edited(prompt_id):
     return prompt_id in (_current.get() or {})
 
 
-def prompt_agent(*ids):
-    """Reuse a compiled agent until the static instructions it consumes change."""
-
-    def decorate(build):
-        @property
-        @wraps(build)
-        def agent(owner):
-            with prompt_snapshot(owner.prompt_home):
-                edits = _current.get()
-                words = tuple(edits.get(key, {}).get("text") for key in ids)
-                cached = owner._prompt_agents.get(build.__name__)
-                if cached is None or cached[0] != words:
-                    cached = words, build(owner)
-                    owner._prompt_agents[build.__name__] = cached
-                return cached[1]
-
-        return agent
-
-    return decorate
-
-
 def edited_prompt_hint(*ids):
     from harness.agent_prompts import PROMPTS
 

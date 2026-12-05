@@ -443,7 +443,7 @@ class JobScheduler:
 
         state, verdict = "failed", "Workflow did not complete."
         crossings = sealed = None
-        swarm = SwarmRequest(run, self.journal) if run.get("request") else None
+        swarm = SwarmRequest(run, self.journal, home=self.home) if run.get("request") else None
         try:
             if swarm:
                 swarm.edge(run_id, "request", "start")

@@ -281,8 +281,9 @@ PROMPTS = {
             COMPACTION_SUMMARY_PROMPT,
             required=("{messages}",),
             context=(
-                "This thread’s /compact instructions take priority, then the active "
-                "learned instructions, then this default."
+                "This thread’s /compact instructions take priority, then active learned "
+                "instructions, then a saved Harness summary. Otherwise Memory uses "
+                "its extraction summary."
             ),
         ),
         Prompt(

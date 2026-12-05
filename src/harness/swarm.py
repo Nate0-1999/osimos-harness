@@ -37,7 +37,8 @@ _lane: ContextVar[Lane | None] = ContextVar("swarm_lane", default=None)
 
 
 class SwarmRequest:
-    def __init__(self, run, journal):
+    def __init__(self, run, journal, *, home=None):
+        self.home = home
         self.run = run
         self.journal = journal
         self.seq = 0
@@ -90,7 +91,7 @@ class SwarmRequest:
         finally:
             _lane.reset(token)
 
-    @with_home_prompts(lambda _: None)
+    @with_home_prompts(lambda request: request.home)
     async def manage(self, prompt, delegate, **settings):
         pieces = {}
         returns = {}

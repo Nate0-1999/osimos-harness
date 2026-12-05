@@ -55,10 +55,11 @@ def test_upgrading_preserves_manual_compaction_and_retires_the_old_shipped_copy(
     ).manual_instructions
 
 
-def test_saved_workflow_exit_keeps_the_leading_separation():
+@pytest.mark.parametrize("text", ["Finish.", " Finish.", "Finish. ", "  Finish.  ", "\nFinish.\t"])
+def test_saved_workflow_exit_keeps_the_leading_separation(text):
     """P2 / SD-177: an edited exit instruction must not fuse with the saved workflow before it."""
     prompt = PROMPTS["workflow.exit"]
-    assert prompt.render({prompt.id: {"text": "Finish until verified."}}).startswith("\n")
+    assert prompt.render({prompt.id: {"text": text}}) == "\n\nFinish.\n"
 
 
 def test_packaged_prompts_load_under_an_ascii_locale():
@@ -132,13 +133,23 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
     from tests.test_agent_runtime import settings
 
     calls = []
+    saved_row = {"id": "curator.review", "text": "Keep dates."}
     validation = [{"loc": ["body", "text"], "msg": "Required wording"}]
 
     def memory(request):
         calls.append((request.method, request.url.path, request.url.params["principal_id"]))
         if request.method == "GET":
+            if len(calls) == 1:
+                return httpx.Response(200, json=[saved_row])
             return httpx.Response(
-                403, json={"detail": "Only the Palace owner can read agent prompts."}
+                403,
+                headers={"content-type": "application/problem+json"},
+                json={
+                    "type": "about:blank",
+                    "status": 403,
+                    "title": "Forbidden",
+                    "detail": "Only the Palace owner can read agent prompts.",
+                },
             )
         if request.url.path.endswith("/other-owner"):
             return httpx.Response(403, json={"detail": "Only the Palace owner can edit prompts."})
@@ -147,6 +158,8 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
         if request.url.path.endswith("/missing"):
             return httpx.Response(404, json={"detail": "Unknown Memory prompt."})
         payload = json.loads(request.content)
+        if payload["text"] == saved_row["text"]:
+            return httpx.Response(200, json=saved_row)
         if payload["text"] is not None:
             return httpx.Response(422, json={"detail": "Review a finding cannot be blank."})
         return httpx.Response(200, json={"edited": False})
@@ -160,6 +173,12 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
         ) as client:
             root = "/v1/agent-prompts/memory"
             base = {"text": " ", "base_hash": "a" * 64}
+            listed = await client.get(root)
+            assert listed.status_code == 200 and listed.json() == [saved_row]
+            saved = await client.put(
+                root + "/curator.review", json={**base, "text": saved_row["text"]}
+            )
+            assert saved.status_code == 200 and saved.json() == saved_row
             for response, status, msg in (
                 (await client.get(root), 403, "Only the Palace owner can read agent prompts."),
                 (
@@ -179,7 +198,16 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
             assert (
                 await client.put(root + "/curator.review", json={**base, "text": None})
             ).json() == {"edited": False}
-    assert [method for method, _, _ in calls] == ["GET", "PUT", "PUT", "PUT", "PUT", "PUT"]
+    assert [method for method, _, _ in calls] == [
+        "GET",
+        "PUT",
+        "GET",
+        "PUT",
+        "PUT",
+        "PUT",
+        "PUT",
+        "PUT",
+    ]
 
 
 @pytest.mark.asyncio
@@ -247,7 +275,7 @@ async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, mon
     from harness.swarm import SwarmRequest
     from harness.transcript import TranscriptJournal
 
-    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path))
+    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path / "ambient"))
     prompt = PROMPTS["swarm.check"]
     HomePrompts(tmp_path).save(prompt, "Check the dates against the journal.", prompt.digest)
     descriptions = []
@@ -259,10 +287,17 @@ async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, mon
     manager = SwarmRequest(
         {"thread_id": "t", "run_id": "r", "request": {"sender": "local"}},
         TranscriptJournal(tmp_path),
+        home=tmp_path,
     )
     with pytest.raises(ValueError, match="did not accept both"):
         await manager.manage("Review dates", None, model=FunctionModel(reply))
-    assert descriptions == ["Check the dates against the journal."]
+    from harness.prompt_run import prompt_snapshot
+
+    with prompt_snapshot(tmp_path):
+        HomePrompts(tmp_path).save(prompt, "Changed during the run.", prompt.digest)
+        with pytest.raises(ValueError, match="did not accept both"):
+            await manager.manage("Review again", None, model=FunctionModel(reply))
+    assert descriptions == ["Check the dates against the journal."] * 2
 
 
 @pytest.mark.parametrize(
@@ -321,3 +356,94 @@ async def test_model_entry_point_uses_the_configured_prompt(tmp_path, prompt_id)
     else:
         await agent.worker_agent.run("Review", deps=deps)
     assert len(observed) == 1 and "Review the supplied dates." in observed[0]
+
+
+@pytest.mark.parametrize("entry", ["turn runner", "standalone"])
+@pytest.mark.asyncio
+async def test_dynamic_words_and_tool_descriptions_share_the_model_run(tmp_path, entry):
+    """P2 / SD-177: each request sees the same home for instructions and tool descriptions."""
+    from dataclasses import replace
+
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.models.function import FunctionModel
+
+    from harness.agent import HarnessAgent
+    from harness.agent_runtime import PydanticAITurnRunner
+    from harness.memory_gate import _ProgressiveInstructions
+    from harness.memory_panel import ThreadMemoryContextRegistry
+    from harness.pydantic_ai_adapter import WorkspaceCapability
+    from harness.toolset_runtime import LazyStandardToolset
+    from tests.test_agent_runtime import RecordingEmitter, context, settings
+
+    tools = LazyStandardToolset(cwd=tmp_path, workspace_root=tmp_path, agent_id="a", machine_id="m")
+    deps = context(toolset=tools)
+    received = []
+
+    def capture(info):
+        received.append(
+            (
+                info.instructions,
+                next(t.description for t in info.function_tools if t.name == "search_memory"),
+            )
+        )
+
+    def reply(messages, info):
+        capture(info)
+        return ModelResponse(parts=[TextPart("Complete.")])
+
+    async def stream(messages, info):
+        capture(info)
+        yield "Complete."
+
+    agent = HarnessAgent(
+        settings(osimos_home=tmp_path), model=FunctionModel(reply, stream_function=stream)
+    )
+    standalone = agent.chat_agent
+    workspace = WorkspaceCapability()
+    runner = PydanticAITurnRunner(agent, lambda _: deps)
+    try:
+        for revision in ("Monday", "Tuesday"):
+            deps = replace(deps, toolset_enabled=revision == "Monday")
+            emitter = RecordingEmitter()
+            live = _ProgressiveInstructions(
+                thread_id=str(deps.thread_id),
+                prompt="Review.",
+                context=deps,
+                spine=deps.spine,
+                contexts=ThreadMemoryContextRegistry(),
+                model_context_tokens=2000,
+                emit=emitter,
+                on_context_changed=None,
+            )
+            for key in (
+                "chat.memory",
+                "chat.workspace",
+                "chat.location",
+                "chat.disabled",
+                "chat.search",
+            ):
+                prompt = PROMPTS[key]
+                HomePrompts(tmp_path).save(prompt, f"{revision} {key}", prompt.digest)
+            if entry == "turn runner":
+                outcome = await runner.run(
+                    thread_id=str(deps.thread_id),
+                    prompt="Review.",
+                    message_history=(),
+                    emit=emitter,
+                    dynamic_instructions=live,
+                )
+                assert outcome.assistant_text == "Complete."
+            else:
+                await standalone.run(
+                    "Review.",
+                    deps=deps,
+                    capabilities=[workspace] if deps.toolset_enabled else [],
+                    instructions=live.render,
+                )
+            instructions, description = received[-1]
+            workspace_key = "chat.workspace" if deps.toolset_enabled else "chat.disabled"
+            for key in ("chat.memory", "chat.location", workspace_key):
+                assert f"{revision} {key}" in instructions
+            assert description == f"{revision} chat.search"
+    finally:
+        await tools.close()

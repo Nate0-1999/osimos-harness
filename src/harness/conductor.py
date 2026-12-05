@@ -527,7 +527,6 @@ class Conductor:
         self._supervisor = supervisor
         self._event_sink = event_sink
         self._policies = policies or ModelPolicyByBlastRadius()
-        self._prompt_home = (environment or {}).get("OSIMOS_HOME")
         self._environment = _scrub_environment(os.environ if environment is None else environment)
         self._max_retries = max_retries
         self._search_spend_reader = search_spend_reader
@@ -1374,7 +1373,7 @@ class Conductor:
         return self._assignment_words("symphony.search", assignment)
 
     def _assignment_words(self, prompt_id, assignment):
-        with prompt_snapshot(self._prompt_home):
+        with prompt_snapshot(Path(self._environment["OSIMOS_HOME"])):
             return wording(
                 prompt_id,
                 standing=wording("symphony.brief").rstrip(),
