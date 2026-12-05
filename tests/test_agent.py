@@ -305,6 +305,7 @@ def structured_sequence_model(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_background_memory_jobs_follow_the_live_chat_policy(monkeypatch) -> None:
     """F196 / FL-154: seed splitting and seed verdicts must not escape the role pin."""
     configured = settings(model_policy_chat="pinned:openai:chosen")
@@ -346,6 +347,7 @@ async def test_background_memory_jobs_follow_the_live_chat_policy(monkeypatch) -
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("broker", [False, True])
+@pytest.mark.usefixtures("memory_package")
 async def test_seed_verdict_recovers_from_named_parameter_refusal(broker) -> None:
     """ADR-022: a provider rejecting temperature must still return a reviewable seed verdict."""
     from pydantic_ai.exceptions import ModelHTTPError
@@ -651,6 +653,7 @@ async def test_chat_executes_adopted_workspace_tool_inside_the_existing_owner_lo
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_label_agent_is_separate_and_has_no_tools() -> None:
     """ADR-013 is defended by verifying that label agent is separate and has no tools; this
     prevents drift in the agent composition and explicit model boundary.
@@ -676,6 +679,7 @@ async def test_label_agent_is_separate_and_has_no_tools() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_remember_splitter_is_tools_free_and_lossless_by_instruction() -> None:
     """F027, A-049, v2.133 and SPEC B.6 rule 12 are defended here.
     The semantic splitter is a separate tools-free boundary; the application keeps the source.
@@ -744,6 +748,7 @@ async def test_empty_remember_command_is_visible_and_does_not_call_model_or_spin
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_allows_framework_metadata_retry_within_run_limits() -> None:
     """F075: a structured-output retry must not hit a bespoke one-request budget."""
     calls = []
@@ -773,6 +778,7 @@ async def test_remember_allows_framework_metadata_retry_within_run_limits() -> N
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_uses_selected_model_once_without_tools_and_maps_project_user_fact() -> None:
     """F046/F041 and ADR-005 require remember to inherit the trusted thread project while
     the metadata call remains tools-free and on the explicit selected model.
@@ -830,6 +836,7 @@ async def test_remember_uses_selected_model_once_without_tools_and_maps_project_
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_m3fd_long_single_fact_shortens_without_splitting() -> None:
     """SPEC B.6 / SD-062: length alone never turns one fact into a split family."""
     source = ("The verification release color is amber. " * 30).strip()
@@ -855,6 +862,7 @@ async def test_m3fd_long_single_fact_shortens_without_splitting() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("invalid_draft", ["over-cap", "malformed"])
+@pytest.mark.usefixtures("memory_package")
 async def test_over_cap_single_fact_uses_remaining_request_to_finish_shortening(
     invalid_draft: str,
 ) -> None:
@@ -889,6 +897,7 @@ async def test_over_cap_single_fact_uses_remaining_request_to_finish_shortening(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stalled_requests", [1, 2])
+@pytest.mark.usefixtures("memory_package")
 async def test_long_remember_retries_a_stall_without_exceeding_its_budget(
     stalled_requests: int,
 ) -> None:
@@ -937,6 +946,7 @@ async def test_long_remember_retries_a_stall_without_exceeding_its_budget(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_m3fd_two_short_facts_split_even_below_body_cap() -> None:
     """SPEC B.6 / SD-062: fact count, not paragraph length, determines a split."""
     source = "Release color is amber. Review day is Tuesday."
@@ -974,6 +984,7 @@ async def test_m3fd_two_short_facts_split_even_below_body_cap() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_two_short_facts_joined_by_a_semicolon_are_saved() -> None:
     """M3EX-16 / F080: "a; b." saves as "a." and "b."; the separator is not a changed fact."""
     source = "Web tests run with npm test; Python tests run with pytest -q."
@@ -1011,6 +1022,7 @@ async def test_two_short_facts_joined_by_a_semicolon_are_saved() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_oversized_multi_claim_uses_one_atomic_split_with_exact_source() -> None:
     """F027, A-049, A-050, ADR-022, and SPEC B.6 rule 12 are defended here.
     An oversized multi-claim source must become one linked atomic request with exact provenance.
@@ -1094,6 +1106,7 @@ async def test_a049_oversized_multi_claim_uses_one_atomic_split_with_exact_sourc
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_overlong_label_single_claim_reuses_exact_source_through_ordinary_create() -> (
     None
 ):
@@ -1136,6 +1149,7 @@ async def test_a049_overlong_label_single_claim_reuses_exact_source_through_ordi
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_single_atomic_oversized_claim_is_saved_after_three_repairs() -> None:
     """SPEC C.6 / v2.133 / FL-002: repairs that never fit still save the shortest valid form; the
     fact is never refused."""
@@ -1169,6 +1183,7 @@ async def test_a049_single_atomic_oversized_claim_is_saved_after_three_repairs()
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a050_single_fitting_candidate_never_persists_excluded_operation_text() -> None:
     """F027, A-050, v2.133: the saved fact leaves out the directions about remembering it."""
     source = "Remember this: The observatory ledger has a silver cover."
@@ -1200,6 +1215,7 @@ async def test_a050_single_fitting_candidate_never_persists_excluded_operation_t
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a050_label_triggered_single_candidate_is_saved_not_refused() -> None:
     """SPEC C.6 / v2.133: a draft the code checks pass is saved; never a bare refusal."""
     source = "The lantern is east, and the separate ledger is silver."
@@ -1228,6 +1244,7 @@ async def test_a050_label_triggered_single_candidate_is_saved_not_refused() -> N
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_split_near_similar_copy_never_offers_nonexistent_force() -> None:
     """F027, A-049, ADR-022, and SPEC B.6 rule 12 are defended here.
     An atomic split 200 names the no-write result and a lawful remedy without a force fiction.
@@ -1302,6 +1319,7 @@ async def test_a049_split_near_similar_copy_never_offers_nonexistent_force() -> 
         ),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_imperfect_split_draft_is_repaired_in_code_and_saved(
     candidates: list[dict[str, object]],
 ) -> None:
@@ -1339,6 +1357,7 @@ async def test_a049_imperfect_split_draft_is_repaired_in_code_and_saved(
         ("first line\nsecond line", "generated label was not one line"),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_invalid_generated_label_is_rejected_without_calling_spine(
     label: str, expected: str
 ) -> None:
@@ -1371,6 +1390,7 @@ async def test_invalid_generated_label_is_rejected_without_calling_spine(
         (["one", "   "], ["one", "editor"]),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_f165_generated_keywords_that_break_the_rule_are_retried_then_trimmed(
     keywords: list[str], saved: list[str]
 ) -> None:
@@ -1393,6 +1413,7 @@ async def test_f165_generated_keywords_that_break_the_rule_are_retried_then_trim
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_f165_the_flags_refused_sentence_is_remembered() -> None:
     """F165 is defended by verifying that the exact /remember the walk saw refused is saved when
     both generations break the keyword rule: the first five distinct terms are kept.
@@ -1424,6 +1445,7 @@ async def test_f165_the_flags_refused_sentence_is_remembered() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_f165_a_fact_too_short_to_file_is_refused_with_a_way_on() -> None:
     """F165 is defended by verifying that a one-word fact, which cannot carry two distinct
     keywords (A-049), is refused with words the person can act on and nothing is saved.
@@ -1476,6 +1498,7 @@ def problem_error() -> SpineProblemError:
     ],
     ids=["similar", "label", "problem", "transport"],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_failures_are_truthful_visible_non_success(
     outcome: CreatedMemoryResponse | SimilarMemoriesResponse | SpineClientError,
     expected: str,
@@ -1503,6 +1526,7 @@ async def test_remember_failures_are_truthful_visible_non_success(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_hard_duplicate_records_plain_reinforcement() -> None:
     """F038, SPEC C.4 v2.14, and B.6 r12 require `/remember` hard duplicates to
     become one auditable reinforcement instead of raw transport JSON.
@@ -1548,6 +1572,7 @@ async def test_remember_hard_duplicate_records_plain_reinforcement() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_two_clause_resave_reinforces_whole_before_splitting() -> None:
     """M3MQ / F158: metadata must not split a fact that already exists whole."""
     body = "Use tabs. Run the checks before committing."
@@ -1568,6 +1593,7 @@ async def test_two_clause_resave_reinforces_whole_before_splitting() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_near_duplicate_guides_edit_without_transport_details() -> None:
     """M4MW and SPEC C.4 require the similarity and explicit save-anyway choice;
     displaying the choice must never itself authorize a force write.
@@ -1648,6 +1674,7 @@ async def test_near_miss_remember_commands_are_ordinary_chat(ordinary_text: str)
     "verdict,targets",
     [("merge", [str(SPLIT_SOURCE_ID)]), ("new", [str(MEMORY_ID)]), ("merge", [])],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_extraction_cannot_invent_write_targets(verdict, targets) -> None:
     """ADR-022: model-generated extraction decisions cannot write outside reviewed neighbors.
     M3EX-22: an unusable verdict becomes the owner's new card instead of failing the archive.
@@ -1677,6 +1704,7 @@ async def test_extraction_cannot_invent_write_targets(verdict, targets) -> None:
         ({"keywords": ["same", "SAME"]}, "seed splitter produced invalid keywords"),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 async def test_seed_draft_walls_fail_before_returning_a_write_batch(update, message: str) -> None:
     """A-033 / ADR-022: an invalid generated seed must not become an approved write batch. M3GD /
     SPEC B.6 r14: exercised refusals: "seed splitter produced an invalid label"; "seed
@@ -1695,6 +1723,7 @@ async def test_seed_draft_walls_fail_before_returning_a_write_batch(update, mess
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_an_over_cap_seed_child_goes_back_through_the_seed_prompt() -> None:
     """SPEC C.6 / v2.133: document ingest shares the check loop; an over-cap child is split
     finer."""
@@ -1725,6 +1754,7 @@ async def test_an_over_cap_seed_child_goes_back_through_the_seed_prompt() -> Non
     )
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_the_code_check_names_each_rule_a_fact_breaks() -> None:
     """SPEC C.6 / v2.133: fits the cap, names its own subject, one claim — checked in code."""
     assert fact_problems("The release color is amber.", 128) == []
@@ -1738,6 +1768,7 @@ def test_the_code_check_names_each_rule_a_fact_breaks() -> None:
     ]
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_compaction_prompt_has_the_owners_shape_and_no_count_cap() -> None:
     """SPEC C.6 / v2.133 / SD-083: a normal agentic compaction prompt; the five-fact cap and
     'prefer zero candidates' are gone."""
@@ -1756,6 +1787,7 @@ def test_compaction_prompt_has_the_owners_shape_and_no_count_cap() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a_remembered_fact_leaning_on_a_pronoun_is_repaired_before_the_palace(
     tmp_path,
 ) -> None:
@@ -1803,6 +1835,7 @@ async def test_a_remembered_fact_leaning_on_a_pronoun_is_repaired_before_the_pal
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a_fact_carrying_a_secret_never_reaches_the_palace() -> None:
     """SPEC C.6 / v2.133 (owner 2026-10-07, the planted secret 3/3): a credential goes back
     with the rule; a fact that was only the secret is withdrawn, any left is replaced."""
@@ -1845,6 +1878,7 @@ def label_model() -> TestModel:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_unreached_remember_waits_in_the_outbox_and_replays_through_the_palace(
     tmp_path,
 ) -> None:
@@ -1874,6 +1908,7 @@ async def test_unreached_remember_waits_in_the_outbox_and_replays_through_the_pa
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a_remember_that_may_have_landed_still_fails_loudly(tmp_path) -> None:
     """A-079 / F165: after a timeout the Palace may hold the fact, so a resend could count it
     twice (owner, FL-173); the outbox takes only what never reached the Palace.
@@ -1897,6 +1932,7 @@ async def test_a_remember_that_may_have_landed_still_fails_loudly(tmp_path) -> N
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a_queued_remember_has_passed_the_check_and_carries_no_secret(tmp_path) -> None:
     """A-079 / v2.133: the outbox holds only what the check before the Palace let through, so
     a credential the check withdrew never waits on this machine for the Palace.

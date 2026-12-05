@@ -41,3 +41,56 @@ def test_tokenless_daemon_starts_without_palace_workers(tmp_path, monkeypatch):
         assert client.get("/v1/capabilities").json()["memory"] is False
         assert "curator" not in client.get("/v1/model-policies").json()["policies"]
     assert not (tmp_path / "local-copy.sqlite3").exists()
+
+
+@pytest.mark.asyncio
+async def test_standalone_compaction_summarizes_with_chat_model_and_keeps_tail(tmp_path):
+    """SD-178 / SPEC D.2 153 keeps summary and recent history when Memory is absent."""
+    from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
+    from pydantic_ai.models.function import FunctionModel
+    from pydantic_ai.usage import RunUsage
+
+    from harness.pydantic_harness_adapter import MemoryCompaction
+    from harness.transcript import TranscriptJournal
+    from tests.test_agent_runtime import RecordingEmitter, context
+
+    prompts = []
+
+    def summarize(messages, info):
+        prompts.append(str(messages))
+        return ModelResponse([TextPart("The old notebook is checked.")])
+
+    journal = TranscriptJournal(tmp_path / "transcripts")
+    compactor = MemoryCompaction(None, RecordingEmitter(), window=1024, journal=journal)
+    history = [
+        ModelRequest([UserPromptPart("Old notebook. " * 150)]),
+        ModelResponse([TextPart("Checked. " * 100)]),
+        ModelRequest([UserPromptPart("Keep this recent question.")]),
+    ]
+    shortened = await compactor.manual(
+        history, model=FunctionModel(summarize), deps=context(), usage=RunUsage()
+    )
+    assert len(prompts) == 1 and "Old notebook" in prompts[0]
+    assert "The old notebook is checked." in str(shortened) and history[-1] in shortened
+    assert compactor.completed
+
+
+@pytest.mark.asyncio
+async def test_standalone_saved_daily_limit_pauses_before_provider_call(tmp_path):
+    """SD-178 / SPEC B.6 keeps an existing daily spend limit enforceable without the Palace."""
+    import asyncio
+    from decimal import Decimal
+
+    from harness.spend_walls import SpendLimits, SpendWalls
+    from tests.test_agent_runtime import RecordingEmitter
+
+    path = tmp_path / "spend-walls.json"
+    path.write_text(SpendLimits(day_usd=Decimal("1")).model_dump_json())
+    walls = SpendWalls(path, None, None)
+    emitter = RecordingEmitter()
+    with walls.bind(emitter.run_id, emitter):
+        task = asyncio.create_task(walls.check_current())
+        await asyncio.sleep(0)
+        assert not task.done() and "Connect Memory" in emitter.events[0]["reason"]
+        await walls.configure(SpendLimits())
+        await asyncio.wait_for(task, 1)

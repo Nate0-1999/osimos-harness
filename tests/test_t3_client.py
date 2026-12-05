@@ -266,6 +266,7 @@ async def test_native_stream_emits_partial_words_and_declines_once():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_subscription_answer_preserves_owner_text_in_stream_and_journal(tmp_path):
     """A-095: source identity stays private while code and user-supplied addresses round-trip."""
     from unittest.mock import AsyncMock

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from harness import memory_installed
 from harness.envelope import ImageInput
 from harness.extraction import ExtractionIdleScheduler, ExtractionService
 from harness.spine_client import (
@@ -16,6 +17,9 @@ from harness.spine_client import (
     SpineTransportError,
 )
 from harness.transcript import TranscriptJournal
+
+if memory_installed():
+    from spine.extraction.contracts import ConversationResult
 
 ITEM_UID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 MEMORY_ID = UUID("60000000-0000-4000-8000-000000000001")
@@ -34,7 +38,7 @@ class FakeSpine:
         self.requests.append(request)
         if self.fail_create:
             raise SpineTransportError
-        return pytest.importorskip("spine.extraction.contracts").ConversationResult(
+        return ConversationResult(
             thread=request.thread, tail=request.tail, cards=[], duplicate_count=1
         )
 
@@ -103,6 +107,7 @@ def _journal(root: Path, thread_id: str, now: datetime) -> TranscriptJournal:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_archive_reads_durable_transcript_and_is_idempotent_per_tail(tmp_path: Path) -> None:
     """A-033 is defended by verifying that archive reads durable transcript and is idempotent
     per tail; this prevents drift in the thread extraction trigger and idempotency contract.
@@ -139,6 +144,7 @@ async def test_archive_reads_durable_transcript_and_is_idempotent_per_tail(tmp_p
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_archive_exposes_only_compact_image_metadata_to_extraction(tmp_path: Path) -> None:
     """A-052 is defended by proving extraction sees the compact image view but never the
     attachment bytes; this prevents durable image data from being copied into model prompts.
@@ -189,6 +195,7 @@ async def test_archive_exposes_only_compact_image_metadata_to_extraction(tmp_pat
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_idle_scheduler_uses_same_archive_path(tmp_path: Path) -> None:
     """A-033 is defended by verifying that idle scheduler uses same archive path; this prevents
     drift in the thread extraction trigger and idempotency contract.
@@ -213,6 +220,7 @@ async def test_idle_scheduler_uses_same_archive_path(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_archive_transport_failure_stays_loud_without_exact_candidate(
     tmp_path: Path,
 ) -> None:
@@ -287,6 +295,7 @@ async def test_startup_backfill_sends_each_thread_project_and_survives_an_older_
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_archive_waits_for_memory_and_keeps_a_timed_out_tail(tmp_path):
     """A-033 and A-079 keep a slow archive retryable without running the host model."""
     import httpx
@@ -315,6 +324,7 @@ async def test_archive_waits_for_memory_and_keeps_a_timed_out_tail(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_idle_relay_submits_only_the_retained_branch_after_a_rewind(tmp_path):
     """A-033 and A-057 apply the stored transcript's idle rule when backup is off."""
     thread = uuid4()
@@ -343,6 +353,7 @@ async def test_idle_relay_submits_only_the_retained_branch_after_a_rewind(tmp_pa
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_daemon_archive_names_a_missing_memory_key(tmp_path):
     """A-033 gives the owner the missing setting and leaves archive eligible."""
     import httpx

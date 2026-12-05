@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
-from harness import symphony_worker
+from harness import memory_installed, symphony_worker
 from harness.pydantic_harness_adapter import PydanticHarnessToolset
 from harness.spine_client import InjectPrepareResponse, MemoryAllocation, SpineTransportError
 from harness.symphony_context import COMPONENT_REGISTRY, WorkerContext, write_json
@@ -67,7 +67,7 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
     }
     (tmp_path / "JUDGE_SESSION.json").write_text(json.dumps(session))
     (tmp_path / "JUDGE_BRIEF.json").write_text(json.dumps(brief))
-    (tmp_path / "env").write_text("SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\n")
+    (tmp_path / "env").write_text("OSIMOS_PALACE_MODE=standalone\nPRINCIPAL_ID=verification-test\n")
     assignment = {
         "stage": "judge",
         "brief": "Judge the result",
@@ -381,7 +381,8 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
     out.mkdir()
     # The chat's per-run caps must not stop a worker below the signed walls.
     (out / "env").write_text(
-        "SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\nRUN_TOTAL_TOKENS_LIMIT='1'\n"
+        ("" if memory_installed() else "OSIMOS_PALACE_MODE=standalone\n")
+        + "SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\nRUN_TOTAL_TOKENS_LIMIT='1'\n"
     )
     assignment = {
         "stage": "completion",
@@ -421,7 +422,7 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
                 "claims": ["README.md written"],
                 "evidence_refs": [f"{attempt}/README.md", "README.md (line 1)", "/elsewhere/n.txt"],
                 "uncertainties": [],
-                "memories": [],
+                **({"memories": []} if memory_installed() else {}),
             }
         )
 

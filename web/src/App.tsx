@@ -377,6 +377,7 @@ function App() {
     return () => { live = false }
   }, [isRemoteModule])
   const isRegressionFixture = useVerifiedRegressionFixture(!isRemoteModule)
+  if (isRemoteModule && !moduleAvailable(requestedModule)) return null
   if (isRemoteModule) {
     return (
       <>
@@ -533,7 +534,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const drawerModule = rackDrawerModule(selection)
   const dismissibleOverlay = drawerModule !== null && drawerModule in DISMISSIBLE_OVERLAY_CLASSES
     ? drawerModule as DismissibleOverlayModuleId
@@ -2180,6 +2181,7 @@ function ThreadsModule() {
   // TASTE-07 / M3W5B-34: a scheduled job's runs belong to the Jobs module, which opens them.
   const [jobThreadIds, setJobThreadIds] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
+    if (!memoryAvailable) return
     query.query({ resource: 'jobs', as_of: 'now' }).then((result) => {
       const runs = (result.data as { runs?: { thread_id?: unknown }[] } | null)?.runs ?? []
       setJobThreadIds(new Set(runs.flatMap((run) => typeof run.thread_id === 'string' ? [run.thread_id] : [])))
@@ -2665,7 +2667,7 @@ function ChatModule() {
     message.role === 'assistant' &&
     message.events.some((event) => event.event_kind === 'compaction_completed')
   )?.message_id
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const queuedPrompts = selectedThread?.queuedPrompts ?? []
   const awaitingSnapshot = selectedThread?.awaitingSnapshot ?? true
   // WALL attention: C.6 / H7 holds sends at the reviewed gate and snapshot boundary.
@@ -3828,7 +3830,7 @@ function GateModule() {
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const activeRun = selectedThread?.activeRun ?? null
   if (openGate === null) {
     return null
@@ -3957,7 +3959,7 @@ export function MessageRow({
       {message.events.filter((event) => event.event_kind === 'human_interjection').map((event, index) => (
         <p key={`steering-${index}`}><strong>You interjected:</strong> {String(event.instruction)}</p>
       ))}
-      {message.events.some((event) => event.event_kind === 'compaction_completed') && (
+      {memoryAvailable && message.events.some((event) => event.event_kind === 'compaction_completed') && (
         <CompactionRecord threadId={threadId} runId={message.run_id} />
       )}
       {message.events.filter((event) => event.event_kind === 'worker_return').map((event, index) => (

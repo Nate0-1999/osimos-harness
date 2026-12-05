@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from harness.daemon import _build_web, create_dev_app
-from harness.onboarding import require_writable_working_folder
+from harness.onboarding import check_profile_package, osimos_home, require_writable_working_folder
 from harness.private_link import protect_entry
 
 BUNDLED_WEB_DIST = Path(__file__).with_name("_web")
@@ -72,6 +72,7 @@ def _runtime_web_assets() -> tuple[Path, str | None]:
 def create_app() -> FastAPI:
     """Compose the owner app from installed or canonical source assets."""
 
+    check_profile_package(osimos_home())
     require_writable_working_folder()
     web_dist, missing_web_message = _runtime_web_assets()
     app = create_dev_app(

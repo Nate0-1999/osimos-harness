@@ -60,11 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SPINE_URL",
         help="connect this daemon to an existing remote Palace",
     )
-    init.add_argument("--offline", action="store_true", help="use a local Palace and local models")
+    init.add_argument(
+        "--offline", action="store_true", help="use local models without a provider key"
+    )
     init.add_argument("--local-model", default="qwen3:1.7b")
     init.add_argument("--embedding-model", default="qwen3-embedding:4b")
     init.add_argument("--model-url", default="http://127.0.0.1:11434/v1")
-    up = commands.add_parser("up", help="start Osimos for the configured Palace")
+    up = commands.add_parser("up", help="start Harness and any configured Palace")
     up.add_argument(
         "--no-open",
         action="store_true",

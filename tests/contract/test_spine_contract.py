@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from harness import memory_installed
 from harness.envelope import StopReason, generate_ulid
 from harness.memory_gate import MemoryGateTurnRunner
 from harness.memory_panel import ThreadMemoryContextRegistry
@@ -32,7 +33,11 @@ from harness.spine_client import (
 )
 from harness.tools_memory import MemoryToolContext
 
-pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
+pytestmark = [
+    pytest.mark.contract,
+    pytest.mark.asyncio,
+    pytest.mark.skipif(not memory_installed(), reason="Live Palace contract"),
+]
 
 HARD_SOURCE = "A contract test must reject an exact duplicate memory body."
 HARD_CANDIDATE = HARD_SOURCE

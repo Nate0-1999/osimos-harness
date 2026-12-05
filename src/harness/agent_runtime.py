@@ -329,17 +329,6 @@ class PydanticAITurnRunner:
                 excluded_memory_ids=frozenset(excluded_memory_ids),
                 boundary_review=review_boundary,
             )
-            if is_remember and context.spine is None:
-                message = "Connect Memory to use /remember."
-                await emit.event({"event_kind": "remember_refused"})
-                await emit.text(message)
-                return TurnOutcome(
-                    StopReason.END_TURN,
-                    prior_history,
-                    UsageSnapshot(),
-                    assistant_text=message,
-                    model_visible=False,
-                )
             if (target := move_command_text(prompt)) is not None:
                 # Codex M3W5A-03: a bare /move moves, or says why it cannot; the model never
                 # narrates a move it did not make.

@@ -94,7 +94,7 @@ from harness.recipe_graph import RecipeGraphSnapshot
 from harness.resources import ResourceWatch
 from harness.run_loop import ProjectBindingConflict, PromptIdConflict, RunLoop, ThreadWorkspaceMoved
 from harness.run_protocol import RunEmitter, TurnOutcome, UsageSnapshot
-from harness.seed import SeedIngestionService, SeedUploadRequest
+from harness.seed import SeedUploadRequest
 from harness.seed_jump_start import AgentFileOffers, discover_agent_files
 from harness.spend import cache_savings
 from harness.spend_walls import SpendLimits, SpendWalls
@@ -1248,7 +1248,9 @@ def create_dev_app(
     local_copy = PalaceMirror(home / "local-copy.sqlite3")
     outbox = MemoryOutbox(home / "memory-outbox", ids=factory) if memory else None
     spend_walls = SpendWalls(
-        home / "spend-walls.json", owned_spine, lambda: owned_spine.spend_table()
+        home / "spend-walls.json",
+        owned_spine,
+        owned_spine.spend_table if hasattr(owned_spine, "spend_table") else None,
     )
     resource_watch = ResourceWatch(home)
 
@@ -1563,12 +1565,6 @@ def create_dev_app(
         await owned_symphony_experience.restore(loop.symphony_stack_events())
         await remove_finished_worktrees()
 
-    seed_ingestion = SeedIngestionService(
-        agent=owned_agent,
-        spine=owned_spine,
-        principal_id=principal_id,
-        machine_id=machine_id,
-    )
     idle_extraction = ExtractionIdleScheduler(extraction, journal)
 
     job_scheduler = JobScheduler(
@@ -1814,6 +1810,8 @@ def create_dev_app(
             role: Literal["chat", "subagent", "judge", "curator", "extractor"],
             body: AgentPolicyUpdate,
         ):
+            if not memory and role in {"curator", "extractor"}:
+                raise HTTPException(404, "Memory is not connected.")
             try:
                 parsed = parse_model_policy(body.policy)
                 if str(parsed.value).startswith("subscription:"):
@@ -2245,6 +2243,8 @@ def create_dev_app(
 
         @app.get("/v1/threads/{thread_id}/thread-end")
         async def thread_end(thread_id: UUID) -> ThreadEndResult:
+            if not memory:
+                raise HTTPException(404, "Memory is not connected.")
             current = journal.current_thread(str(thread_id))
             messages = current.messages if current else ()
             final_post = ""
@@ -2284,6 +2284,18 @@ def create_dev_app(
                     "ETag": f'"{attachment.view.sha256}"',
                 },
             )
+
+        if not memory:
+            return
+
+        from harness.seed import SeedIngestionService
+
+        seed_ingestion = SeedIngestionService(
+            agent=owned_agent,
+            spine=owned_spine,
+            principal_id=principal_id,
+            machine_id=machine_id,
+        )
 
         @app.post("/v1/approval-queue/{item_uid}/decisions")
         async def decide_queue_item(
@@ -2376,6 +2388,8 @@ def create_dev_app(
     def configure_visualization_routes(app: FastAPI) -> None:
         @app.post("/v1/rack/compaction-backtest")
         async def backtest_compaction(request: Request) -> dict:
+            if not memory:
+                raise HTTPException(404, "Memory is not connected.")
             body = await request.json()
             return await owned_spine.compaction_backtest(
                 body.get("memory_size"), body.get("preview", False)
@@ -2410,17 +2424,17 @@ def create_dev_app(
         envelope_factory=factory,
         vitals_snapshot_reader=read_vitals_snapshot,
         thread_vitals_snapshot_reader=read_thread_vitals_snapshot,
-        spend_table_snapshot_reader=read_spend_table_snapshot,
+        spend_table_snapshot_reader=read_spend_table_snapshot if memory else None,
         model_policy_reader=explain_model_policy,
-        memory_graph_reader=read_memory_graph,
-        scorer_console_reader=read_scorer_console,
-        scorer_config_writer=force_scorer,
-        scorer_simulator=simulate_scorer,
-        scorer_auditioner=audition_scorer,
-        scorer_retrainer=retrain_scorer,
-        scorer_job_starter=start_retrain_job,
-        scorer_job_reader=read_retrain_job,
-        scorer_proposal_activator=activate_scorer,
+        memory_graph_reader=read_memory_graph if memory else None,
+        scorer_console_reader=read_scorer_console if memory else None,
+        scorer_config_writer=force_scorer if memory else None,
+        scorer_simulator=simulate_scorer if memory else None,
+        scorer_auditioner=audition_scorer if memory else None,
+        scorer_retrainer=retrain_scorer if memory else None,
+        scorer_job_starter=start_retrain_job if memory else None,
+        scorer_job_reader=read_retrain_job if memory else None,
+        scorer_proposal_activator=activate_scorer if memory else None,
         context_window_reader=context_windows.snapshot,
         overwhelm_reader=overwhelm.snapshot,
         recipe_graph_reader=owned_symphony_experience.recipe_snapshot,

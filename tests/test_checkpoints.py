@@ -187,7 +187,7 @@ def test_checkpoint_limits_reach_the_daemon(tmp_path, monkeypatch):
     settings = HarnessSettings(
         _env_file=None,
         osimos_home=tmp_path,
-        spine_token="local-fixture",
+        osimos_palace_mode="standalone",
         chat_model="local:recorded",
     )
     captured = {}
