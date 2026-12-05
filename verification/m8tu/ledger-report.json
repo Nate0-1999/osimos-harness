@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "81b8f38464e70c9f2cd8cf74986ed9ec0d28e3f6",
-      "head": "eec4113ad802b2137d722038bc4d82251a4a0426"
+      "head": "d649395ce098279d2389664178db32f557b302be"
     }
   ],
   "unmapped": {
@@ -17,13 +17,13 @@
     "harness/tests/test_cli.py": "CLI regression or adoption-test fixture isolation. No separately shipped feature.",
     "harness/tests/test_home_adoption.py": "CLI regression or adoption-test fixture isolation. No separately shipped feature.",
     "harness/verification/m8tu/FL-120.png": "Verification evidence for report 405. No product behavior.",
+    "harness/verification/m8tu/SHA256SUMS": "Packet coverage record and evidence integrity.",
+    "harness/verification/m8tu/ledger-report.json": "Packet coverage record and evidence integrity.",
     "harness/web/dist/assets/index--dCa9aZR.css": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk.",
     "harness/web/dist/assets/index-BLKTp2GQ.css": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk.",
     "harness/web/dist/assets/index-DMYk9Dkk.js": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk.",
     "harness/web/dist/assets/index-dVWpl5sA.js": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk.",
-    "harness/web/dist/index.html": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk.",
-    "harness/verification/m8tu/ledger-report.json": "Packet coverage record and evidence integrity.",
-    "harness/verification/m8tu/SHA256SUMS": "Packet coverage record and evidence integrity."
+    "harness/web/dist/index.html": "Generated release assets for the Conversation fallback exercised by FL-120 and the installed-wheel walk."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
