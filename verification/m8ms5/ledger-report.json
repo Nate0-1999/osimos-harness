@@ -7,28 +7,35 @@
     {
       "repo": "harness",
       "base": "dd3583ae35e662e8e71d20eea03998b2659786e5",
-      "head": "608c4ff21c7d63da9eb7af2238a8ad0c58658a29"
+      "head": "042bca62b61d02b2ee98968c87297e7c6de6bb1d"
     }
   ],
   "unmapped": {
     "harness/DECISIONS.md": "Records how prompt edits take effect for the next run.",
     "harness/src/harness/agent_prompts.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
+    "harness/src/harness/fixed_prompts.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
     "harness/src/harness/prompt_run.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
     "harness/src/harness/swarm.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
     "harness/src/harness/symphony_context.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
-    "harness/tests/prompt_default_hashes.json": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/src/harness/t3_turn.py": "Harness reads the saved instructions for the agent named in the inventory in report 403.",
+    "harness/tests/prompt_defaults.json": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/tests/test_agent.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
     "harness/tests/test_agent_prompts.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/tests/test_compaction.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/tests/test_conductor.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
     "harness/tests/test_spine_client.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/tests/test_symphony_worker.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
     "harness/verification/m3fp/browser_check.mjs": "Existing browser fixture now reaches the model policies through the Agents tab.",
+    "harness/verification/m8ms5/FL-199.png": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
+    "harness/verification/m8ms5/SHA256SUMS": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
+    "harness/verification/m8ms5/ledger-report.json": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
     "harness/web/dist/assets/index--dCa9aZR.css": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/assets/index-BHddeFyS.css": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/assets/index-C-6pwkxq.js": "Packaged build of the Settings editor exercised by the browser.",
-    "harness/web/dist/assets/index-C62Rpxde.js": "Packaged build of the Settings editor exercised by the browser.",
+    "harness/web/dist/assets/index-C6g4LCEj.js": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/index.html": "Packaged build of the Settings editor exercised by the browser.",
-    "harness/web/tests/m3dkDeckSource.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
-    "harness/verification/m8ms5/SHA256SUMS": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
-    "harness/verification/m8ms5/ledger-report.json": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
-    "harness/verification/m8ms5/FL-199.png": "Packet report, screenshots, checksum or coverage evidence for the Settings walk."
+    "harness/web/tests/agentPrompts.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/web/tests/m3dkDeckSource.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
