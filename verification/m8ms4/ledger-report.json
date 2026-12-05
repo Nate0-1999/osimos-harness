@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "b12075b6443863967f39a0a25c4c4b94ffd468e1",
-      "head": "84223a7096e9b19061ff226891f030de44fc57c1"
+      "head": "1da0a3420d7ca8ff066803e549dfcd0bea30ccda"
     }
   ],
   "unmapped": {
@@ -70,7 +70,7 @@
     },
     "FL-019": {
       "label": "One-tap removal of an injected memory, with near-miss memories just below the cutoff shown so they can be added back.",
-      "walk": "At the gate, tap \u00d7 on one memory and add one near-miss back; the count line updates.",
+      "walk": "At the gate, tap × on one memory and add one near-miss back; the count line updates.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -78,7 +78,7 @@
     },
     "FL-020": {
       "label": "A one-tap removal at the gate means 'not relevant' by default.",
-      "walk": "Tap \u00d7 on a gate row; the removal is recorded as 'not relevant'.",
+      "walk": "Tap × on a gate row; the removal is recorded as 'not relevant'.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -127,7 +127,7 @@
     },
     "FL-033": {
       "label": "Constitution: A near-miss 'never show this' veto (Aug 21 leak-fix packet).",
-      "walk": "On an injected or near-miss memory there are two small buttons: \u00d7 removes it from this thread (not relevant; alt/long-press for wrong/never) and \u00d7! deletes it permanently after a yes/no confirmation; no four sub-headings above the list (owner, 2026-09-22).",
+      "walk": "On an injected or near-miss memory there are two small buttons: × removes it from this thread (not relevant; alt/long-press for wrong/never) and ×! deletes it permanently after a yes/no confirmation; no four sub-headings above the list (owner, 2026-09-22).",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -135,7 +135,7 @@
     },
     "FL-039": {
       "label": "Agents make no memories until compaction; the explicit /remember command is the other way.",
-      "walk": "Run an agent thread through a turn; no memory is created mid-turn, only at compaction or by /remember. A /remember of a fact the user states is saved \u2014 checked and repaired before the Palace, never a bare refusal.",
+      "walk": "Run an agent thread through a turn; no memory is created mid-turn, only at compaction or by /remember. A /remember of a fact the user states is saved — checked and repaired before the Palace, never a bare refusal.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -399,7 +399,7 @@
     },
     "FL-165": {
       "label": "Blue-water mode: work offline on a local copy of the Palace, then on reconnect push the working directory and the agent's memory to the cloud and reconcile the two.",
-      "walk": "With the cloud Palace unreachable, send the first prompt of a new thread: the memory check screen opens from the local mirror and says so; /remember a fact and remove one memory \u2014 both are queued and shown as waiting; restore the connection: the queued writes push in order and the cloud Palace shows them alongside what was saved there meanwhile.",
+      "walk": "With the cloud Palace unreachable, send the first prompt of a new thread: the memory check screen opens from the local mirror and says so; /remember a fact and remove one memory — both are queued and shown as waiting; restore the connection: the queued writes push in order and the cloud Palace shows them alongside what was saved there meanwhile.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -609,7 +609,7 @@
     },
     "FL-144": {
       "label": "The name Nocturne and the mark: an ouroboros around the moon.",
-      "walk": "Look at the header mark and the favicon: a snake eating its tail around a moon \u2014 a head, the tail in its mouth, a tapering body \u2014 readable at both sizes, not a ring inside a ring; up close, the moon's continents look realistic and the snake is cute with a little fang (owner, 2026-09-29).",
+      "walk": "Look at the header mark and the favicon: a snake eating its tail around a moon — a head, the tail in its mouth, a tapering body — readable at both sizes, not a ring inside a ring; up close, the moon's continents look realistic and the snake is cute with a little fang (owner, 2026-09-29).",
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -689,7 +689,7 @@
     },
     "FL-206": {
       "label": "Strategies and models: the strategies rail beside the model list, each strategy with its one-sentence meaning and the model it picks now; one plain summary of the model in use; the strategy named wherever the model is.",
-      "walk": "Open the Model Device from the conversation's model chip: the strategies (Pinned, Max, Elbow, Floor, Budget once the ledger has a burn, Local when offline) stand beside the ranked model list, each with what it means and the model it picks now, the one in force marked; the model in use has one paragraph naming its price in and out (the price the chip quotes), context, rank, thinking level, which strategy chose it and why, and since when. Click Elbow; a new thread's header chip, thread-list row, conversation configuration legend and spend-module model row all read 'Elbow \u00b7 <model>'. Pick Floor and Budget from the rail the same way.",
+      "walk": "Open the Model Device from the conversation's model chip: the strategies (Pinned, Max, Elbow, Floor, Budget once the ledger has a burn, Local when offline) stand beside the ranked model list, each with what it means and the model it picks now, the one in force marked; the model in use has one paragraph naming its price in and out (the price the chip quotes), context, rank, thinking level, which strategy chose it and why, and since when. Click Elbow; a new thread's header chip, thread-list row, conversation configuration legend and spend-module model row all read 'Elbow · <model>'. Pick Floor and Budget from the rail the same way.",
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -729,7 +729,7 @@
     },
     "FL-215": {
       "label": "A button says what it does and one symbol means one thing: one word per action and one icon per meaning, held in two tables in the kit; a confirmation names the action, the thing and what is lost and answers Yes or No. Errors name the failure and a next step while preserving authored guidance; an empty state says what fills it; long instructions and legends open on demand.",
-      "walk": "Open the app. Sending is Send; X removes or closes; Deny wears the barred circle and Approve the check. Archive a thread, Reset a layout and delete a memory: each question names what is lost and offers bare Yes/No. Archiving\u2026 stays visible while busy. Import malformed recipe/plugin JSON and interrupt a read: the message names the failure and recovery, never diagnostics. Preserve an authored refusal and a repeated /remember response. Inspect empty modules for one line saying what fills them; open Roots' Legend and the creation scoring legend. Continue, Wrong and Never remain owner-pending under F240.",
+      "walk": "Open the app. Sending is Send; X removes or closes; Deny wears the barred circle and Approve the check. Archive a thread, Reset a layout and delete a memory: each question names what is lost and offers bare Yes/No. Archiving… stays visible while busy. Import malformed recipe/plugin JSON and interrupt a read: the message names the failure and recovery, never diagnostics. Preserve an authored refusal and a repeated /remember response. Inspect empty modules for one line saying what fills them; open Roots' Legend and the creation scoring legend. Continue, Wrong and Never remain owner-pending under F240.",
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
