@@ -10,6 +10,13 @@ from harness.agent import (
     REMEMBER_SPLIT_INSTRUCTION,
     SEED_SPLIT_INSTRUCTION,
 )
+from harness.fixed_prompts import (
+    approved_actions,
+    native_message,
+    oversized_result,
+    worker_context,
+    worker_workspace,
+)
 from harness.memory_capability import MEMORY_INSTRUCTION
 from harness.prompt_run import HomePrompts as HomePrompts
 from harness.proposed_response import PROPOSED_RESPONSE_INSTRUCTION
@@ -178,29 +185,19 @@ PROMPTS = {
             "chat.grants",
             "Chat",
             "Approved actions",
-            "The owner allowed on a boundary card:",
+            approved_actions(["{folders}"], ["remote", "credentials"]),
             fixed=True,
-            context=(
-                "writes in {folders} — write or edit those files by their full path from "
-                "where you are; do not move there.\nremote commands (network and git push) "
-                "for this thread or request.\nreading credential files for this thread or "
-                "request."
-            ),
+            context="Only granted actions are included.",
         ),
         Prompt(
             "chat.oversize",
             "Chat",
             "Oversized tool result",
-            (
-                "Not delivered for its size: this {kind} is {size} tokens; its share is "
-                "{share} tokens "
-                "({percent}% of the {limit}-token compaction limit)."
+            oversized_result(
+                "{kind}", "{size}", "{share}", "{percent}", "{limit}", "{excerpt}", journaled=True
             ),
             fixed=True,
-            context=(
-                "The full text is in the conversation journal.\nHead:\n{excerpt}\n[the "
-                "rest was not delivered for its size]"
-            ),
+            context="The journal notice appears only when the full result was recorded.",
         ),
         Prompt(
             "remember.draft",
@@ -383,7 +380,9 @@ PROMPTS = {
             "swarm.plan",
             "Swarm planner",
             "Plan and check two pieces",
-            resources.files("harness").joinpath("resources/swarm-planning.md").read_text(),
+            resources.files("harness")
+            .joinpath("resources/swarm-planning.md")
+            .read_text(encoding="utf-8"),
             stop="You manage the request",
         ),
         Prompt(
@@ -404,7 +403,7 @@ PROMPTS = {
             "symphony.brief",
             "Symphony worker",
             "Standing worker brief",
-            resources.files("harness").joinpath("WORKER_BRIEF.md").read_text(),
+            resources.files("harness").joinpath("WORKER_BRIEF.md").read_text(encoding="utf-8"),
             start="Run the smallest proof",
             stop="## Secrets",
         ),
@@ -501,12 +500,13 @@ PROMPTS = {
             "symphony.context",
             "Symphony worker",
             "Worker context",
-            "Conductor clarifications:\n",
-            fixed=True,
-            context=(
-                "{workspace and directory instructions}\n{component guide}\n{selected "
-                "memory block, except for judges}\n{clarifications}"
+            worker_context(
+                worker_workspace("{workspace and directory instructions}", "{component guide}"),
+                "{selected memory block}",
+                "{clarifications}",
             ),
+            fixed=True,
+            context="Independent judges receive no ambient memory block.",
         ),
         Prompt(
             "judge.signed",
@@ -553,16 +553,13 @@ PROMPTS = {
             "native.assembly",
             "Native chat",
             "Assemble a native turn",
-            (
-                "User: {previous user text}\n\nAssistant: {previous answer}\n\n{delivered "
-                "memory block}\n\n"
-                "{current prompt}"
+            native_message(
+                [(True, "{previous user text}"), (False, "{previous answer}")],
+                "{delivered memory block}",
+                "{current prompt}",
             ),
             fixed=True,
-            context=(
-                "Fresh sessions include history. The native provider supplies its own "
-                "system prompt."
-            ),
+            context="Fresh sessions include history. The provider supplies its own system prompt.",
         ),
         Prompt(
             "chat.delegate",
@@ -602,7 +599,7 @@ PROMPTS = {
             "swarm.check",
             "Swarm planner",
             "Check a return",
-            "Check each returned piece once with evidence.",
+            "Judge the actual worker return against its saved check and supply the evidence.",
             context="check_piece(piece_id, passed, evidence)",
         ),
     )

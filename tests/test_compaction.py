@@ -235,7 +235,7 @@ async def test_a_sent_back_worker_cannot_write(tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_sub_agent_announces_its_start_and_each_tool_step_before_it_returns(tmp_path):
-    """SD-098 / A-093: nothing was announced while a sub-agent worked, so a run's profile could
+    """P2 / SD-098 / A-093: nothing was announced while a sub-agent worked, so a run's profile could
     not show it until it had returned. Its start, with the task, instructions and tools its
     first request carries, and each tool step reach the run's events before its return."""
     from harness.toolset import open_standard_toolset
@@ -1184,3 +1184,45 @@ async def test_compaction_waits_for_changed_settings_and_finishes_the_turn(
         assert (
             done["facts"] and not done["extraction_deferred"] and not done.get("extraction_error")
         )
+
+
+@pytest.mark.asyncio
+async def test_direct_manual_compaction_sends_the_home_summary_to_memory(tmp_path):
+    """P2 / SD-177: standalone compaction uses the selected home’s prompt."""
+    from pydantic_ai.usage import RunUsage
+
+    from harness.agent_prompts import PROMPTS, HomePrompts
+    from harness.pydantic_harness_adapter import MemoryCompaction
+
+    observed = []
+
+    class Palace:
+        async def conversation_extraction(self, request):
+            observed.append(request.fallback_instructions)
+            return ConversationResult(
+                thread=request.thread, tail=request.tail, cards=[], duplicate_count=0
+            )
+
+        async def notify_compaction(self, *args, **kwargs):
+            pass
+
+    deps = context()
+    model = FunctionModel(lambda *_: ModelResponse([TextPart("fixture")]))
+    service = ExtractionService(
+        journal=TranscriptJournal(tmp_path / "journal"),
+        agent=HarnessAgent(settings(osimos_home=tmp_path), model=model),
+        spine=Palace(),
+        principal_id="local",
+        machine_id="walk",
+    )
+    service._journal.append_thread_context(str(deps.thread_id), "test-project")
+    compactor = MemoryCompaction(service, RecordingEmitter(), window=2048)
+    prompt = PROMPTS["compaction.summary"]
+    HomePrompts(tmp_path).save(prompt, "Extract dates from {messages}.", prompt.digest)
+    history = [
+        ModelRequest([UserPromptPart("Notes " * 100)]),
+        ModelResponse([TextPart("Done " * 60)]),
+        ModelRequest([UserPromptPart("Next")]),
+    ]
+    await compactor.manual(history, model=model, deps=deps, usage=RunUsage())
+    assert observed == ["Extract dates from {messages}."]

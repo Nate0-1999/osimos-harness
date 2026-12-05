@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 
 from harness.envelope import generate_ulid
-from harness.prompt_run import wording
+from harness.prompt_run import with_home_prompts, wording
 from harness.pydantic_ai_adapter import swarm_delegate
 
 
@@ -90,6 +90,7 @@ class SwarmRequest:
         finally:
             _lane.reset(token)
 
+    @with_home_prompts(lambda _: None)
     async def manage(self, prompt, delegate, **settings):
         pieces = {}
         returns = {}

@@ -15,6 +15,15 @@ const roles: Record<string, string> = {
   Chat: 'chat', 'Sub-agent': 'subagent', 'Symphony judge': 'judge', Curator: 'curator', Extractor: 'extractor',
 }
 
+export function PromptComparison({ diff }: { diff: Prompt['diff'] }) {
+  return <div className="prompt-diff">
+      <div><strong>− My active prompt</strong><pre>{diff.map(([op, value], i) =>
+        op === 'removed' ? <del key={i}>{value}</del> : op === 'same' ? value : null)}</pre></div>
+      <div><strong>+ Current default</strong><pre>{diff.map(([op, value], i) =>
+        op === 'added' ? <ins key={i}>{value}</ins> : op === 'same' ? value : null)}</pre></div>
+    </div>
+}
+
 function PromptEditor({ prompt, side, saved }: { prompt: Prompt, side: Side, saved: (p: Prompt) => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'diff'>('view')
   const [draft, setDraft] = useState(prompt.text)
@@ -50,12 +59,7 @@ function PromptEditor({ prompt, side, saved }: { prompt: Prompt, side: Side, sav
     </div>}
     {mode === 'edit' ? <label>{prompt.name}
       <TextArea autoFocus rows={8} value={draft} onChange={e => setDraft(e.target.value)} />
-    </label> : mode === 'diff' ? <div className="prompt-diff">
-      <div><strong>− My saved wording</strong><pre>{prompt.diff.map(([op, value], i) =>
-        op === 'removed' ? <del key={i}>{value}</del> : op === 'same' ? value : null)}</pre></div>
-      <div><strong>+ Current default</strong><pre>{prompt.diff.map(([op, value], i) =>
-        op === 'added' ? <ins key={i}>{value}</ins> : op === 'same' ? value : null)}</pre></div>
-    </div> : <pre className="prompt-copy">{prompt.edited ? prompt.text : prompt.template}</pre>}
+    </label> : mode === 'diff' ? <PromptComparison diff={prompt.diff} /> : <pre className="prompt-copy">{prompt.edited ? prompt.text : prompt.template}</pre>}
     {prompt.fixed_text && <details><summary>Fixed instructions and response format</summary><pre>{prompt.fixed_text}</pre></details>}
     {mode === 'edit' && <div className="app-settings-actions">
       <Button action="save" variant="primary" disabled={busy} onClick={() => void save(draft)}>Save prompt</Button>

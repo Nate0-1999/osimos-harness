@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 from harness.context_window import ContextWindowTracker
+from harness.fixed_prompts import worker_context, worker_workspace
 from harness.progressive_prompt import render_workspace_context, workspace_location_path
 from harness.prompt_run import wording
 from harness.spine_client import (
@@ -95,8 +96,8 @@ class WorkerContext:
 
     async def render(self, captured) -> str:
         location = self.context.toolset.location()
-        self.workspace = (
-            render_workspace_context(location) + "\n\n" + wording("symphony.components")
+        self.workspace = worker_workspace(
+            render_workspace_context(location), wording("symphony.components")
         )
         selection_path = self.output / "memory-selection.json"
         selection = json.loads(selection_path.read_text()) if selection_path.exists() else {}
@@ -150,12 +151,10 @@ class WorkerContext:
             if followups.exists()
             else []
         )
-        return "\n\n".join(
-            (
-                self.workspace,
-                self.prepared.final_block or "" if self.prepared is not None else "",
-                "Conductor clarifications:\n" + json.dumps(clarification),
-            )
+        return worker_context(
+            self.workspace,
+            self.prepared.final_block or "" if self.prepared is not None else "",
+            json.dumps(clarification),
         )
 
     def publish(self, captured):

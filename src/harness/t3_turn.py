@@ -9,6 +9,7 @@ from contextlib import aclosing
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 from harness.envelope import StopReason
+from harness.fixed_prompts import native_message
 from harness.run_protocol import TurnOutcome
 from harness.t3_client import TERMINAL, RunTransitions, T3Error, new_id
 from harness.t3_sources import resolve_offer
@@ -90,21 +91,17 @@ class SubscriptionTurns:
                 raise T3Error("A previous subscription turn is still open.")
         message = new_id()
         context = options.get("dynamic_instructions")
-        blocks = []
+        history = []
         if fresh and message_history:
             for entry in message_history:
                 for part in entry.parts:
                     if isinstance(part, (UserPromptPart, TextPart)) and isinstance(
                         part.content, str
                     ):
-                        role = "User" if isinstance(part, UserPromptPart) else "Assistant"
-                        blocks.append(f"{role}: {part.content}")
+                        history.append((isinstance(part, UserPromptPart), part.content))
         if context:
             await context.render()
-            if context.memory_block:
-                blocks.append(context.memory_block)
-        blocks.append(prompt)
-        text = "\n\n".join(blocks)
+        text = native_message(history, context.memory_block if context else None, prompt)
         observer = NativeTurn(client, thread, message, emit)
         if fresh:
             await emit.text(

@@ -59,6 +59,7 @@ from harness.context_window import (
 )
 from harness.envelope import ProviderErrorPayload, StopReason, generate_ulid
 from harness.extraction import ExtractionService
+from harness.fixed_prompts import approved_actions
 from harness.model_policy import ThreadModelResolution
 from harness.model_router import model_settings_for
 from harness.openrouter_runtime import ModelStalled
@@ -1495,19 +1496,7 @@ def _crossing_instruction(crossings) -> str | None:
 
     folders = crossings.folders()
     walls = sorted(entry for entry in crossings.entries() if not entry.startswith("workspace:"))
-    if not folders and not walls:
-        return None
-    lines = ["The owner allowed on a boundary card:"]
-    if folders:
-        lines.append(
-            "writes in " + ", ".join(str(folder) for folder in folders) + " — write or edit those "
-            "files by their full path from where you are; do not move there."
-        )
-    if "remote" in walls:
-        lines.append("remote commands (network and git push) for this thread or request.")
-    if "credentials" in walls:
-        lines.append("reading credential files for this thread or request.")
-    return " ".join(lines)
+    return approved_actions(folders, walls)
 
 
 def _does_not_parse(path: Path) -> bool:

@@ -1705,6 +1705,19 @@ def create_dev_app(
                 "pid": os.getpid(),  # M3HW / FL-166: doctor reads this daemon's memory
             }
 
+        def prompt_proxy_error(exc: SpineClientError, fallback: str) -> HTTPException:
+            if isinstance(exc, SpineProblemError):
+                return HTTPException(exc.status_code, exc.problem.detail or exc.problem.title)
+            if isinstance(exc, SpineResponseError) and exc.status_code in {403, 404, 422}:
+                # FastAPI request validation can return a list of field errors in detail.
+                try:
+                    body = exc.response.json()
+                except ValueError:
+                    body = None
+                detail = body.get("detail") if isinstance(body, dict) else None
+                return HTTPException(exc.status_code, detail or exc.response.reason_phrase)
+            return HTTPException(502, fallback)
+
         @app.get("/v1/agent-prompts/{side}")
         async def list_prompts(side: Literal["harness", "memory"]):
             if side == "harness":
@@ -1713,8 +1726,8 @@ def create_dev_app(
             try:
                 return await owned_spine.agent_prompts(principal_id)
             except SpineClientError as exc:
-                raise HTTPException(
-                    502, "Memory prompts are unavailable from this Palace."
+                raise prompt_proxy_error(
+                    exc, "Memory prompts are unavailable from this Palace."
                 ) from exc
 
         @app.put("/v1/agent-prompts/{side}/{prompt_id}")
@@ -1722,10 +1735,8 @@ def create_dev_app(
             if side == "memory":
                 try:
                     return await owned_spine.save_agent_prompt(principal_id, prompt_id, body)
-                except SpineProblemError as exc:
-                    raise HTTPException(exc.status_code, exc.problem.detail) from exc
                 except SpineClientError as exc:
-                    raise HTTPException(502, "Memory could not save this prompt.") from exc
+                    raise prompt_proxy_error(exc, "Memory could not save this prompt.") from exc
             if prompt_id not in PROMPTS:
                 raise HTTPException(404, "Unknown Harness prompt.")
             prompt = PROMPTS[prompt_id]

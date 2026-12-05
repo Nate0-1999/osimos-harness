@@ -84,7 +84,7 @@ from harness.envelope import generate_ulid
 from harness.onboarding import _home_and_receipt, osimos_home, selected_home
 from harness.progressive_prompt import rendered_location
 from harness.project_path import project_environment, repository_root
-from harness.prompt_run import edited, wording
+from harness.prompt_run import edited, with_home_prompts, wording
 from harness.shell_fence import deny_paths, linux_fence, network_filter
 from harness.spine_client import (
     ExtractorKeyMissing,
@@ -1407,6 +1407,11 @@ class _MemoryStrategy:
     def __init__(self, owner):
         self.owner = owner
 
+    @with_home_prompts(
+        lambda strategy: getattr(
+            getattr(strategy.owner.service, "_agent", None), "prompt_home", None
+        )
+    )
     async def compact(self, messages, ctx):
         owner = self.owner
         if owner.completed:

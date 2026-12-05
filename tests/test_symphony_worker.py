@@ -112,6 +112,11 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
 @pytest.mark.asyncio
 async def test_judge_retries_missing_metrics_and_writes_the_panel_return(tmp_path, monkeypatch):
     """M3SY / ADR-012: a real worker uses the panel contract before publishing PASS."""
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    guidance = "Read the dates in the signed work."
+    prompt = PROMPTS["judge.signed"]
+    HomePrompts(tmp_path).save(prompt, guidance, prompt.digest)
     calls = []
 
     async def respond(messages, info):
@@ -137,6 +142,15 @@ async def test_judge_retries_missing_metrics_and_writes_the_panel_return(tmp_pat
     result = await _run_judge(tmp_path, monkeypatch, respond)
 
     assert len(calls) == 2
+    assert all(
+        any(
+            guidance in str(part.content)
+            for msg in messages
+            for part in msg.parts
+            if getattr(part, "part_kind", None) == "user-prompt"
+        )
+        for messages in calls
+    )
     assert result["outcome"] == "pass"
     assert result["metrics"][0]["metric"] == "café checksum = 150"
     assert result["charter_sha256"] == "a" * 64

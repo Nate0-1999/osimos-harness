@@ -98,9 +98,15 @@ def _child(child_id: str, surface: str, location: Path, *, blast: str = "leaf") 
 
 def test_expansion_refuses_scope_growth_and_worker_brief_carries_the_fence(
     tmp_path: Path,
+    monkeypatch,
 ) -> None:
     """SPEC D.2 114 and P3 require G4 scope subdivision plus the G5 mini-boot."""
 
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path))
+    p = PROMPTS["symphony.assignment"]
+    HomePrompts(tmp_path).save(p, "Inspect this signed assignment", p.digest)
     allowed = tmp_path / "allowed"
     outside = tmp_path / "outside"
     allowed.mkdir()
@@ -116,6 +122,7 @@ def test_expansion_refuses_scope_growth_and_worker_brief_carries_the_fence(
         conductor.expand((child,))
         brief = conductor.render_worker_brief(child, policy="max", retry_number=0)
 
+    assert "Inspect this signed assignment" in brief
     assert "You are one bounded Symphony worker." in brief
     assert "Move before acting" in brief
     assert '"allowed_surfaces": [\n    "component/allowed"' in brief
@@ -430,10 +437,16 @@ def test_unmarked_child_cannot_emerge_as_expensive_search(tmp_path: Path) -> Non
 @pytest.mark.parametrize("completion_status", ["completed", "failed"])
 def test_marked_search_explodes_three_attempts_smoke_prunes_then_narrows(
     tmp_path: Path,
+    monkeypatch,
     completion_status: str,
 ) -> None:
     """SPEC D.2 114, ADR-017, and P3 require SYM7 staged search under R22 brakes."""
 
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    monkeypatch.setenv("OSIMOS_HOME", str(tmp_path))
+    p = PROMPTS["symphony.search"]
+    HomePrompts(tmp_path).save(p, "Inspect this search charge", p.digest)
     parent = tmp_path / "parent"
     locations = [tmp_path / name for name in ("risk", "simple", "novel")]
     parent.mkdir()
@@ -497,6 +510,7 @@ def test_marked_search_explodes_three_attempts_smoke_prunes_then_narrows(
             },
         )
         assert len(handles) == 3
+        assert all("Inspect this search charge" in handle.brief for handle in handles)
         assert all("do not perform completion" in handle.brief for handle in handles)
         for attempt, location in zip(attempts, locations, strict=True):
             _wait_for(location / "smoke.json")

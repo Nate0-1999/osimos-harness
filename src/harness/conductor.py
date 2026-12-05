@@ -20,7 +20,7 @@ from harness.config import HarnessSettings
 from harness.context_window import ReturnShare, bounds_from
 from harness.model_policy import parse_model_policy
 from harness.onboarding import osimos_home
-from harness.prompt_run import wording
+from harness.prompt_run import prompt_snapshot, wording
 from harness.supervisor import SupervisorError, WorkerSupervisor
 
 _IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
@@ -527,6 +527,7 @@ class Conductor:
         self._supervisor = supervisor
         self._event_sink = event_sink
         self._policies = policies or ModelPolicyByBlastRadius()
+        self._prompt_home = (environment or {}).get("OSIMOS_HOME")
         self._environment = _scrub_environment(os.environ if environment is None else environment)
         self._max_retries = max_retries
         self._search_spend_reader = search_spend_reader
@@ -1267,7 +1268,6 @@ class Conductor:
         """Append one assignment to the packaged standing mini-boot."""
 
         claim = self._require_claim()
-        standing = wording("symphony.brief")
         assignment = {
             "packet_id": claim.packet_id,
             "bead_id": claim.bead_id,
@@ -1282,12 +1282,7 @@ class Conductor:
             "model_policy": policy,
             "retry_number": retry_number,
         }
-        rendered_assignment = json.dumps(assignment, indent=2)
-        return wording(
-            "symphony.assignment",
-            standing=standing.rstrip(),
-            assignment=rendered_assignment,
-        )
+        return self._assignment_words("symphony.assignment", assignment)
 
     def _launch_search_stage(
         self,
@@ -1352,7 +1347,6 @@ class Conductor:
         policy: str,
     ) -> str:
         claim = self._require_claim()
-        standing = wording("symphony.brief")
         assignment = {
             "packet_id": claim.packet_id,
             "bead_id": claim.bead_id,
@@ -1377,10 +1371,15 @@ class Conductor:
             "depth": runtime.declaration.depth,
             "budget": runtime.declaration.budget.model_dump(mode="json"),
         }
-        rendered_assignment = json.dumps(assignment, indent=2)
-        return wording(
-            "symphony.search", standing=standing.rstrip(), assignment=rendered_assignment
-        )
+        return self._assignment_words("symphony.search", assignment)
+
+    def _assignment_words(self, prompt_id, assignment):
+        with prompt_snapshot(self._prompt_home):
+            return wording(
+                prompt_id,
+                standing=wording("symphony.brief").rstrip(),
+                assignment=json.dumps(assignment, indent=2),
+            )
 
     def _load_smoke_result(
         self,
