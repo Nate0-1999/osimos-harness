@@ -203,6 +203,7 @@ def test_explicit_disposable_init_while_old_home_exists(user, monkeypatch):
     """A-041: keeping the rollback installation must leave explicit verification homes usable."""
     source_home(user)
     monkeypatch.setenv("OSIMOS_HOME", str(user / "test-home"))
+    monkeypatch.setattr(cli, "prepare_t3", lambda *args, **kwargs: None)
     assert cli.main(["init", "--verification", "--offline"]) == 0
     assert (user / "test-home/env").is_file()
 
