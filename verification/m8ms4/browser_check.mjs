@@ -74,4 +74,7 @@ try {
     ['empty','other','mid_thread_added'],['batch','0','mid_thread_removed'],
     ['batch','1','mid_thread_removed'],['batch','2','mid_thread_added'],
   ])
+  await picker.selectOption({label:'Follow Threads'})
+  await frame.locator('.memory-panel__content').waitFor()
+  assert.equal(await picker.inputValue(),'')
 } finally { await browser.close() }

@@ -4693,3 +4693,5 @@ Only a complete operation publishes its shadow index. An explicit rewind still s
 ## M8MS4 — Inspect another conversation's memory [P2]
 
 SD-175 and SD-177. The memory screens share a conversation pick. Follow Threads restores spatial selection. A remote viewer keeps its model key optional and its local transcript restore accepts Harness conversations. A completed Harness answer carries the source batches of its delivered memory block in the ordinary transcript backup.
+
+The conversation graph includes memories delivered, cited or added back across its turns. Where delivery is unknown it includes the original selection. Selecting an empty conversation sends an empty graph filter. [A-035]
