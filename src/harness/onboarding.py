@@ -413,13 +413,13 @@ def init_osimos(
     if offline:
         if remote or urlsplit(model_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise OnboardingError("Offline mode needs a local Palace and a loopback model URL.")
-    elif not standalone:
+    elif not standalone and not with_memory:
         remote = remote if remote is not None else values.get("SPINE_URL", "").strip() or None
     if remote is not None:
         _parse_remote_url(remote)
     discovered = (
         None
-        if standalone or offline or (remote and values.get("SPINE_TOKEN"))
+        if standalone or with_memory or offline or (remote and values.get("SPINE_TOKEN"))
         else _discover_cloud_palace(values, remote)
     )
     if discovered is not None:
@@ -492,7 +492,7 @@ def init_osimos(
     if not offline and openrouter_key:
         _ensure_tool_runtimes(target_home, stdout=stdout)
     if existing is not None:
-        _write_config(config)
+        _write_config(config, attaching=True)
     print(f"Initialized Osimos at {target_home}. Run `osimos up`.", file=stdout)
     return target
 
@@ -1280,7 +1280,7 @@ def _warn_if_low_disk(home: Path, *, stdout: TextIO) -> None:
         )
 
 
-def _write_config(config: OsimosConfig) -> None:
+def _write_config(config: OsimosConfig, *, attaching: bool = False) -> None:
     config.home.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(config.home, 0o700)
     values = {
@@ -1301,6 +1301,16 @@ def _write_config(config: OsimosConfig) -> None:
         "OSIMOS_LOCAL_EMBEDDING_MODEL": config.local_embedding_model,
         "OSIMOS_LOCAL_MODEL_URL": config.local_model_url,
     }
+    if attaching:
+        # Preserve provider credentials, other settings and comments exactly as the owner left them.
+        keys = (
+            "OSIMOS_PALACE_MODE",
+            "OSIMOS_PALACE_NAME",
+            "SPINE_URL",
+            "SPINE_TOKEN",
+            "OSIMOS_TRANSCRIPT_BACKUP",
+        )
+        values = {key: values[key] for key in keys}
     if config.palace_mode == "local":
         values.update(
             OSIMOS_DB_PASSWORD=config.database_password,
@@ -1312,6 +1322,13 @@ def _write_config(config: OsimosConfig) -> None:
             else "false",
         )
     content = "".join(f"{name}={json.dumps(value)}\n" for name, value in values.items())
+    if attaching:
+        kept = [
+            line
+            for line in config.path.read_text().splitlines()
+            if line.partition("=")[0].strip() not in values
+        ]
+        content = "\n".join([*kept, content])
     _atomic_write_config(config.path, content)
 
 

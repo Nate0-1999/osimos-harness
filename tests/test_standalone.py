@@ -94,3 +94,26 @@ async def test_standalone_saved_daily_limit_pauses_before_provider_call(tmp_path
         assert not task.done() and "Connect Memory" in emitter.events[0]["reason"]
         await walls.configure(SpendLimits())
         await asyncio.wait_for(task, 1)
+
+
+@pytest.mark.usefixtures("memory_package")
+def test_with_memory_attaches_local_even_with_an_ambient_remote(tmp_path, monkeypatch):
+    """SD-178 / P4.1 lets the owner attach local Memory to the same standalone home."""
+    from harness import onboarding
+
+    monkeypatch.setattr(onboarding, "_ensure_tool_runtimes", lambda *a, **kw: None)
+    values = {"OPENROUTER_API_KEY": "fixture-only", "SPINE_URL": "http://remote.invalid"}
+    onboarding.init_osimos(home=tmp_path, environ=values, no_memory=True)
+    profile = tmp_path / "env"
+    with profile.open("a") as handle:
+        handle.write('CHAT_MODEL="openai:fixture-saved"\n')
+    before = onboarding.load_config(home=tmp_path)
+    onboarding.init_osimos(home=tmp_path, environ=values, with_memory=True, prompt=lambda _: "n")
+    after = onboarding.load_config(home=tmp_path)
+    assert 'CHAT_MODEL="openai:fixture-saved"' in profile.read_text()
+    assert after.palace_mode == "local" and after.spine_url == onboarding.SPINE_URL
+    assert (after.machine_id, after.principal_id, after.openrouter_api_key) == (
+        before.machine_id,
+        before.principal_id,
+        before.openrouter_api_key,
+    )
