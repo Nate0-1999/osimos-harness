@@ -42,6 +42,7 @@ const PUBLIC_MESSAGES = new Set([
   'No recorded visualization state at this time.',
   'Nothing changed. Edit the memory body before saving.',
   'Only the Palace owner can configure curator models.',
+  'Only the Palace owner can configure agent prompts.',
   'Only the Palace owner can reconcile spend.',
   'Only the Palace owner can record infrastructure invoices.',
   'Only the Palace owner can retrain the scorer.',

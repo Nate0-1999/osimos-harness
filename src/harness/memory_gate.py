@@ -17,6 +17,7 @@ from harness.memory_panel import ThreadMemoryContextRegistry, ThreadMemorySnapsh
 from harness.model_policy import ThreadModelResolution
 from harness.palace_mirror import PalaceMirror
 from harness.progressive_prompt import render_workspace_context, workspace_location_path
+from harness.prompt_run import wording
 from harness.run_protocol import (
     DynamicSystemInstructions,
     ImageSystemInstructionTurnRunner,
@@ -128,11 +129,7 @@ class _ProgressiveInstructions(DynamicSystemInstructions):
             render_workspace_context(toolset.location()) if toolset is not None else None
         )
         if self._workspace_block is not None and not self._context.toolset_enabled:
-            self._workspace_block += (
-                "\nThe workspace toolset is disabled in settings. File, shell, browser, "
-                "movement, skills, and delegation tools are unavailable. "
-                "Do not claim to read or change files."
-            )
+            self._workspace_block += wording("chat.disabled")
         snapshot = self._contexts.snapshot(self._thread_id)
         self.delivered = snapshot
         self._memory_block = snapshot.final_block if snapshot is not None else None

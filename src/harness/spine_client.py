@@ -1743,7 +1743,7 @@ class SpineClient:
         response = await self._request(
             "POST",
             "v1/conversation-extractions",
-            json_body=request.model_dump(mode="json", exclude_none=True),
+            json_body=request.model_dump(mode="json", exclude_none=True, exclude_defaults=True),
             timeout=1800.0,
         )
         return _expect_success(response, status=200, adapter=TypeAdapter(ConversationResult))
@@ -1807,6 +1807,21 @@ class SpineClient:
         if response.status_code == 404:
             return None
         return _expect_success(response, status=200, adapter=_CURATOR_ACTIVITY)
+
+    async def agent_prompts(self, principal_id):
+        response = await self._request(
+            "GET", "v1/agent-prompts", params={"principal_id": principal_id}
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(list[dict[str, Any]]))
+
+    async def save_agent_prompt(self, principal_id, prompt_id, edit):
+        response = await self._request(
+            "PUT",
+            f"v1/agent-prompts/{prompt_id}",
+            params={"principal_id": principal_id},
+            json_body=edit.model_dump(),
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
 
     async def curator_model_policy(self, principal_id: str, policy: str | None = None) -> str:
         response = await self._request(

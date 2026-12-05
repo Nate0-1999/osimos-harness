@@ -19,8 +19,10 @@ from pydantic_ai.messages import (
 from pydantic_core import to_jsonable_python
 from spine.tokens import cl100k_token_count
 
+from harness.fixed_prompts import oversized_result
 from harness.memory_capability import DEFAULT_MEMORY_FEATURE
 from harness.model_policy import ThreadModelResolution
+from harness.prompt_run import wording
 from harness.spine_client import MemoryAllocation
 
 _THRESHOLD_RATIO = 0.8
@@ -101,12 +103,14 @@ def cut_notice(cut: ContextCut, text: str, *, journaled: bool) -> str:
     what = "sub-agent return" if cut.kind == "sub_agent" else "result"
     # M3W6B-17: the head's "truncated" marker became "truncated" in the answer; Security says
     # the result was refused for its size, and so does this notice, start to end.
-    return (
-        f"Not delivered for its size: this {what} is {cut.size_tokens:,} tokens; its share is "
-        f"{cut.share.tokens:,} tokens ({cut.share.percent:g}% of the "
-        f"{cut.share.limit_tokens:,}-token compaction limit)."
-        + (" The full text is in the conversation journal." if journaled else "")
-        + f"\nHead:\n{text[:_HEAD_CHARS]}\n[the rest was not delivered for its size]"
+    return oversized_result(
+        what,
+        f"{cut.size_tokens:,}",
+        f"{cut.share.tokens:,}",
+        f"{cut.share.percent:g}",
+        f"{cut.share.limit_tokens:,}",
+        text[:_HEAD_CHARS],
+        journaled=journaled,
     )
 
 
@@ -128,12 +132,14 @@ def shorten_by(size_tokens: int, share: ReturnShare, *, thread_id: str, agent_id
 def send_back_instruction(cut: ContextCut) -> str:
     """The one instruction an oversized sub-agent receives: shorten by exactly D."""
     assert cut.shorten_by is not None
-    return (
-        f"Your return is {cut.size_tokens:,} tokens; its share is {cut.share.tokens:,} tokens "
-        f"({cut.share.percent:g}% of the {cut.share.limit_tokens:,}-token compaction limit). "
-        f"Return it again shortened by exactly {cut.shorten_by:,} tokens "
-        f"(about {cut.shorten_by * 4:,} characters). Keep findings, evidence paths and open "
-        "questions; your tools are off while you shorten it."
+    return wording(
+        "worker.shorten",
+        size=f"{cut.size_tokens:,}",
+        share=f"{cut.share.tokens:,}",
+        percent=f"{cut.share.percent:g}",
+        limit=f"{cut.share.limit_tokens:,}",
+        reduction=f"{cut.shorten_by:,}",
+        characters=f"{cut.shorten_by * 4:,}",
     )
 
 

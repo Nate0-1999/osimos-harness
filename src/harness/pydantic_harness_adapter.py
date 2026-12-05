@@ -48,7 +48,7 @@ from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import (
@@ -84,6 +84,7 @@ from harness.envelope import generate_ulid
 from harness.onboarding import _home_and_receipt, osimos_home, selected_home
 from harness.progressive_prompt import rendered_location
 from harness.project_path import project_environment, repository_root
+from harness.prompt_run import edited, with_home_prompts, wording
 from harness.shell_fence import deny_paths, linux_fence, network_filter
 from harness.spine_client import (
     ExtractorKeyMissing,
@@ -443,7 +444,7 @@ def _resource_instructions(package: Path) -> str:
         "## Bundled resources",
         "",
         f"This skill package is rooted at `{root}`.",
-        "Use Osimos's `read` tool to open only the resources the skill requires.",
+        wording("chat.skill"),
         "Use these absolute paths verbatim; relative paths resolve from the agent's location.",
         "Scripts are resources too: inspect them before running them through the fenced shell.",
         "",
@@ -1317,7 +1318,22 @@ class CompactionPolicy(BaseModel):
     # D.2 177 (v2.133): the last share of the conversation is kept word for word.
     keep: float = Field(default=0.2, ge=0, lt=1, allow_inf_nan=False)
     instructions: str = COMPACTION_SUMMARY_PROMPT
+    manual_instructions: bool = False
     plan: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def recognize_legacy_instructions(cls, values):
+        # Older journals copied the shipped words into every policy, including unedited ones.
+        if isinstance(values, dict) and "manual_instructions" not in values:
+            words = values.get("instructions")
+            if isinstance(words, str) and words != COMPACTION_SUMMARY_PROMPT:
+                shipped = "a4455b0172d14dc961ce4c7c7d56dc1233b5239915af9895d6b00061bfa52f1d"
+                return {
+                    **values,
+                    "manual_instructions": hashlib.sha256(words.encode()).hexdigest() != shipped,
+                }
+        return values
 
 
 class PlanCompactionQuestions(Exception):
@@ -1391,6 +1407,11 @@ class _MemoryStrategy:
     def __init__(self, owner):
         self.owner = owner
 
+    @with_home_prompts(
+        lambda strategy: getattr(
+            getattr(strategy.owner.service, "_agent", None), "prompt_home", None
+        )
+    )
     async def compact(self, messages, ctx):
         owner = self.owner
         if owner.completed:
@@ -1463,7 +1484,11 @@ class _MemoryStrategy:
             machine_id=owner.service._machine_id,
             project_key=project,
             location=location,
-            instructions=owner.policy.instructions,
+            instructions=owner.policy.instructions if owner.policy.manual_instructions else None,
+            manual_instructions=owner.policy.manual_instructions,
+            fallback_instructions=wording("compaction.summary")
+            if edited("compaction.summary")
+            else None,
             memory_size=owner.service._agent.memory_max_tokens,
             clarification=json.dumps(pending) if owner.policy.plan else None,
             messages=[

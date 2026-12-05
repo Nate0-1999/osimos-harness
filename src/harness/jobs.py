@@ -17,6 +17,7 @@ from harness.bundle import SealedTools, bundle_definition, bundle_record
 from harness.envelope import MessageType, generate_ulid
 from harness.model_policy import ModelPolicyResolver, parse_model_policy
 from harness.onboarding import OnboardingError, _atomic_write_config, osimos_home
+from harness.prompt_run import with_home_prompts, wording
 from harness.spend_walls import workflow_budget
 from harness.spine_client import MemoryGraphQuery, SpineClientError
 from harness.swarm import SwarmRequest
@@ -425,6 +426,7 @@ class JobScheduler:
         # Start the allowance at claim, before the coroutine waits to be scheduled.
         return self._execute_claimed(run, definition, asyncio.get_running_loop().time())
 
+    @with_home_prompts(lambda scheduler: scheduler.home)
     async def _execute_claimed(self, run, definition, claimed_at):
         run_id, thread_id = run["run_id"], run["thread_id"]
         done = asyncio.get_running_loop().create_future()
@@ -441,7 +443,7 @@ class JobScheduler:
 
         state, verdict = "failed", "Workflow did not complete."
         crossings = sealed = None
-        swarm = SwarmRequest(run, self.journal) if run.get("request") else None
+        swarm = SwarmRequest(run, self.journal, home=self.home) if run.get("request") else None
         try:
             if swarm:
                 swarm.edge(run_id, "request", "start")
@@ -459,16 +461,13 @@ class JobScheduler:
                 crossings = self.toolset_for(thread_id).crossings
                 crossings.thread.update(definition.allow)
                 crossings.tools = sealed
-            prompt = (
-                definition.prompt
-                + "\n\nComplete the work so this exit check succeeds:\n"
-                + definition.exit_condition
-            )
+            prompt = definition.prompt + wording("workflow.exit") + definition.exit_condition
             expires_at = None
             if swarm:
-                prompt = (
-                    f"Saved workflow instructions:\n{definition.prompt}\n\n"
-                    f"Request:\n{run['request']['input']}"
+                prompt = wording(
+                    "workflow.swarm",
+                    workflow=definition.prompt,
+                    request=run["request"]["input"],
                 )
                 deadline = datetime.fromisoformat(run["request"]["deadline"])
                 received = datetime.fromisoformat(run["request"]["received"])

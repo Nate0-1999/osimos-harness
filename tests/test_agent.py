@@ -1753,9 +1753,16 @@ def test_compaction_prompt_has_the_owners_shape_and_no_count_cap() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_remembered_fact_leaning_on_a_pronoun_is_repaired_before_the_palace() -> None:
+async def test_a_remembered_fact_leaning_on_a_pronoun_is_repaired_before_the_palace(
+    tmp_path,
+) -> None:
     """SPEC C.6 / v2.133: /remember shares the check; the rule it broke goes back to the
     splitter and the repaired fact is saved."""
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    repair = PROMPTS["remember.repair"]
+    guidance = "Keep the named service in the repaired fact."
+    HomePrompts(tmp_path).save(repair, guidance, repair.digest)
     calls: list[tuple[list[ModelMessage], AgentInfo]] = []
     model = structured_sequence_model(
         [
@@ -1779,12 +1786,14 @@ async def test_a_remembered_fact_leaning_on_a_pronoun_is_repaired_before_the_pal
     )
     spine = FakeSpine(CreatedMemoryResponse(created=memory_unit()))
 
-    result = await HarnessAgent(settings(), model=model).remember(
+    result = await HarnessAgent(settings(osimos_home=tmp_path), model=model).remember(
         "It runs on port 8000.", context=context(spine)
     )
 
     assert result.ok
-    assert "does not name its own subject" in str(calls[2][0][-1].parts[-1].content)
+    repair_request = str(calls[2][0][-1].parts[-1].content)
+    assert "does not name its own subject" in repair_request
+    assert guidance in repair_request
     assert [request.body for request in spine.create_requests] == [
         "The local Palace runs on port 8000."
     ]

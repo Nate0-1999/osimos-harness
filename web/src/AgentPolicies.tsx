@@ -9,7 +9,7 @@ const hostPolicies = createHostPluginApi(RACK_MANIFESTS.conversation)
 const ROLES = { chat: 'Agent', subagent: 'Sub-agent', judge: 'Judge', curator: 'Curator', extractor: 'Extractor' } as const
 
 /** A-021 / FL-154: the same token-cost policy type, independently bound to each role. */
-export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony', browser?: ModelBrowser | null }) {
+export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: string, level?: 'Duet' | 'Symphony', browser?: ModelBrowser | null }) {
   const plugin = useOptionalRackPlugin()
   const events = plugin?.events ?? hostPolicies.events
   const [policies, setPolicies] = useState<Record<string, string>>({})
@@ -34,10 +34,11 @@ export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony',
     } catch (error) { setStatus(failureMessage(error, 'The model policy was not saved. Check its value and try again.')) }
   }
   return <section className="agent-policy-settings" onChangeCapture={() => setStatus('')}>
-    <h2>{level ? `${level} configuration` : 'Agent model policies'}</h2>
+    {!roleFilter && <h2>{level ? `${level} configuration` : 'Agent model policies'}</h2>}
     {statusRole === null && <p role="status">{status}</p>}
     {Object.entries(ROLES).map(([role, label]) => {
       const memoryRole = role === 'curator' || role === 'extractor'
+      if (roleFilter && role !== roleFilter) return null
       if (level === 'Duet' && role !== 'chat') return null
       if (level === 'Symphony' && (role === 'chat' || memoryRole)) return null
       const value = policies[role]

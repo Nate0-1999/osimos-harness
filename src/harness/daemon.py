@@ -28,10 +28,12 @@ from fastapi import (
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from spine.prompt import PromptEdit
 from starlette.requests import HTTPConnection
 
 from harness import __version__
 from harness.agent import HarnessAgent
+from harness.agent_prompts import PROMPTS, HomePrompts
 from harness.agent_runtime import PydanticAITurnRunner
 from harness.checkpoints import WorkspaceCheckpoints
 from harness.commands import browser_open_web_command
@@ -1702,6 +1704,47 @@ def create_dev_app(
                 "palace_name": configured.osimos_palace_name,
                 "pid": os.getpid(),  # M3HW / FL-166: doctor reads this daemon's memory
             }
+
+        def prompt_proxy_error(exc: SpineClientError, fallback: str) -> HTTPException:
+            if isinstance(exc, SpineProblemError):
+                return HTTPException(exc.status_code, exc.problem.detail or exc.problem.title)
+            if isinstance(exc, SpineResponseError) and exc.status_code in {403, 404, 422}:
+                # FastAPI request validation can return a list of field errors in detail.
+                try:
+                    body = exc.response.json()
+                except ValueError:
+                    body = None
+                detail = body.get("detail") if isinstance(body, dict) else None
+                return HTTPException(exc.status_code, detail or exc.response.reason_phrase)
+            return HTTPException(502, fallback)
+
+        @app.get("/v1/agent-prompts/{side}")
+        async def list_prompts(side: Literal["harness", "memory"]):
+            if side == "harness":
+                edits = HomePrompts(home).read()
+                return [p.describe(edits) for p in PROMPTS.values()]
+            try:
+                return await owned_spine.agent_prompts(principal_id)
+            except SpineClientError as exc:
+                raise prompt_proxy_error(
+                    exc, "Memory prompts are unavailable from this Palace."
+                ) from exc
+
+        @app.put("/v1/agent-prompts/{side}/{prompt_id}")
+        async def save_prompt(side: Literal["harness", "memory"], prompt_id: str, body: PromptEdit):
+            if side == "memory":
+                try:
+                    return await owned_spine.save_agent_prompt(principal_id, prompt_id, body)
+                except SpineClientError as exc:
+                    raise prompt_proxy_error(exc, "Memory could not save this prompt.") from exc
+            if prompt_id not in PROMPTS:
+                raise HTTPException(404, "Unknown Harness prompt.")
+            prompt = PROMPTS[prompt_id]
+            try:
+                edits = HomePrompts(home).save(prompt, body.text, body.base_hash)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            return prompt.describe(edits)
 
         @app.get("/v1/model-policies")
         async def agent_model_policies():
