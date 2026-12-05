@@ -69,6 +69,7 @@ def test_local_commands_dispatch(
 ) -> None:
     """ADR-019, A-042, and A-045 route each local command to one owner-facing operation."""
     calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(cli, "prepare_t3", lambda *args, **kwargs: None)
     monkeypatch.setattr(cli, "update_osimos", lambda **kwargs: False)
     monkeypatch.setattr(
         cli,
@@ -121,6 +122,34 @@ def test_deploy_loads_initialized_key_and_forwards_dry_run(
     assert cli.main(["deploy", "--dry-run"], stdout=output, stderr=output) == 0
     assert calls == [(True, "owner-secret", tmp_path)]
     assert "owner-secret" not in output.getvalue()
+
+
+@pytest.mark.parametrize("command", ["init", "up"])
+@pytest.mark.asyncio
+async def test_setup_failure_keeps_chat_available_and_names_download_error(command, monkeypatch):
+    """A-095: an unavailable pinned download must leave a usable chat and a reason."""
+    from harness import t3_install
+    from harness.t3_client import T3Error
+    from harness.t3_server import T3Server
+
+    home = cli.osimos_home()
+    started = []
+    if command == "up":
+        (home / "t3/install/old").mkdir(parents=True)
+    monkeypatch.setattr(cli, "init_osimos", lambda **kwargs: None)
+    monkeypatch.setattr(cli, "update_osimos", lambda **kwargs: False)
+    monkeypatch.setattr(cli, "up_osimos", lambda **kwargs: started.append(True))
+
+    def unavailable(*args):
+        raise t3_install.InstallError("Could not download the pinned T3 package.")
+
+    monkeypatch.setattr(t3_install, "_fetch", unavailable)
+    output = io.StringIO()
+    assert cli.main([command], stdout=output) == 0
+    assert started == ([True] if command == "up" else [])
+    assert "Could not download" in output.getvalue()
+    with pytest.raises(T3Error, match="Could not download"):
+        await T3Server(home).client()
 
 
 def test_seed_command_posts_each_markdown_file_to_the_running_owner_pipeline(
