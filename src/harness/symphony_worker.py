@@ -22,6 +22,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.usage import UsageLimits
 
 from harness.agent import ExtractionCandidateDraft
+from harness.agent_prompts import READINESS_CHARGE
 from harness.conductor import ProductBaton, SmokeGateResult, TypedDistillate
 from harness.config import HarnessSettings
 from harness.judge_panel import (
@@ -287,16 +288,7 @@ async def _run(assignment_path, assignment):
         metric_count = len(sealed.charter.metrics) if session["seat"] == "performance" else 0
         prompt += wording("judge.signed", root=root, metrics=metric_count)
     elif stage == "smoke":
-        prompt = (
-            "Assess readiness for the following proposed work. You are already in the "
-            "isolated worktree. Read the directory and identify prerequisites; do not write "
-            "files or implement the proposal during this smoke stage.\nProposed work:\n"
-            + prompt
-            + "\nEND OF PROPOSED WORK. You are the readiness checker, not its judge. "
-            "A prior judge's repair request is work to perform AFTER readiness passes. "
-            "Missing outputs that this step must CREATE are never missing prerequisites. "
-            "Do not apply completion acceptance criteria to this readiness verdict."
-        )
+        prompt = READINESS_CHARGE.replace("{proposed_work}", prompt)
     else:
         prompt += wording("symphony.complete")
     task = asyncio.current_task()

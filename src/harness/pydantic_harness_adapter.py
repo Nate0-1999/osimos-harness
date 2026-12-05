@@ -48,7 +48,7 @@ from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import (
@@ -1321,6 +1321,20 @@ class CompactionPolicy(BaseModel):
     manual_instructions: bool = False
     plan: bool = False
 
+    @model_validator(mode="before")
+    @classmethod
+    def recognize_legacy_instructions(cls, values):
+        # Older journals copied the shipped words into every policy, including unedited ones.
+        if isinstance(values, dict) and "manual_instructions" not in values:
+            words = values.get("instructions")
+            if isinstance(words, str) and words != COMPACTION_SUMMARY_PROMPT:
+                shipped = "a4455b0172d14dc961ce4c7c7d56dc1233b5239915af9895d6b00061bfa52f1d"
+                return {
+                    **values,
+                    "manual_instructions": hashlib.sha256(words.encode()).hexdigest() != shipped,
+                }
+        return values
+
 
 class PlanCompactionQuestions(Exception):
     def __init__(self, questions):
@@ -1465,7 +1479,7 @@ class _MemoryStrategy:
             machine_id=owner.service._machine_id,
             project_key=project,
             location=location,
-            instructions=owner.policy.instructions,
+            instructions=owner.policy.instructions if owner.policy.manual_instructions else None,
             manual_instructions=owner.policy.manual_instructions,
             fallback_instructions=wording("compaction.summary")
             if edited("compaction.summary")

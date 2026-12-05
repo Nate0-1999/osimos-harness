@@ -17,6 +17,17 @@ from harness.pydantic_ai_adapter import WORKSPACE_INSTRUCTIONS
 from harness.symphony_context import COMPONENT_REGISTRY
 from harness.tools_memory import edit_memory, search_memory
 
+READINESS_CHARGE = (
+    "Assess readiness for the following proposed work. You are already in the "
+    "isolated worktree. Read the directory and identify prerequisites; do not write"
+    " files or implement the proposal during this smoke stage.\nProposed work:\n"
+    "{proposed_work}\nEND OF PROPOSED WORK. You are the readiness checker, not its "
+    "judge. A prior judge's repair request is work to perform AFTER readiness "
+    "passes. Missing outputs that this step must CREATE are never missing "
+    "prerequisites. Do not apply completion acceptance criteria to this readiness "
+    "verdict."
+)
+
 PROMPTS = {
     prompt.id: prompt
     for prompt in (
@@ -196,6 +207,11 @@ PROMPTS = {
             "/remember",
             "Draft a label",
             REMEMBER_DRAFT_INSTRUCTION,
+            locked=(
+                "Identify whether it contains multiple distinct durable facts; "
+                "set multiple_facts true only for independent facts, never merely because the text "
+                "is long. ",
+            ),
             start="Identify whether",
             stop="Keywords must",
         ),
@@ -447,7 +463,7 @@ PROMPTS = {
             ),
             start="Missing output",
             stop="The signed stratagem",
-            context="Includes proposed work and the read-only readiness fence.",
+            context=READINESS_CHARGE,
         ),
         Prompt(
             "symphony.complete",

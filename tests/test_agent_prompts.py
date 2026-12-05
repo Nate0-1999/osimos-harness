@@ -42,3 +42,16 @@ def test_running_turn_keeps_the_divider_when_settings_change(tmp_path):
             assert wording(prompt.id) == prompt.template
     with prompt_snapshot(tmp_path):
         assert "Keep the dates together." in wording(prompt.id)
+
+
+def test_upgrading_preserves_manual_compaction_and_retires_the_old_shipped_copy(monkeypatch):
+    """SD-178 / P2: old journals copied the default even for untouched thread instructions."""
+    from harness import pydantic_harness_adapter as adapter
+
+    old_default = adapter.COMPACTION_SUMMARY_PROMPT
+    monkeypatch.setattr(adapter, "COMPACTION_SUMMARY_PROMPT", "Today's summary: {messages}")
+    assert not adapter.CompactionPolicy(instructions=old_default).manual_instructions
+    assert adapter.CompactionPolicy(instructions="Keep all dates: {messages}").manual_instructions
+    assert adapter.CompactionPolicy(
+        instructions=old_default, manual_instructions=True
+    ).manual_instructions

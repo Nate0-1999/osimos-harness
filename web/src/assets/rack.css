@@ -4099,6 +4099,6 @@ details:not([open]) > .agent-policy-settings { display: none; } /* closed means 
   .prompt-settings { grid-template-columns: minmax(0,1fr); }
   .prompt-settings nav { display: none; }
   .prompt-role { padding: .5rem 0; }
-  .prompt-role > .kit-select-wrap { display: block; max-width: 100%; margin-bottom: .6rem; }
+  .prompt-role > .kit-select-wrap { display: grid; max-width: 100%; margin-bottom: .6rem; }
   .prompt-role > .kit-select-wrap select { width: 100%; }
 }
