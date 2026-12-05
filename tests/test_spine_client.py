@@ -118,6 +118,8 @@ def test_client_exposes_all_spine_routes() -> None:
 
     assert methods == {
         "aclose",
+        "agent_prompts",
+        "save_agent_prompt",
         "jobs",
         "job_write",
         "prepare_injection",

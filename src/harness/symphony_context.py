@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from harness.context_window import ContextWindowTracker
 from harness.progressive_prompt import render_workspace_context, workspace_location_path
+from harness.prompt_run import wording
 from harness.spine_client import (
     FeedbackRequest,
     FeedbackSignal,
@@ -94,7 +95,9 @@ class WorkerContext:
 
     async def render(self, captured) -> str:
         location = self.context.toolset.location()
-        self.workspace = render_workspace_context(location) + "\n\n" + COMPONENT_REGISTRY
+        self.workspace = (
+            render_workspace_context(location) + "\n\n" + wording("symphony.components")
+        )
         selection_path = self.output / "memory-selection.json"
         selection = json.loads(selection_path.read_text()) if selection_path.exists() else {}
         key = (str(location.cwd), selection)

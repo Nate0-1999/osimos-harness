@@ -35,6 +35,7 @@ from harness.judge_panel import (
 )
 from harness.model_policy import ModelPolicyResolver, measured_token_burn
 from harness.model_router import CompletionRouter, model_settings_for
+from harness.prompt_run import prompt_snapshot, wording
 from harness.pydantic_ai_adapter import WorkspaceCapability, adopted_skill_capabilities
 from harness.receipt_queue import SpendReceiptQueue
 from harness.spend import SpendLineage, model_response_receipts
@@ -139,6 +140,11 @@ async def run(assignment_path: Path) -> None:
     """Keep credentials outside worktrees and meter real responses at every event."""
 
     assignment = json.loads(assignment_path.read_text())
+    with prompt_snapshot(Path(assignment["home"])):
+        await _run(assignment_path, assignment)
+
+
+async def _run(assignment_path, assignment):
     output = assignment_path.parent
     settings = HarnessSettings(_env_file=assignment["env_file"])
     root = Path.cwd()
@@ -190,17 +196,7 @@ async def run(assignment_path: Path) -> None:
         # M3SF: a finished attempt that wraps its JSON in prose lost its work at one retry.
         retries={"output": 3},
         name=f"symphony-{stage}",
-        instructions=(
-            "You are checking whether proposed work can START. Missing output files are "
-            "expected before implementation and are not a readiness failure. Check only "
-            "prerequisites such as the workspace and required input files. The signed "
-            "stratagem may name a prerequisite: execute its check and fail readiness if "
-            "it is absent. The absence of code using a dependency does not prove it exists. "
-            "acceptance criteria will be checked by independent judges AFTER implementation. "
-            "Do not implement anything during this readiness check."
-            if stage == "smoke"
-            else None
-        ),
+        instructions=(wording("symphony.ready") if stage == "smoke" else None),
     )
     toolset = LazyStandardToolset(
         cwd=root,
@@ -282,30 +278,14 @@ async def run(assignment_path: Path) -> None:
                 for message in ctx.messages
                 for part in getattr(message, "parts", ())
             ):
-                raise ModelRetry(
-                    "You returned a verdict without inspecting any candidate. Every listed "
-                    "artifact_root exists: move into it, run the charter's checks, then return."
-                )
+                raise ModelRetry(wording("judge.retry"))
             try:
                 return verdict.bind(session, sealed)
             except (JudgePanelError, ValueError) as exc:
                 raise ModelRetry(str(exc)) from exc
 
         metric_count = len(sealed.charter.metrics) if session["seat"] == "performance" else 0
-        prompt += (
-            f"\nYour current directory is {root}. Candidate artifact_root values are absolute "
-            "paths; use them exactly as given. "
-            "Before running a candidate's checks, use move to enter its artifact_root. "
-            "Your starting directory contains judge metadata, not the candidate's files. "
-            "Judge only listed candidates. If none remain, return FAIL with repair feedback "
-            "citing JUDGE_BRIEF.json as evidence of the missing candidates; select no attempt. "
-            "\nInspect the actual candidate files and run the charter's checks. "
-            "Do not edit candidate work. Return your own assessment. "
-            "A failed metric or missing evidence is FAIL."
-            " The performance seat must return one observation per charter metric, "
-            "in the given order; the other seats return an empty metrics list."
-            f" This seat requires exactly {metric_count} observations."
-        )
+        prompt += wording("judge.signed", root=root, metrics=metric_count)
     elif stage == "smoke":
         prompt = (
             "Assess readiness for the following proposed work. You are already in the "
@@ -318,18 +298,7 @@ async def run(assignment_path: Path) -> None:
             "Do not apply completion acceptance criteria to this readiness verdict."
         )
     else:
-        prompt += (
-            "\nDo the requested work using your workspace tools. Verify the actual files. "
-            "Your current directory IS the isolated attempt; do not invent another folder. "
-            "Return concise claims and direct evidence paths; name any unfinished work. "
-            "Create missing directories with bash mkdir before moving into them to write files. "
-            "Commit when the task asks; otherwise the supervisor captures your exact patch. "
-            "The original task's prohibitions govern every stratagem and retry. Evidence can "
-            "be a tool observation; never create a file the task forbids. "
-            "You have no memory tools. "
-            "Return any durable lessons as atomic memories of at most 128 tokens each, "
-            "or an empty memories list when nothing was learned."
-        )
+        prompt += wording("symphony.complete")
     task = asyncio.current_task()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
     try:

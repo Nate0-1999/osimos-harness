@@ -63,10 +63,10 @@ from harness.model_policy import ThreadModelResolution
 from harness.model_router import model_settings_for
 from harness.openrouter_runtime import ModelStalled
 from harness.project_path import repository_mark, repository_turn
+from harness.prompt_run import with_home_prompts, wording
 from harness.proposed_response import (
     BLOCK_CLOSE,
     BLOCK_OPEN,
-    PROPOSED_RESPONSE_INSTRUCTION,
     ProposedResponse,
     parse_proposal_block,
     parse_proposed_response_output,
@@ -123,6 +123,7 @@ def _configure_compaction(policy: CompactionPolicy, argument: str) -> Compaction
         values["keep"] = float(value.removesuffix("%")) / 100
     elif command == "instructions" and "{messages}" in value:
         values["instructions"] = value
+        values["manual_instructions"] = True
     elif command == "plan" and value in {"on", "off"}:
         values["plan"] = value == "on"
     else:
@@ -195,6 +196,7 @@ class PydanticAITurnRunner:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._extraction = extraction
 
+    @with_home_prompts(lambda runner: getattr(runner._agent, "prompt_home", None))
     async def run(
         self,
         *,
@@ -471,9 +473,7 @@ class PydanticAITurnRunner:
                             if swarm is not None:
                                 from pydantic_ai import Agent
 
-                                worker_agent = Agent(
-                                    instructions="Complete the supplied brief using its text only."
-                                )
+                                worker_agent = Agent(instructions=wording("swarm.worker"))
                             result = await worker_agent.run(
                                 prompt,
                                 # M3W6B-18: a sent-back worker wrote a new file though told not
@@ -726,7 +726,7 @@ class PydanticAITurnRunner:
             # F134 (M3EX-03): the per-turn ceiling is stated with the turn, never hidden.
             await emit.event(_turn_limit_event(self._agent.usage_limits))
             account = turn_account(context)
-            instructions: list[object] = [PROPOSED_RESPONSE_INSTRUCTION]
+            instructions: list[object] = [wording("chat.reply")]
             if system_instructions is not None:
                 instructions.append(system_instructions)
             instructions.append(current_instructions)

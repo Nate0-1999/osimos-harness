@@ -84,6 +84,7 @@ from harness.envelope import generate_ulid
 from harness.onboarding import _home_and_receipt, osimos_home, selected_home
 from harness.progressive_prompt import rendered_location
 from harness.project_path import project_environment, repository_root
+from harness.prompt_run import edited, wording
 from harness.shell_fence import deny_paths, linux_fence, network_filter
 from harness.spine_client import (
     ExtractorKeyMissing,
@@ -443,7 +444,7 @@ def _resource_instructions(package: Path) -> str:
         "## Bundled resources",
         "",
         f"This skill package is rooted at `{root}`.",
-        "Use Osimos's `read` tool to open only the resources the skill requires.",
+        wording("chat.skill"),
         "Use these absolute paths verbatim; relative paths resolve from the agent's location.",
         "Scripts are resources too: inspect them before running them through the fenced shell.",
         "",
@@ -1317,6 +1318,7 @@ class CompactionPolicy(BaseModel):
     # D.2 177 (v2.133): the last share of the conversation is kept word for word.
     keep: float = Field(default=0.2, ge=0, lt=1, allow_inf_nan=False)
     instructions: str = COMPACTION_SUMMARY_PROMPT
+    manual_instructions: bool = False
     plan: bool = False
 
 
@@ -1464,6 +1466,10 @@ class _MemoryStrategy:
             project_key=project,
             location=location,
             instructions=owner.policy.instructions,
+            manual_instructions=owner.policy.manual_instructions,
+            fallback_instructions=wording("compaction.summary")
+            if edited("compaction.summary")
+            else None,
             memory_size=owner.service._agent.memory_max_tokens,
             clarification=json.dumps(pending) if owner.policy.plan else None,
             messages=[

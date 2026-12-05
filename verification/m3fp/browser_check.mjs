@@ -188,10 +188,8 @@ try {
     policy_errors: { curator: 'unavailable', extractor: 'unavailable' },
   } }))
   await page.getByTestId('app-settings-toggle').click()
-  const policies = page.locator('.agent-policy-settings').filter({
-    has: page.getByRole('heading', { name: 'Agent model policies', exact: true }),
-  })
-  const policyStatus = policies.getByRole('status')
+  await page.getByRole('button', {name: 'Agents', exact: true}).click()
+  const policyStatus = page.locator('.agent-policy-settings').getByRole('status')
   await policyStatus.getByText(/Extractor policy could not be loaded/).waitFor()
   const messages = await policyStatus.innerText()
   for (const role of ['Curator', 'Extractor']) {

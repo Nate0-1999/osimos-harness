@@ -18,7 +18,6 @@ from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage
 from spine.extraction.facts import (
-    VERDICT_INSTRUCTION,
     ExtractionCandidateDraft,
     ExtractionVerdictDraft,
     RepairFailed,
@@ -48,6 +47,7 @@ from harness.model_router import (
 from harness.model_router import (
     ModelConfigurationError as ModelConfigurationError,
 )
+from harness.prompt_run import edited_prompt_hint, prompt_agent, with_home_prompts, wording
 from harness.pydantic_ai_adapter import (
     MemoryCapability,
     ReturnShareCapability,
@@ -231,68 +231,81 @@ class HarnessAgent:
             request_limit=2,
             total_tokens_limit=settings.run_total_tokens_limit,
         )
+        self._prompt_agents = {}
+
+    @prompt_agent("chat.memory")
+    def _chat_agent(self):
         chat_capabilities = [
             MemoryCapability(),
             ReturnShareCapability(),
         ]
-        self._chat_agent = Agent(
+        return Agent(
             self._default_model,
             deps_type=MemoryToolContext,
             capabilities=chat_capabilities,
             name="harness-chat",
         )
-        self._boundary_judge = Agent(
+
+    @prompt_agent("permission.write")
+    def _boundary_judge(self):
+        return Agent(
             self._default_model,
             output_type=PromptedOutput(BoundaryIntent),
-            instructions=(
-                "You are the PermissionJudge applying ADR-015 to an explicit outside-path request. "
-                "List in written_paths every file or folder the user's request asks to create, "
-                "edit, delete, or change with a command, as the user wrote it. A path that is only "
-                "read, inspected, imported, installed from, depended on, mentioned, or the place "
-                "a command runs is not written: leave it out. Committing writes only the files "
-                "being committed. What the user says they already did, or where something now "
-                "is, is not a request. Classify the user's actual requested action, not quoted "
-                "examples. Give the concrete reason in one sentence; do not ask a chat question."
-            ),
+            instructions=wording("permission.write"),
             name="permission-judge",
         )
-        self.worker_agent = Agent(
+
+    @prompt_agent("worker.task", "chat.workspace")
+    def worker_agent(self):
+        return Agent(
             self._default_model,
             deps_type=MemoryToolContext,
             capabilities=[WorkspaceCapability(), ReturnShareCapability()],
-            instructions=(
-                "Complete only the delegated task. Return a concise distillate: findings, "
-                "evidence paths, and unresolved questions. Keep bulk output in files. "
-                "You have no memory tools and may not make memories or address the owner."
-            ),
+            instructions=wording("worker.task"),
             name="harness-worker",
         )
-        self._label_agent = Agent(
+
+    @prompt_agent("remember.draft")
+    def _label_agent(self):
+        return Agent(
             self._default_model,
             output_type=PromptedOutput(RememberDraft),
-            instructions=REMEMBER_DRAFT_INSTRUCTION,
+            instructions=wording("remember.draft"),
             name="harness-memory-label",
         )
-        self._remember_splitter_agent = Agent(
+
+    @prompt_agent("remember.divide")
+    def _remember_splitter_agent(self):
+        return Agent(
             self._default_model,
             output_type=PromptedOutput(RememberSplitDraft),
-            instructions=REMEMBER_SPLIT_INSTRUCTION,
+            instructions=wording("remember.divide"),
             name="harness-remember-splitter",
             # INCIDENT F047: a malformed draft is retried once, then guidance; never a write.
             retries=0,
         )
-        self._seed_verdict_agent = Agent(
+
+    @prompt_agent("seed.verdict")
+    def _seed_verdict_agent(self):
+        return Agent(
             self._default_model,
             output_type=PromptedOutput(ExtractionVerdictDraft),
-            instructions=VERDICT_INSTRUCTION,
+            instructions=wording("seed.verdict"),
             name="harness-seed-verdict",
         )
-        self._seed_splitter_agent = Agent(
+
+    @prompt_agent("seed.split")
+    def _seed_splitter_agent(self):
+        return Agent(
             self._default_model,
             output_type=PromptedOutput(SeedSplitDraft),
-            instructions=SEED_SPLIT_INSTRUCTION,
+            instructions=wording("seed.split"),
             name="harness-seed-splitter",
         )
+
+    @property
+    def prompt_home(self):
+        return self._settings.osimos_home
 
     @property
     def chat_agent(self) -> Agent[MemoryToolContext, str]:
@@ -342,6 +355,7 @@ class HarnessAgent:
             *bundle_tool_capabilities(context.bundle_tools),
         ]
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def judge_boundary(self, prompt: str, *, model, usage, model_settings):
         """Triage only explicit outside-path requests in a fresh, tools-free judge session."""
         return await self._boundary_judge.run(
@@ -352,6 +366,7 @@ class HarnessAgent:
             usage_limits=self._usage_limits,
         )
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def chat(
         self,
         prompt: str,
@@ -379,6 +394,7 @@ class HarnessAgent:
             message_history=tuple(result.all_messages()),
         )
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def remember(
         self,
         text: str,
@@ -423,10 +439,15 @@ class HarnessAgent:
                 usage=remember_usage,
                 captured_messages=captured_messages,
             )
-        except Exception:
+        except Exception as exc:
             if raise_model_errors:
                 raise
-            return RememberResult(False, "Could not remember: metadata generation failed.")
+            hint = (
+                edited_prompt_hint("remember.draft")
+                if isinstance(exc, UnexpectedModelBehavior)
+                else ""
+            )
+            return RememberResult(False, "Could not remember: metadata generation failed." + hint)
 
         draft = draft_result.output
         label = draft.label.strip()
@@ -462,8 +483,7 @@ class HarnessAgent:
             try:
                 retry = await _run_structured_agent(
                     self._label_agent,
-                    f"Memory:\n{body}\n\nThe last keywords {list(draft.keywords)!r} broke the "
-                    "rule; give 2-5 distinct nonblank lowercase keywords.",
+                    wording("remember.keywords", body=body, keywords=f"{list(draft.keywords)!r}"),
                     model=selected_model,
                     model_settings=model_settings,
                     usage_limits=self._usage_limits,
@@ -559,10 +579,12 @@ class HarnessAgent:
                 ):
                     draft_result = await _run_structured_agent(
                         self._remember_splitter_agent,
-                        "Your draft did not finish or returned no candidates. Re-read the "
-                        f"source. Each body must fit {self._settings.memory_max_tokens} "
-                        f"cl100k_base tokens and each label {self._settings.label_max} "
-                        f"characters.\nMemory source:\n{body}",
+                        wording(
+                            "remember.retry",
+                            body_limit=self._settings.memory_max_tokens,
+                            label_limit=self._settings.label_max,
+                            body=body,
+                        ),
                         model=model,
                         model_settings=model_settings,
                         usage_limits=self._remember_split_usage_limits,
@@ -576,14 +598,20 @@ class HarnessAgent:
                 "Your text is still in the composer; try again.",
             )
         except UnexpectedModelBehavior:
-            return RememberResult(False, REMEMBER_SPLIT_GUIDANCE)
+            return RememberResult(
+                False,
+                REMEMBER_SPLIT_GUIDANCE + edited_prompt_hint("remember.divide", "remember.retry"),
+            )
         except Exception:
             if raise_model_errors:
                 raise
             return RememberResult(False, REMEMBER_SPLIT_GUIDANCE)
 
         if draft_result.response.state != "complete" or not draft_result.output.candidates:
-            return RememberResult(False, REMEMBER_SPLIT_GUIDANCE)
+            return RememberResult(
+                False,
+                REMEMBER_SPLIT_GUIDANCE + edited_prompt_hint("remember.divide", "remember.retry"),
+            )
         try:
             async with asyncio.timeout(self._settings.remember_split_timeout_seconds):
                 checked = await self._checked_facts(
@@ -905,13 +933,12 @@ class HarnessAgent:
                 return None
             offset += len(page.items)
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def compaction_questions(self, transcript, *, model, usage, model_settings, on_result):
         agent = Agent(
             self._default_model,
             output_type=PromptedOutput(CompactionQuestions),
-            instructions="Before compacting this plan, ask the person one to four concise "
-            "questions about what to keep, what is decided and what remains open. "
-            "Do not answer them or extract memories yet. Never repeat credentials.",
+            instructions=wording("compaction.ask"),
             name="harness-compaction-questions",
         )
         result = await agent.run(
@@ -944,8 +971,11 @@ class HarnessAgent:
                 raise RepairFailed from exc
             return result.output.candidates
 
-        return await checked_facts(facts, self._settings.memory_max_tokens, repair)
+        return await checked_facts(
+            facts, self._settings.memory_max_tokens, repair, wording("remember.repair")
+        )
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def propose_extraction_verdict(
         self,
         candidate: ExtractionCandidateDraft,
@@ -1007,6 +1037,7 @@ class HarnessAgent:
         verdict = checked_verdict(result.output, neighbors)
         return SeedVerdictResult(**verdict.model_dump(), omitted_parameter=omitted)
 
+    @with_home_prompts(lambda agent: agent.prompt_home)
     async def split_seed(
         self,
         source_name: str,

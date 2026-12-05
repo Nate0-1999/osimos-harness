@@ -28,6 +28,7 @@ import { MemoryGate } from './MemoryGate'
 import { MemoryPanel } from './MemoryPanel'
 import { MemoryRestore } from './MemoryRestore'
 import { AgentPolicies } from './AgentPolicies'
+import { AgentPrompts } from './AgentPrompts'
 import { SpendWallSettings } from './SpendWallSettings'
 import { ToolInventory, ToolsetSettings } from './ToolControls'
 import { RewindControl } from './RewindControl'
@@ -401,6 +402,7 @@ function App() {
 }
 
 function PhoneConversation() {
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [bound, setBound] = useState<string | null>(null)
   const [voice, setVoice] = useState(false)
   const [controlsOpen, setControlsOpen] = useState(() => new URLSearchParams(location.search).has('out_loud'))
@@ -411,6 +413,12 @@ function PhoneConversation() {
   }, [])
   return <main className="phone-conversation">
     <T3Conversation onBound={setBound} gate={<RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
+    <Button className="phone-agents-toggle" action="settings" iconOnly aria-label="Agent settings"
+      aria-expanded={agentsOpen} onClick={() => setAgentsOpen(open => !open)} />
+    {agentsOpen && <aside className="app-settings-panel app-settings-agents" aria-label="Agent settings">
+      <header><strong>Settings · Agents</strong><Button action="close" iconOnly aria-label="Close agent settings" onClick={() => setAgentsOpen(false)} /></header>
+      <AgentPrompts />
+    </aside>}
     <Button className="phone-voice-toggle" action="listen" iconOnly type="button" hidden={voice}
       aria-label="Out Loud controls" aria-controls="phone-voice" aria-expanded={showVoice}
       onClick={() => setControlsOpen(open => !open)} />
@@ -485,6 +493,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   const [platePressStatus, setPlatePressStatus] = useState<string | null>(null)
   const [platePressBusy, setPlatePressBusy] = useState(false)
   const plateInputRef = useRef<HTMLInputElement>(null)
+  const [settingsTab, setSettingsTab] = useState<'General' | 'Agents'>('General')
   const [appSettingsOpen, setAppSettingsOpen] = useState(false)
   const [transcriptBackup, setTranscriptBackup] = useState<TranscriptBackupState | null>(null)
   const [transcriptBackupBusy, setTranscriptBackupBusy] = useState(false)
@@ -934,11 +943,14 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
         />
       </div>
       {appSettingsOpen && (
-        <aside className="app-settings-panel" data-testid="app-settings-panel" aria-label="App settings" onClickCapture={() => setPlatePressStatus(null)} onChangeCapture={() => setPlatePressStatus(null)}>
+        <aside className={`app-settings-panel${settingsTab === 'Agents' ? ' app-settings-agents' : ''}`} data-testid="app-settings-panel" aria-label="App settings" onClickCapture={() => setPlatePressStatus(null)} onChangeCapture={() => setPlatePressStatus(null)}>
           <header>
             <strong>Settings</strong>
             <Button action="close" iconOnly type="button" aria-label="Close app settings" data-tooltip-detail="Hide the settings panel." onClick={() => setAppSettingsOpen(false)} />
           </header>
+          <div className="settings-tabs" aria-label="Settings pages">{(['General', 'Agents'] as const).map(tab =>
+            <Button key={tab} aria-pressed={settingsTab === tab} onClick={() => setSettingsTab(tab)}>{tab}</Button>)}</div>
+          {settingsTab === 'Agents' ? <AgentPrompts /> : <>
           <section>
             <h2>Appearance</h2>
             <label className="theme-control">
@@ -1035,8 +1047,8 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
             </div>
           </section>
           <MemoryRestore />
-          <AgentPolicies />
           <SpendWallSettings />
+          </>}
         </aside>
       )}
       <div

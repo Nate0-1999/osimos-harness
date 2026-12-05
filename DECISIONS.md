@@ -4695,3 +4695,7 @@ Only a complete operation publishes its shadow index. An explicit rewind still s
 SD-175 and SD-177. The memory screens share a conversation pick. Follow Threads restores spatial selection. A remote viewer keeps its model key optional and its local transcript restore accepts Harness conversations. A completed Harness answer carries the source batches of its delivered memory block in the ordinary transcript backup.
 
 The conversation graph includes memories delivered, cited or added back across its turns. Where delivery is unknown, a selected card counts as context only while its outcome supports selection. A confirmed delivery remains visible after a historical correction. Selecting an empty conversation sends an empty graph filter. [A-035]
+
+## M8MS5 — Keep the words a person chose [P2]
+
+SD-176–178. A run reads the home prompt edits once. Structured agents keep their instructions in the original position ahead of the generated schema. Settings compares an edit with the shipped wording and confirms before restoring it.

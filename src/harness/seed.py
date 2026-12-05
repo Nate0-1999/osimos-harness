@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from harness.agent import HarnessAgent
+from harness.prompt_run import with_home_prompts
 from harness.seed_identity import seed_batch_uid
 from harness.spine_client import (
     ExtractionCandidate,
@@ -49,6 +50,7 @@ class SeedIngestionService:
         self._principal_id = principal_id
         self._machine_id = machine_id
 
+    @with_home_prompts(lambda service: getattr(service._agent, "prompt_home", None))
     async def ingest(self, upload: SeedUploadRequest) -> SeedResponse:
         _validate_upload(upload)
         if upload.batch_uid == seed_batch_uid(upload.source_name, upload.markdown):

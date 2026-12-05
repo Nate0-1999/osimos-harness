@@ -21,6 +21,7 @@ from spine.tokens import cl100k_token_count
 
 from harness.memory_capability import DEFAULT_MEMORY_FEATURE
 from harness.model_policy import ThreadModelResolution
+from harness.prompt_run import wording
 from harness.spine_client import MemoryAllocation
 
 _THRESHOLD_RATIO = 0.8
@@ -128,12 +129,14 @@ def shorten_by(size_tokens: int, share: ReturnShare, *, thread_id: str, agent_id
 def send_back_instruction(cut: ContextCut) -> str:
     """The one instruction an oversized sub-agent receives: shorten by exactly D."""
     assert cut.shorten_by is not None
-    return (
-        f"Your return is {cut.size_tokens:,} tokens; its share is {cut.share.tokens:,} tokens "
-        f"({cut.share.percent:g}% of the {cut.share.limit_tokens:,}-token compaction limit). "
-        f"Return it again shortened by exactly {cut.shorten_by:,} tokens "
-        f"(about {cut.shorten_by * 4:,} characters). Keep findings, evidence paths and open "
-        "questions; your tools are off while you shorten it."
+    return wording(
+        "worker.shorten",
+        size=f"{cut.size_tokens:,}",
+        share=f"{cut.share.tokens:,}",
+        percent=f"{cut.share.percent:g}",
+        limit=f"{cut.share.limit_tokens:,}",
+        reduction=f"{cut.shorten_by:,}",
+        characters=f"{cut.shorten_by * 4:,}",
     )
 
 
