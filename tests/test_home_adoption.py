@@ -44,7 +44,10 @@ def local_identity(config):
 
 
 @pytest.fixture
-def user(tmp_path, monkeypatch):
+def user(tmp_path, monkeypatch, unused_tcp_port):
+    from harness import adoption
+
+    monkeypatch.setattr(adoption, "SPINE_URL", f"http://127.0.0.1:{unused_tcp_port}")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("OSIMOS_HOME", raising=False)
     monkeypatch.setenv("NOCTURNE_HOME", str(tmp_path / "unrelated"))
