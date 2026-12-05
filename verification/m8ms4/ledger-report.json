@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "b12075b6443863967f39a0a25c4c4b94ffd468e1",
-      "head": "48dab1bba3dc819b6cd7305cbf9d464e2d12f8a8"
+      "head": "84223a7096e9b19061ff226891f030de44fc57c1"
     }
   ],
   "unmapped": {
@@ -16,6 +16,7 @@
     "harness/tests/test_onboarding.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/tests/test_run_loop.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/tests/test_spine_client.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
+    "harness/tests/test_spine_transport.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/tests/test_verification_identity.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/verification/m2h/scenario_app.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/verification/m8ms4/FL-012.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
@@ -28,7 +29,7 @@
     "harness/web/dist/assets/index-BHddeFyS.css": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/assets/index-BIFpoSPa.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/assets/index-BhUJsZh9.css": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
-    "harness/web/dist/assets/index-ByD2tnhi.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
+    "harness/web/dist/assets/index-C-6pwkxq.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/index.html": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/tests/conversationScope.test.mjs": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/web/tests/memoryConversations.test.mjs": "Regression, fixture or packaging verification for the conversation reads and keyless viewer."
