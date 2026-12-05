@@ -2231,7 +2231,11 @@ def create_dev_app(
                 for card in batch["cards"]
                 if card["delivered"] is True
                 or card["outcome"] in {"mid_thread_added", "added_back", "cited"}
-                or (card["delivered"] is None and card["shown_as"] in {"injected", "pinned"})
+                or (
+                    card["delivered"] is None
+                    and card["shown_as"] in {"injected", "pinned"}
+                    and card["outcome"] in {None, "kept", "auto_entered"}
+                )
             )
             return await owned_spine.memory_graph(
                 MemoryGraphQuery(principal_id=principal_id, memory_ids=list(members))

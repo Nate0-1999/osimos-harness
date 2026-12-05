@@ -387,6 +387,7 @@ def test_foreign_queue_http_decision_is_plain_ownership_refusal(tmp_path, monkey
 def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
     """A-035 / A-036 require the selected conversation's evidence and principal on every route."""
     thread, empty, member, added, missed, batch = (uuid4() for _ in range(6))
+    pending, delivered_then_removed = uuid4(), uuid4()
     params = {"principal_id": "another-owner"}
     owner = "viewer"
     rows = [{"thread_id": str(thread)}]
@@ -410,7 +411,11 @@ def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
                 {
                     "cards": [
                         card(added, "near_miss", "mid_thread_added", False),
-                        card(member, "pinned", None, None),
+                        card(pending, "pinned", None, None),
+                        card(delivered_then_removed, "injected", "mid_thread_removed", True),
+                        card(uuid4(), "injected", "removed:never", None),
+                        card(uuid4(), "pinned", "mid_thread_removed", None),
+                        card(uuid4(), "injected", "auto_exited", None),
                     ]
                 }
             ]
@@ -430,6 +435,7 @@ def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
         async def submit_feedback(self, request):
             assert request.principal_id == owner and request.memory_id == member
             assert request.injection_id == batch and request.signal == "mid_thread_removed"
+            assert request.historical is True
             return {"ok": True}
 
     settings = HarnessSettings(
@@ -463,5 +469,7 @@ def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
         assert client.get(f"/v1/conversations/{thread}/graph", params=params).json() == [
             str(member),
             str(added),
+            str(pending),
+            str(delivered_then_removed),
         ]
         assert client.get(f"/v1/conversations/{empty}/graph", params=params).json() == []

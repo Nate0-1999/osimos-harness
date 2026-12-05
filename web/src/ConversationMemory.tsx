@@ -109,10 +109,11 @@ export function ConversationMemory({ thread, review }: {thread: string; review: 
           const add = card.outcome === null ? !selected : card.outcome.startsWith('removed:') ||
             ['mid_thread_removed', 'auto_exited', 'budget_cut'].includes(card.outcome)
           const action = add ? 'Should have been injected' : 'Shouldn’t have been injected'
-          const decision = used ? 'Injected' : selected ? 'Selected' : card.shown_as.replaceAll('_', ' ')
+          const inContext = used || (card.delivered === null && selected && !add)
+          const decision = used ? 'Injected' : selected ? (inContext ? 'Selected' : 'Not delivered') : card.shown_as.replaceAll('_', ' ')
           const status = [decision, card.outcome?.replaceAll('_',' ')].filter(Boolean).join(' · ')
           return <MemoryCard key={card.memory_id} memoryId={card.memory_id} label={card.label} body={card.body} score={card.score}
-            tone={used || (card.delivered === null && selected) ? 'context' : 'near-miss'} status={status} contributions={card.score === null ? undefined : card.contributions}
+            tone={inContext ? 'context' : 'near-miss'} status={status} contributions={card.score === null ? undefined : card.contributions}
             actions={<Button action={add ? 'add' : 'remove'} iconOnly type="button" disabled={busy} aria-label={action}
               data-tooltip={action} onClick={() => void correct(batch.injection_id, card.memory_id, add)} />} />
         })}

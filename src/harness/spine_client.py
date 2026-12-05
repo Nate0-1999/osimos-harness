@@ -205,7 +205,7 @@ class FeedbackRequest(ContractModel):
     injection_id: UUID
     memory_id: UUID
     signal: FeedbackSignal
-    historical: bool | None = None
+    historical: bool = False
 
 
 class FeedbackResponse(ContractModel):
