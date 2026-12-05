@@ -10,6 +10,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TextIO
 from urllib.parse import urlencode
@@ -32,6 +33,7 @@ from harness.onboarding import (
     update_osimos,
 )
 from harness.seed_identity import seed_batch_uid
+from harness.t3_install import prepare as prepare_t3
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -234,6 +236,7 @@ def main(
                 model_url=args.model_url,
                 stdout=stdout,
             )
+            prepare_t3(osimos_home(), stdout=stdout)
         elif args.command == "adopt":
             from harness.adoption import adopt
 
@@ -251,7 +254,10 @@ def main(
                         *(["--no-open"] if args.no_open else []),
                     ],
                 )
-            up_osimos(open_browser=not args.no_open, stdout=stdout)
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                preparation = worker.submit(prepare_t3, osimos_home(), stdout=stdout)
+                up_osimos(open_browser=not args.no_open, stdout=stdout)
+                preparation.result()
         elif args.command == "update":
             update_osimos(stdout=stdout, announce_current=True)
         elif args.command == "open":

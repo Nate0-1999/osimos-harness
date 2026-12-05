@@ -58,6 +58,10 @@ def _descendants(root: int, known: dict[int, str]) -> dict[int, str]:
     return {pid: table[pid][2] for pid in marked}
 
 
+class T3Preparing(T3Error):
+    pass
+
+
 class T3Server:
     def __init__(self, home: Path):
         self.home = home
@@ -80,6 +84,11 @@ class T3Server:
                 return self._client
             await self._stop()
             if not self.binary.is_file():
+                with contextlib.suppress(OSError):
+                    if reason := (self.home / "t3/install-status").read_text().strip():
+                        if reason == "preparing":
+                            raise T3Preparing("Getting T3 ready…")
+                        raise T3Error(reason)
                 raise T3Error(f"T3 {VERSION} is missing. Run osimos t3 install.")
             try:
                 await asyncio.to_thread(verify_install, self.binary.parent)

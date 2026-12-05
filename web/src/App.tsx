@@ -402,6 +402,7 @@ function App() {
 }
 
 function PhoneConversation() {
+  const [t3Ready, setT3Ready] = useState(false)
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [bound, setBound] = useState<string | null>(null)
   const [voice, setVoice] = useState(false)
@@ -412,17 +413,19 @@ function PhoneConversation() {
     if (active) setControlsOpen(false)
   }, [])
   return <main className="phone-conversation">
-    <T3Conversation onBound={setBound} gate={<RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
+    <T3Conversation onBound={setBound} onReady={setT3Ready}
+      focused={<RackPluginIframe manifest={RACK_MANIFESTS.conversation} conversationMode="focused" theme={initialTheme()} />}
+      gate={<RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
     <Button className="phone-agents-toggle" action="settings" iconOnly aria-label="Agent settings"
       aria-expanded={agentsOpen} onClick={() => setAgentsOpen(open => !open)} />
     {agentsOpen && <aside className="app-settings-panel app-settings-agents" aria-label="Agent settings">
       <header><strong>Settings · Agents</strong><Button action="close" iconOnly aria-label="Close agent settings" onClick={() => setAgentsOpen(false)} /></header>
       <AgentPrompts />
     </aside>}
-    <Button className="phone-voice-toggle" action="listen" iconOnly type="button" hidden={voice}
-      aria-label="Out Loud controls" aria-controls="phone-voice" aria-expanded={showVoice}
+    <Button className="phone-voice-toggle" action="listen" iconOnly type="button"
+      aria-label="Out Loud controls" aria-controls="phone-voice" aria-expanded={showVoice} hidden={!t3Ready || voice}
       onClick={() => setControlsOpen(open => !open)} />
-    <div id="phone-voice" className="phone-voice" hidden={!showVoice}><RackPluginIframe manifest={RACK_MANIFESTS.conversation}
+    <div id="phone-voice" className="phone-voice" hidden={!t3Ready || !showVoice}><RackPluginIframe manifest={RACK_MANIFESTS.conversation}
       conversationMode="t3" voiceTarget={bound} onVoiceActive={voiceChanged} theme={initialTheme()} /></div>
   </main>
 }
@@ -1462,12 +1465,18 @@ function RackModuleFrame({
   const [dragging, setDragging] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [boundThread, setBoundThread] = useState<string | null>(null)
+  const [t3Ready, setT3Ready] = useState(false)
+  const displayedMode = conversationMode === 't3' && !t3Ready && !keyFile ? 'focused' : conversationMode
   const conversationContext = { instanceId, spatialContext, attunement: scope === 'ATTUNED' ? attunement : null }
   const isDocked = manifest.slot === 'panel'
   const isStrip = manifest.slot === 'strip'
   const usesTemplate = isDocked || isStrip
   const moduleId = manifest.id as StageModuleId
   const resizeDirections = rackResizeDirections(manifest)
+  const conversationFrame = <RackPluginIframe
+    key={`${instanceId}:${scope}:${attunement?.source_instance_id ?? 'none'}`}
+    {...conversationContext} manifest={manifest} conversationMode={displayedMode}
+    sheetMode={sheetMode} theme={theme} isRegressionFixture={isRegressionFixture} />
 
   useEffect(() => {
     const frame = frameRef.current
@@ -1666,10 +1675,10 @@ function RackModuleFrame({
             onOpenChange={setSettingsOpen}
             attunementControl={attunementControl}
             namedStackSelected={namedStackSelected}
-            conversationMode={conversationMode}
+            conversationMode={displayedMode}
             onMode={mode => onConversationModeChange?.(instanceId, mode)}
             threadLabel={attunementBadge(scope, attunement)}
-            focusedSettings={conversationMode === 'focused' && <RackPluginIframe manifest={manifest} theme={theme}
+            focusedSettings={displayedMode === 'focused' && <RackPluginIframe manifest={manifest} theme={theme}
               instanceId={instanceId} attunement={scope === 'ATTUNED' ? attunement : null} conversationMode="focused" settingsOnly />}
             voiceTarget={boundThread}
             conversationContext={conversationContext}
@@ -1739,17 +1748,8 @@ function RackModuleFrame({
       })}
       <div className="rack-module__content">
         {conversationMode && keyFile ? <p className="conversation-key-notice">To chat, add your model key as OPENROUTER_API_KEY in <code>{keyFile}</code>, then restart Harness.</p> : conversationMode === 't3' ? <T3Conversation {...conversationContext} onBound={setBoundThread}
-          gate={showReview && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={theme} isRegressionFixture={isRegressionFixture} />} /> : <RackPluginIframe
-          key={`${instanceId}:${scope}:${attunement?.source_instance_id ?? 'none'}`}
-          instanceId={instanceId}
-          manifest={manifest}
-          conversationMode={conversationMode}
-          sheetMode={sheetMode}
-          spatialContext={spatialContext}
-          attunement={scope === 'ATTUNED' ? attunement : null}
-          theme={theme}
-          isRegressionFixture={isRegressionFixture}
-        />}
+          onReady={setT3Ready} focused={conversationFrame}
+          gate={showReview && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={theme} isRegressionFixture={isRegressionFixture} />} /> : conversationFrame}
       </div>
     </div>
   )

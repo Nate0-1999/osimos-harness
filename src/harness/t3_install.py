@@ -1,6 +1,7 @@
-"""Reviewed upstream launcher and release archives. Download only on explicit install."""
+"""Install the reviewed launcher and runtime during setup or explicit installation."""
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ import platform
 import tarfile
 import tempfile
 from pathlib import Path
+from typing import TextIO
 
 import httpx
 
@@ -27,6 +29,28 @@ RUNTIME_DIGESTS = {
 
 class InstallError(RuntimeError):
     pass
+
+
+def prepare(home: Path, *, stdout: TextIO) -> None:
+    """Keep startup usable when the pinned dependency is unavailable."""
+    problem = home / "t3" / "install-status"
+    try:
+        if not (home / "t3" / "install" / VERSION).exists():
+            problem.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            problem.write_text("preparing")
+        install(home)
+    except InstallError as exc:
+        reason = str(exc)
+    except (OSError, tarfile.TarError):
+        reason = "T3 could not be installed on this machine."
+    else:
+        with contextlib.suppress(OSError):
+            problem.unlink(missing_ok=True)
+        return
+    print(reason, file=stdout, flush=True)
+    with contextlib.suppress(OSError):
+        problem.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        problem.write_text(reason)
 
 
 def _fetch(url, path, algorithm, expected):

@@ -16,8 +16,10 @@ import { distinctThreadTitles } from './threadTitles'
 const needsThread = 'Send a message in T3 or pick a thread in Threads first.'
 type Prompt = { id: string; thread: string }
 
-export function T3Conversation({ onBound, gate, instanceId, spatialContext = null, attunement = null }: {
+export function T3Conversation({ onBound, onReady, focused, gate, instanceId, spatialContext = null, attunement = null }: {
   onBound: (id: string | null) => void
+  onReady: (ready: boolean) => void
+  focused: ReactNode
   gate: ReactNode
   instanceId?: string
   spatialContext?: SpatialSelectionContext | null
@@ -42,6 +44,11 @@ export function T3Conversation({ onBound, gate, instanceId, spatialContext = nul
   const generation = useRef<string | null>(null)
 
   useEffect(() => {
+    onReady(paired)
+    return () => onReady(false)
+  }, [onReady, paired])
+
+  useEffect(() => {
     const pick = (event: Event) => {
       picked.current = (event as CustomEvent<string>).detail
       setRetry(n => n + 1)
@@ -53,6 +60,7 @@ export function T3Conversation({ onBound, gate, instanceId, spatialContext = nul
   useEffect(() => {
     if (generation.current && (target === null || (at.current === target && picked.current !== target))) return
     let active = true
+    let timer: number | undefined
     const query = new URLSearchParams()
     if (target) query.set('thread', target)
     const explicitPick = target !== null && target === picked.current
@@ -65,6 +73,11 @@ export function T3Conversation({ onBound, gate, instanceId, spatialContext = nul
       const result = await res.json()
       if (!res.ok) throw new Error(result.detail || 'T3 could not start.')
       if (!active) return
+      if (result.preparing) {
+        setError('')
+        timer = window.setTimeout(() => setRetry(n => n + 1), 1000)
+        return
+      }
       // A prompt already received when the person picked cannot undo that newer choice.
       if (explicitPick || generation.current !== result.generation) cursor.current = result.prompt?.id ?? null
       generation.current = result.generation
@@ -74,7 +87,7 @@ export function T3Conversation({ onBound, gate, instanceId, spatialContext = nul
       setError('')
       if (result.url) setScreen(current => ({url: result.url, load: (current?.load ?? 0) + 1}))
     }).catch((e: Error) => { if (active) { setError(e.message); onBound(null) } })
-    return () => { active = false }
+    return () => { active = false; clearTimeout(timer) }
   }, [target, retry, onBound])
 
   useEffect(() => {
@@ -127,15 +140,16 @@ export function T3Conversation({ onBound, gate, instanceId, spatialContext = nul
     return () => { active = false; clearInterval(timer) }
   }, [paired, background, backgroundUpdated, onBound])
 
-  return <div className="t3-conversation">
+  return <div className={screen ? 't3-conversation' : 't3-conversation t3-fallback'}>
     {screen && <iframe key={screen.load} title="T3" data-testid="t3-module-frame" src={screen.url}
       className="rack-plugin-frame t3-screen"
       sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
       allow="clipboard-read; clipboard-write; microphone" />}
-    {!screen && !error && <p role="status">Opening T3…</p>}
-    {error && <p role="status">{error} <Button type="button" onClick={() => {
+    {!screen && !error && <p role="status">Getting T3 ready…</p>}
+    {error && <p role="status">{error.split(/(?<=\.) /, 1)[0]} <Button type="button" onClick={() => {
       at.current = null; generation.current = null; setScreen(null); setError(''); setRetry(n => n + 1)
     }}>Retry</Button></p>}
+    {!screen && focused}
     <div className="t3-decision"><RackApiProvider api={api}><BoundaryCards inConversation /></RackApiProvider></div>
     {gate && <div className="t3-memory" hidden={!globalSelected || !snapshot.threads[globalSelected]?.openGate}>{gate}</div>}
   </div>

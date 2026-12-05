@@ -16,7 +16,7 @@ from harness.envelope import StopReason
 from harness.t3_client import TERMINAL, T3Client, T3Error, new_id
 from harness.t3_front_session import FrontSession
 from harness.t3_passthrough import T3PassThrough
-from harness.t3_server import T3Server
+from harness.t3_server import T3Preparing, T3Server
 
 BROWSER_SCOPES = (
     "orchestration:read orchestration:operate terminal:read terminal:operate "
@@ -128,7 +128,10 @@ class FrontServer(T3Server):
 
     async def frame(self, page, thread, paired, picked=False, generation=None):
         cursor = self.last_prompt
-        client = await self.client()
+        try:
+            client = await self.client()
+        except T3Preparing:
+            return {"preparing": True}
         paired = paired and generation == client.generation
         async with self.syncing:
             await self.through.start(urlsplit(client.origin).port, page, self.root / "frame-port")
