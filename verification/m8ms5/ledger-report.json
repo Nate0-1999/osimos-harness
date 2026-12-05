@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "dd3583ae35e662e8e71d20eea03998b2659786e5",
-      "head": "1b5bb59d11bf1c1a16c9f3f9dc7c704e95acd625"
+      "head": "25e61dbe2b16a317d2bab589dfb53b6016d9568e"
     }
   ],
   "unmapped": {
@@ -26,6 +26,7 @@
     "harness/tests/test_spine_client.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
     "harness/tests/test_symphony_worker.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
     "harness/verification/m3fp/browser_check.mjs": "Existing browser fixture now reaches the model policies through the Agents tab.",
+    "harness/verification/m3ou/browser_check.mjs": "Browser fixture waits for the phone’s selected conversation and active playback before exercising the existing interrupt control.",
     "harness/verification/m8ms5/FL-199.png": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
     "harness/verification/m8ms5/SHA256SUMS": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
     "harness/verification/m8ms5/ledger-report.json": "Packet report, screenshots, checksum or coverage evidence for the Settings walk.",
