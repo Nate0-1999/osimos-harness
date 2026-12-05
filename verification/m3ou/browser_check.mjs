@@ -46,8 +46,9 @@ try{
  await conversation().getByTestId('composer').waitFor()
  await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
  await wait(()=>contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1)?.active))
- await dictate('Out Loud regression: answer the heartbeat check.')
- await wait(async()=>await conversation().getByTestId('composer').inputValue()==='Out Loud regression: answer the heartbeat check.')
+ const prompt='Out Loud regression: answer the heartbeat check.'
+ await dictate(prompt)
+ await wait(async()=>await conversation().getByTestId('composer').inputValue()===prompt)
  assert.equal(await conversation().locator('.message--user').count(),0,'Dictation does not send before the trigger word')
  await page.screenshot({path:`${output}/dictation-draft.png`})
  await dictate('Send.')
@@ -95,11 +96,21 @@ try{
  await page.mouse.move(0,0)
  await page.waitForTimeout(500)
  assert.equal(await page.locator('[data-rack-module="conversation"]').evaluate(el=>getComputedStyle(el).position),'relative')
+ // Resizing mounts a phone voice frame before T3 binds it to the selected thread.
+ // Finish that transition before reloading, then wait for the restored conversation.
+ const openPhoneVoice=async()=>{
+  await expectPhoneConversation(page)
+  await activate(page.getByRole('button',{name:'Out Loud controls'}))
+  const voice=page.frameLocator('#phone-voice iframe[src*="voice_thread="]')
+  await voice.getByText(`Thread · ${prompt}`,{exact:true}).waitFor()
+  await voice.getByText('Send a message in T3 or pick a thread in Threads first.',{exact:true}).waitFor({state:'hidden'})
+ }
  await page.setViewportSize({width:390,height:844})
+ await openPhoneVoice()
  await page.reload({ waitUntil: 'domcontentloaded' })
- await expectPhoneConversation(page)
- await activate(page.getByRole('button',{name:'Out Loud controls'}))
+ await openPhoneVoice()
  await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
+ await conversation().getByText('Reading aloud…',{exact:true}).waitFor()
  await activate(conversation().getByRole('button',{name:'Interrupt and listen',exact:true}))
  await wait(()=>contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1)?.active))
  await dictate('A phone voice draft')
