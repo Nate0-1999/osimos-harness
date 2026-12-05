@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "dd3583ae35e662e8e71d20eea03998b2659786e5",
-      "head": "042bca62b61d02b2ee98968c87297e7c6de6bb1d"
+      "head": "1b5bb59d11bf1c1a16c9f3f9dc7c704e95acd625"
     }
   ],
   "unmapped": {
@@ -32,10 +32,11 @@
     "harness/web/dist/assets/index--dCa9aZR.css": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/assets/index-BHddeFyS.css": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/assets/index-C-6pwkxq.js": "Packaged build of the Settings editor exercised by the browser.",
-    "harness/web/dist/assets/index-C6g4LCEj.js": "Packaged build of the Settings editor exercised by the browser.",
+    "harness/web/dist/assets/index-DMYk9Dkk.js": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/dist/index.html": "Packaged build of the Settings editor exercised by the browser.",
     "harness/web/tests/agentPrompts.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
-    "harness/web/tests/m3dkDeckSource.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface."
+    "harness/web/tests/m3dkDeckSource.test.mjs": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface.",
+    "harness/web/tests/test_agent_prompt_editor.py": "Verifies prompt storage, migration, request parity or API inventory. No separate feature surface."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
