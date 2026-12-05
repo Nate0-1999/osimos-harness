@@ -82,6 +82,8 @@ jobs:
           python -m pip install --upgrade pip uv
           uv export --frozen --extra dev --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
           python -m pip install -c /tmp/harness-ci-constraints.txt ./_d3/spine -e ".[dev]"
+      - name: Compare shared modules with the pinned Memory checkout
+        run: diff -ru --exclude=__pycache__ _d3/spine/src/spine/_shared src/harness/_shared
       - name: Lint
         run: ruff check . && ruff format --check src tests
       - name: Verify test motivations

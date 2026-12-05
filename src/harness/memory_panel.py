@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
-from spine.tokens import cl100k_token_count
-
+from harness._shared.tokens import cl100k_token_count
 from harness.envelope import (
     Envelope,
     EnvelopeFactory,

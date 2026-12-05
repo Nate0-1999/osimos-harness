@@ -1,10 +1,15 @@
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
 import pytest
 
-from harness.agent import ExtractionCandidateDraft, ExtractionVerdictDraft, SeedSplitDraft
+from harness import memory_installed
+
+if memory_installed():
+    from harness.agent import ExtractionCandidateDraft, ExtractionVerdictDraft, SeedSplitDraft
 from harness.seed import SeedIngestionService, SeedUploadRequest
 from harness.seed_identity import seed_batch_uid
 from harness.spine_client import (
@@ -18,6 +23,8 @@ from harness.spine_client import (
     SimilarityMemoryCard,
     SpineTransportError,
 )
+
+pytestmark = pytest.mark.skipif(not memory_installed(), reason="Document seeding requires Memory")
 
 ITEM_UID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 MEMORY_ID = UUID("60000000-0000-4000-8000-000000000001")

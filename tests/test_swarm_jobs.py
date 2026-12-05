@@ -9,9 +9,9 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from spine.jobs import WorkflowDefinition
 from test_run_loop import RecordingResolver
 
+from harness._shared.jobs import WorkflowDefinition
 from harness.envelope import EnvelopeFactory, MessageType, StopReason, generate_ulid
 from harness.jobs import JobScheduler, RequestInput, WorkflowSave, WorkflowTurnRunner
 from harness.model_policy import ThreadModelResolution

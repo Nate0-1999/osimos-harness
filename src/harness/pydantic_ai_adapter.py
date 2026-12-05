@@ -13,8 +13,8 @@ from pydantic_ai.capabilities import AbstractCapability, Capability
 from pydantic_ai.messages import ModelRequest, ToolCallPart, UserPromptPart
 from pydantic_ai.tools import Tool, ToolDefinition
 from pydantic_ai.workspaces import WorkspaceUnavailableError
-from spine.tokens import cl100k_token_count
 
+from harness._shared.tokens import cl100k_token_count
 from harness.capability import CapabilityHandler, CapabilityTool, HarnessCapability
 from harness.context_window import ContextCut, cut_notice
 from harness.memory_capability import DEFAULT_MEMORY_FEATURE

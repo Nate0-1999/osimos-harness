@@ -10,8 +10,8 @@ from uuid import UUID
 
 from pydantic_ai.messages import ModelResponse
 from pydantic_core import to_jsonable_python
-from spine.model_policy import ListedModel
 
+from harness._shared.model_policy import ListedModel
 from harness.envelope import generate_ulid
 from harness.spine_client import MessageCache, SpendEvent, SpendEventsRequest, SpendEventsResponse
 

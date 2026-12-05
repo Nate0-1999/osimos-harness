@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { useEffect, useState } from 'react'
 
 import type { JsonValue } from './protocol'
@@ -31,7 +32,7 @@ interface MemoryAllocation {
 const CATEGORY_LABELS: Record<Category, string> = {
   system: 'System', history: 'History', memory: 'Memory', tools: 'Tools',
 }
-const CATEGORIES: Category[] = ['system', 'history', 'memory', 'tools']
+const CATEGORIES: Category[] = memoryAvailable ? ['system', 'history', 'memory', 'tools'] : ['system', 'history', 'tools']
 export function ContextBars({ workerSnapshot }: { workerSnapshot?: JsonValue } = {}) {
   const { events, query } = useRackPlugin()
   const rack = useRackSnapshot()
@@ -111,7 +112,7 @@ export function ContextBars({ workerSnapshot }: { workerSnapshot?: JsonValue } =
               <tr key={category}><td><i className={`context-bars__key context-bars__key--${category}`} />{CATEGORY_LABELS[category]}</td><td>{formatHumanCount(visibleObservation.categories[category])}</td></tr>
             ))}</tbody>
           </table>
-          {visibleObservation.memory_allocation !== null && (
+          {memoryAvailable && visibleObservation.memory_allocation !== null && (
             <p className="context-bars__memory-room">
               Memory block {formatHumanCount(visibleObservation.memory_allocation.actual_block_tokens)} / {formatHumanCount(visibleObservation.memory_allocation.share_tokens)} share ({formatHumanPercent(visibleObservation.memory_allocation.memory_context_share * 100)})
               {visibleObservation.memory_allocation.pinned_overflow_tokens > 0

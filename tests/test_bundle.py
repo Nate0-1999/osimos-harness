@@ -5,8 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from spine.jobs import WorkflowDefinition
 
+from harness._shared.jobs import WorkflowDefinition
 from harness.bundle import SealedTools, bundle_record, digest, pack, set_vault
 from harness.jobs import JobScheduler, WorkflowSave
 from harness.onboarding import OnboardingError

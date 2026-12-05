@@ -9,7 +9,11 @@ from typing import Protocol, cast
 from uuid import UUID
 
 from pydantic_ai.messages import BinaryContent
-from spine.contracts import InjectionAnswer, InjectionAnswerResult
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.contracts import InjectionAnswer, InjectionAnswerResult
 
 from harness.commands import browser_open_web_command, remember_command_text
 from harness.memory_outbox import MemoryOutbox
@@ -285,7 +289,11 @@ class MemoryGateTurnRunner:
     ) -> TurnOutcome:
         """Prepare, block for a valid decision, commit, then invoke the model."""
 
-        if remember_command_text(prompt) is not None or browser_open_web_command(prompt):
+        if (
+            self._spine is None
+            or remember_command_text(prompt) is not None
+            or browser_open_web_command(prompt)
+        ):
             return await self._run_model(
                 thread_id=thread_id,
                 prompt=prompt,

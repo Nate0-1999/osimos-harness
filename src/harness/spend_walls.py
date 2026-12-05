@@ -98,7 +98,8 @@ class SpendWalls:
         async with self._condition:
             run.costs.append(cost)
             ref = response.provider_response_id or f"unattributed:{id(response)}"
-            self._pending[(run.run_id, ref)] = (response.timestamp, cost)
+            if self.gateway is not None:
+                self._pending[(run.run_id, ref)] = (response.timestamp, cost)
 
     async def check(self, run: _RunSpend) -> None:
         announced = False

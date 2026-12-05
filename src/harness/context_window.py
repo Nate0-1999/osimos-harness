@@ -17,8 +17,8 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 from pydantic_core import to_jsonable_python
-from spine.tokens import cl100k_token_count
 
+from harness._shared.tokens import cl100k_token_count
 from harness.fixed_prompts import oversized_result
 from harness.memory_capability import DEFAULT_MEMORY_FEATURE
 from harness.model_policy import ThreadModelResolution

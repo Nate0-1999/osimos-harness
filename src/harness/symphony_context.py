@@ -102,7 +102,11 @@ class WorkerContext:
         selection_path = self.output / "memory-selection.json"
         selection = json.loads(selection_path.read_text()) if selection_path.exists() else {}
         key = (str(location.cwd), selection)
-        if self.assignment["stage"] != "judge" and key != self.last_selection:
+        if (
+            self.context.spine is not None
+            and self.assignment["stage"] != "judge"
+            and key != self.last_selection
+        ):
             current = (
                 set()
                 if self.prepared is None

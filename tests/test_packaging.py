@@ -19,10 +19,8 @@ def test_public_distribution_and_lockstep_dependency_metadata() -> None:
 
     assert project["name"] == "osimos-harness"
     assert project["dynamic"] == ["version"]
-    from spine import __version__ as spine_version
-
-    assert __version__ == spine_version
-    assert f"osimos-memory=={__version__}" in project["dependencies"]
+    assert f"osimos-memory=={__version__}" in project["optional-dependencies"]["memory"]
+    assert not any(dep.startswith("osimos-memory") for dep in project["dependencies"])
     assert project["scripts"]["osimos"] == "harness.cli:main"
     assert metadata["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"] == {
         "web/dist": "harness/_web"
@@ -163,5 +161,5 @@ def test_mixed_distribution_owners_stop_before_initialization(tmp_path, monkeypa
     error = io.StringIO()
     assert main(["init", "--offline"], stderr=error) == 2
     assert "nocturne-harness and osimos-harness share Python files" in error.getvalue()
-    assert "pipx install osimos-harness" in error.getvalue()
+    assert "pipx install 'osimos-harness[memory]'" in error.getvalue()
     assert not home.exists()

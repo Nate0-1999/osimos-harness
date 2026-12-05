@@ -6,8 +6,8 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from spine.model_policy import HomeModelChoices, parse_model_policy
 
+from harness._shared.model_policy import HomeModelChoices, parse_model_policy
 from harness.checkpoints import DEFAULT_MAX_BYTES, DEFAULT_MAX_FILES, DEFAULT_TIMEOUT_SECONDS
 
 
@@ -22,7 +22,7 @@ class HarnessSettings(BaseSettings):
 
     spine_url: str = "http://localhost:8000"
     osimos_palace_name: str = "main"
-    osimos_palace_mode: Literal["local", "remote"] = "local"
+    osimos_palace_mode: Literal["local", "remote", "standalone"] = "local"
     spine_token: SecretStr | None = None
     principal_id: str = Field(default="local", min_length=1)
     machine_id: str = Field(default="local-machine", min_length=1)

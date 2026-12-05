@@ -16,8 +16,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from spine.jobs import BundleRecord, BundleTool, WorkflowDefinition
-
+from harness._shared.jobs import BundleRecord, BundleTool, WorkflowDefinition
 from harness.onboarding import OnboardingError, _atomic_write_config, osimos_home
 from harness.toolset import ToolsetError
 

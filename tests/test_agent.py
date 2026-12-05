@@ -21,25 +21,18 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
-from spine.extraction.facts import (
-    EXTRACTION_INSTRUCTION,
-    LEAVE_SECRET_OUT,
-    TOO_LONG,
-    ExtractionDraft,
-)
-from spine.tokens import cl100k_token_count
 
+from harness import memory_installed
+from harness._shared.tokens import cl100k_token_count
 from harness.agent import (
     REMEMBER_DRAFT_INSTRUCTION,
     REMEMBER_SPLIT_INSTRUCTION,
     ChatResult,
-    ExtractionCandidateDraft,
     HarnessAgent,
     ModelConfigurationError,
     RememberDraft,
     RememberResult,
     RememberSplitDraft,
-    fact_problems,
     resolve_model,
 )
 from harness.config import HarnessSettings
@@ -69,6 +62,16 @@ from harness.spine_client import (
 )
 from harness.tools_memory import MemoryToolContext
 from harness.toolset import ToolExecutionResult, ToolName
+
+if memory_installed():
+    from spine.extraction.facts import (
+        EXTRACTION_INSTRUCTION,
+        LEAVE_SECRET_OUT,
+        TOO_LONG,
+        ExtractionDraft,
+    )
+
+    from harness.agent import ExtractionCandidateDraft, fact_problems
 
 MEMORY_ID = UUID("12345678-1234-5678-1234-567812345678")
 THREAD_ID = UUID("22345678-1234-5678-1234-567812345678")

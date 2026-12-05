@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import TextIO
 from urllib.parse import urlencode
 
-from spine.installation import installation_conflict
-
+from harness._shared.installation import installation_conflict
 from harness.deploy import DeployError
 from harness.lifecycle import LifecycleError
 from harness.onboarding import (
@@ -47,7 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(commands)
     adoption = commands.add_parser("adopt", help="copy an existing Nocturne home into Osimos")
     adoption.add_argument("--source", type=Path, help="path to the original home")
-    init = commands.add_parser("init", help="initialize a local or remote Palace")
+    init = commands.add_parser("init", help="initialize Harness, optionally with a Palace")
+    mode = init.add_mutually_exclusive_group()
+    mode.add_argument("--no-memory", action="store_true", help="run Harness standalone")
+    mode.add_argument(
+        "--with-memory", action="store_true", help="connect local Memory to this home"
+    )
     init.add_argument(
         "--verification", action="store_true", help="create a disposable verification identity"
     )
@@ -227,6 +231,8 @@ def main(
         if args.command == "init":
             init_osimos(
                 remote=args.remote,
+                with_memory=args.with_memory,
+                no_memory=args.no_memory,
                 verification=args.verification,
                 offline=args.offline,
                 local_model=args.local_model,
@@ -240,6 +246,9 @@ def main(
             config = adopt(args.source)
             print(f"Adopted {osimos_home()}. Selected Palace: {config.palace_name}.", file=stdout)
         elif args.command == "up":
+            from harness.onboarding import check_profile_package
+
+            check_profile_package(osimos_home())
             if update_osimos(stdout=stdout):
                 os.execv(
                     sys.executable,

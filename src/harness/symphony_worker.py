@@ -21,7 +21,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.usage import UsageLimits
 
-from harness.agent import ExtractionCandidateDraft
+from harness import memory_installed
 from harness.agent_prompts import READINESS_CHARGE
 from harness.conductor import ProductBaton, SmokeGateResult, TypedDistillate
 from harness.config import HarnessSettings
@@ -47,14 +47,20 @@ from harness.toolset_runtime import LazyStandardToolset
 from harness.visualization import observe_worker
 
 
-class WorkResult(BaseModel):
+class WorkerReport(BaseModel):
     """A worker's bounded return; full tool and model history stays on disk. [G15]"""
 
     completed: bool
     claims: list[str]
     evidence_refs: list[str]
     uncertainties: list[str]
-    memories: list[ExtractionCandidateDraft]
+
+
+if memory_installed():
+    from spine.extraction.facts import ExtractionCandidateDraft
+
+    class WorkResult(WorkerReport):
+        memories: list[ExtractionCandidateDraft]
 
 
 class MetricObservation(BaseModel):
@@ -156,10 +162,14 @@ async def _run(assignment_path, assignment):
         else None
     )
     router = CompletionRouter(settings)
-    spine = SpineClient(
-        settings.spine_url,
-        settings.spine_token.get_secret_value(),
-        principal_id=settings.principal_id,
+    spine = (
+        SpineClient(
+            settings.spine_url,
+            settings.spine_token.get_secret_value(),
+            principal_id=settings.principal_id,
+        )
+        if settings.osimos_palace_mode != "standalone" and settings.spine_token
+        else None
     )
     resolver = ModelPolicyResolver(
         policy=assignment["model_policy"],
@@ -173,7 +183,7 @@ async def _run(assignment_path, assignment):
     resolution = await resolver.resolve(assignment["thread_id"])
     output_type = {
         "smoke": SmokeGateResult,
-        "completion": WorkResult,
+        "completion": WorkResult if spine is not None else WorkerReport,
         "judge": JudgeAssessment,
     }[stage]
     if stage == "judge":
@@ -334,7 +344,9 @@ async def _run(assignment_path, assignment):
             artifacts = [ref.removeprefix(f"{root}/") for ref in work.evidence_refs]
             _write(
                 output / "memories.json",
-                json.dumps([memory.model_dump() for memory in work.memories]),
+                json.dumps(
+                    [memory.model_dump() for memory in work.memories] if spine is not None else []
+                ),
             )
             value = TypedDistillate.model_validate_json(
                 json.dumps(
@@ -386,15 +398,17 @@ async def _run(assignment_path, assignment):
                     }
                 ),
             )
-            queue = SpendReceiptQueue(Path(assignment["home"]) / "receipt-queue")
-            try:
-                response = await spine.record_spend_events(request)
-                if response.accepted != len(request.events):
+            if spine is not None:
+                queue = SpendReceiptQueue(Path(assignment["home"]) / "receipt-queue")
+                try:
+                    response = await spine.record_spend_events(request)
+                    if response.accepted != len(request.events):
+                        await queue.enqueue(request)
+                except Exception:
                     await queue.enqueue(request)
-            except Exception:
-                await queue.enqueue(request)
         await toolset.close()
-        await spine.aclose()
+        if spine is not None:
+            await spine.aclose()
         await router.aclose()
 
 

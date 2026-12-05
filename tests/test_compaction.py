@@ -18,9 +18,8 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.tools import Tool
 from pydantic_ai_harness.compaction import pin
-from spine.extraction.contracts import ConversationResult
-from spine.tokens import cl100k_token_count
 
+from harness._shared.tokens import cl100k_token_count
 from harness.agent import HarnessAgent
 from harness.agent_runtime import PydanticAITurnRunner, _configure_compaction
 from harness.context_window import (
@@ -54,7 +53,7 @@ async def test_real_runner_compacts_once_and_keeps_resumable_history(tmp_path, s
 
         async def conversation_extraction(self, segment):
             summaries.append(segment)
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=segment.thread,
                 tail=segment.tail,
                 cards=[],
@@ -560,7 +559,7 @@ async def test_failure_keeps_the_correct_history_before_or_after_admission(
         async def conversation_extraction(self, request):
             if fail_admission:
                 raise RuntimeError("queue unavailable")
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=request.thread,
                 tail=request.tail,
                 cards=[],
@@ -644,7 +643,7 @@ async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fi
 
     class Palace:
         async def conversation_extraction(self, request):
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=request.thread,
                 tail=request.tail,
                 cards=[],
@@ -726,7 +725,7 @@ async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path
     class Service(ExtractionService):
         async def submit(self, segment):
             assert "Keep the copper notebook" in segment.clarification
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=segment.thread,
                 tail=segment.tail,
                 working_summary="Keep the copper notebook.",
@@ -808,7 +807,7 @@ async def test_compaction_memories_are_born_in_the_folders_their_facts_were_work
 
         async def conversation_extraction(self, request):
             self.requests.append(request)
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=request.thread, tail=request.tail, cards=[], duplicate_count=0
             )
 
@@ -1031,7 +1030,7 @@ async def test_offline_cut_tracks_positions_configuration_and_replay(tmp_path, m
 
     async def submit(segment):
         assert segment.reason == "compaction"
-        return ConversationResult(
+        return pytest.importorskip("spine.extraction.contracts").ConversationResult(
             thread=thread, tail=segment.tail, cards=[], duplicate_count=0, facts=facts
         )
 
@@ -1199,7 +1198,7 @@ async def test_direct_manual_compaction_sends_the_home_summary_to_memory(tmp_pat
     class Palace:
         async def conversation_extraction(self, request):
             observed.append(request.fallback_instructions)
-            return ConversationResult(
+            return pytest.importorskip("spine.extraction.contracts").ConversationResult(
                 thread=request.thread, tail=request.tail, cards=[], duplicate_count=0
             )
 

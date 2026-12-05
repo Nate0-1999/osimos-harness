@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { useEffect, useState } from 'react'
 import { Button, TextField } from './kit'
 import { failureMessage, responseFailure } from './requestFailure'
@@ -32,7 +33,7 @@ export function SpendWallSettings() {
     <h2>Spend walls</h2>
     <form onSubmit={(event) => { event.preventDefault(); void save() }}>
       <label>Per run · USD<TextField aria-label="Per-run spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause a run when its reported spend reaches this; a request already underway can finish past it." type="number" min="0.000001" step="any" value={run} disabled={!loaded} onChange={(event) => setRun(event.target.value)} /></label>
-      <label>Per UTC day · USD<TextField aria-label="Daily spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause ordinary runs at this spend; the day resets at midnight UTC." type="number" min="0.000001" step="any" value={day} disabled={!loaded} onChange={(event) => setDay(event.target.value)} /></label>
+      {(memoryAvailable || day !== '') && <label>Per UTC day · USD<TextField aria-label="Daily spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause ordinary runs at this spend; the day resets at midnight UTC." type="number" min="0.000001" step="any" value={day} disabled={!loaded} onChange={(event) => setDay(event.target.value)} /></label>}
       <Button action="save" variant="primary" data-tooltip-detail="Save both limits; paused runs recheck them." disabled={!loaded} type="submit">Save spend walls</Button>
     </form>
     <p role="status">{status}</p>

@@ -19,8 +19,12 @@ from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
-from spine.inject.renderer import render_final_block
-from spine.inject.scorer import ScorerConfig, ScoringCandidate, score_and_select
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.inject.renderer import render_final_block
+    from spine.inject.scorer import ScorerConfig, ScoringCandidate, score_and_select
 
 from harness.memory_outbox import QueuedWrite, ReturnedWrite
 from harness.spine_client import (

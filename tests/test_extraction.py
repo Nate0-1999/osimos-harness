@@ -4,7 +4,6 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from spine.extraction.contracts import ConversationResult
 
 from harness.envelope import ImageInput
 from harness.extraction import ExtractionIdleScheduler, ExtractionService
@@ -35,7 +34,7 @@ class FakeSpine:
         self.requests.append(request)
         if self.fail_create:
             raise SpineTransportError
-        return ConversationResult(
+        return pytest.importorskip("spine.extraction.contracts").ConversationResult(
             thread=request.thread, tail=request.tail, cards=[], duplicate_count=1
         )
 
