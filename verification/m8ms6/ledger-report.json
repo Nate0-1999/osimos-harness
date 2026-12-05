@@ -1,0 +1,1093 @@
+{
+  "packet": "M8MS6",
+  "mode": "builder",
+  "discretion": "A screenshot proves the walk ran, not that it shows the claim. The reviewer judges the visible claim and source mapping; rendered-state assertions grow row by row in the agent tests. No-feature-impact reasons are declarations for review, not proof.",
+  "ledger_sha256": "4c26d261f02e6b413ffa82f24cf0839c1085f0a0aa7c9b99436e51738d1a170a",
+  "diffs": [
+    {
+      "repo": "harness",
+      "base": "81b8f38464e70c9f2cd8cf74986ed9ec0d28e3f6",
+      "head": "eefe99cd2197b1d35f24cc7640f122b7f1847c6e"
+    }
+  ],
+  "unmapped": {
+    "harness/.github/workflows/build_train.sh": "Packaging and verification of both the standalone wheel and the exact Memory extra.",
+    "harness/DECISIONS.md": "Documents how to install or attach Memory to a standalone Harness.",
+    "harness/scripts/verify_wheel.py": "Packaging and verification of both the standalone wheel and the exact Memory extra.",
+    "harness/src/harness/__init__.py": "Loads Memory on its configured integration path and preserves the portable Harness path.",
+    "harness/src/harness/_shared/__init__.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/installation.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/jobs.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/model_policy.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/prompt.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/summary.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/_shared/tokens.py": "Canonical portable code or its byte-identical vendored copy. Hosted verification compares it with the pinned companion source.",
+    "harness/src/harness/agent_prompts.py": "Loads Memory on its configured integration path and preserves the portable Harness path.",
+    "harness/src/harness/palace_mirror.py": "Loads Memory on its configured integration path and preserves the portable Harness path.",
+    "harness/src/harness/symphony_context.py": "Loads Memory on its configured integration path and preserves the portable Harness path.",
+    "harness/tests/conftest.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/contract/test_spine_contract.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_agent.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_agent_prompts.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_agent_runtime.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_bundle.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_checkpoints.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_compaction.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_deploy.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_extraction.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_home_adoption.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_memory_gate.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_onboarding.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_onboarding_portability.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_own_pages_only.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_packaging.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_palace_mirror.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_palaces.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_queue_provenance.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_seed.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_standalone.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_supervisor.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_swarm_jobs.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_symphony_worker.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_t3_client.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/tests/test_verification_identity.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
+    "harness/web/dist/assets/index-CUfCRcRD.js": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/web/dist/assets/index-DMYk9Dkk.js": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/web/dist/index.html": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/verification/m8ms6/ledger-report.json": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/SHA256SUMS": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/FL-017.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/FL-018.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/FL-031.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/FL-154.png": "Packet report, board or evidence for the standalone and reconnected wheel walks."
+  },
+  "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
+  "rows": {
+    "FL-002": {
+      "label": "Memory units have a length cap; a memory over the cap is shortened to fit as one memory, and it is split only when it holds more than one distinct fact, with the split logged.",
+      "walk": "Save an over-cap single fact: shorten it into one memory, preserving its schedule and qualifiers; split only independent claims. Repeat the scout's long single-fact and two-fact inputs three times. The same prompt repairs failed checks up to three rounds; nothing is dropped silently and the original stays in the journal (M5RM / F208).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Memory units have a length cap; a memory over the cap is shortened to fit as one memory, and it is split only when it holds more than one distinct fact, with the split logged."
+    },
+    "FL-014": {
+      "label": "Every memory records the folder the agent stood in when it was made.",
+      "walk": "`/remember` while the agent stands in a folder; the card shows that folder as WHERE.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Every memory records the folder the agent stood in when it was made."
+    },
+    "FL-016": {
+      "label": "All conversation history is kept the way Codex and Claude Code keep it; a conversation without history is not supported.",
+      "walk": "Send three prompts, quit, `nocturne up`, select the thread; the three exchanges are there.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: All conversation history is kept the way Codex and Claude Code keep it; a conversation without history is not supported."
+    },
+    "FL-017": {
+      "label": "Every prompt is intercepted and relevant memories are added to the context before the model runs.",
+      "walk": "Send a prompt in a thread with memories; the Injection Console shows the memories added before the model ran.",
+      "protected": true,
+      "verdict": "PASS",
+      "screenshot": "FL-017.png",
+      "flag": "",
+      "observed": "The final installed provider received the lighthouse fact inside the Memory block and the earlier standalone reply in the same thread. The screenshot is the loopback provider’s received request excerpt."
+    },
+    "FL-018": {
+      "label": "A hard pause on a thread's first prompt where the user scans and removes injected memories before the model starts; afterwards removal is ad hoc with no pause.",
+      "walk": "New thread, first prompt; the gate opens with the memories and waits; the second prompt does not pause.",
+      "protected": true,
+      "verdict": "PASS",
+      "screenshot": "FL-018.png",
+      "flag": "",
+      "observed": "The first attached turn on the existing thread paused with one card. The fixture accepted that card before the recorded model replied, and no review was offered on the initial standalone turn."
+    },
+    "FL-019": {
+      "label": "One-tap removal of an injected memory, with near-miss memories just below the cutoff shown so they can be added back.",
+      "walk": "At the gate, tap × on one memory and add one near-miss back; the count line updates.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: One-tap removal of an injected memory, with near-miss memories just below the cutoff shown so they can be added back."
+    },
+    "FL-020": {
+      "label": "A one-tap removal at the gate means 'not relevant' by default.",
+      "walk": "Tap × on a gate row; the removal is recorded as 'not relevant'.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A one-tap removal at the gate means 'not relevant' by default."
+    },
+    "FL-022": {
+      "label": "After the first prompt the user can still see and remove injected memories mid-thread, ad hoc, without being prompted.",
+      "walk": "Mid-thread, remove a memory from the panel; the next turn omits it.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: After the first prompt the user can still see and remove injected memories mid-thread, ad hoc, without being prompted."
+    },
+    "FL-028": {
+      "label": "A memory share of the context window, shown and editable, with unused allotment returned to chat history.",
+      "walk": "Open Context Bars; the memory share of the window is shown with its unused allotment returning to chat; the share is edited in the Injection Console (v2.94: one console, no duplicate control).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A memory share of the context window, shown and editable, with unused allotment returned to chat history."
+    },
+    "FL-031": {
+      "label": "The gate as a visualization-plus-input module showing each memory's injection score.",
+      "walk": "The gate overlay shows each memory's injection score and takes removals.",
+      "protected": true,
+      "verdict": "PASS",
+      "screenshot": "FL-031.png",
+      "flag": "",
+      "observed": "The installed gate displayed the lighthouse label and fact, its score, the number of near misses and the Continue control."
+    },
+    "FL-033": {
+      "label": "Constitution: A near-miss 'never show this' veto (Aug 21 leak-fix packet).",
+      "walk": "On an injected or near-miss memory there are two small buttons: × removes it from this thread (not relevant; alt/long-press for wrong/never) and ×! deletes it permanently after a yes/no confirmation; no four sub-headings above the list (owner, 2026-09-22).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: A near-miss 'never show this' veto (Aug 21 leak-fix packet)."
+    },
+    "FL-038": {
+      "label": "A cheap 80/20 duplicate check at memory creation, keeping the agent's memory work under 10% of build run time.",
+      "walk": "Save a fact already in the Palace: at cosine 0.92 or above the save comes back 'already known — reinforced' at once, between 0.80 and 0.92 it asks to confirm, without the agent reading other memories; these write-time bands are the C.4 defaults and are separate from the curator's own search band (v2.128).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A cheap 80/20 duplicate check at memory creation, keeping the agent's memory work under 10% of build run time."
+    },
+    "FL-039": {
+      "label": "Agents make no memories until compaction; the explicit /remember command is the other way.",
+      "walk": "Run an agent thread through a turn; no memory is created mid-turn, only at compaction or by /remember. A /remember of a fact the user states is saved — checked and repaired before the Palace, never a bare refusal.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Agents make no memories until compaction; the explicit /remember command is the other way."
+    },
+    "FL-042": {
+      "label": "Constitution: 'Already known — reinforced' on re-saves; rejected candidates remembered and never re-proposed without material change (gate-day).",
+      "walk": "Re-save a known fact; the reply says 'already known — reinforced'; reject a candidate and re-save it unchanged; it is not proposed again.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: 'Already known — reinforced' on re-saves; rejected candidates remembered and never re-proposed without material change (gate-day)."
+    },
+    "FL-043": {
+      "label": "Constitution: A marker on a memory superseded after injection instead of yanking it mid-thread (gate-day).",
+      "walk": "Supersede an injected memory mid-thread; the panel shows a superseded marker on it, not a removal.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: A marker on a memory superseded after injection instead of yanking it mid-thread (gate-day)."
+    },
+    "FL-044": {
+      "label": "At compaction the summarizing agent turns anything important but not needed for the next few build steps into a memory through the normal memory creation path, and compaction waits for those memories to land before dropping the rest.",
+      "walk": "Cross a compaction on a main thread: every fact a continuing agent would want lands as its own self-contained memory (no count cap; shorten one over-long claim, split only independent claims), a curator pass follows and merges them with what the Palace already holds, the last share of the conversation is still there word for word, the next prompt's injection can draw on the new facts, and the whole original chat is still on record beside the facts drawn from it (owner, 2026-10-05, v2.133; M5RM).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: At compaction the summarizing agent turns anything important but not needed for the next few build steps into a memory through the normal memory creation path, and compaction waits for those memories to land before dropping the rest."
+    },
+    "FL-057": {
+      "label": "Deleting a memory from the Palace feeds a training loop that tunes memory creation.",
+      "walk": "Delete a memory; the memory-creation loop's ledger records the deletion.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Deleting a memory from the Palace feeds a training loop that tunes memory creation."
+    },
+    "FL-067": {
+      "label": "Agents move through the file structure of the machine they live in, and the interface shows where every agent is.",
+      "walk": "Ask the agent to move to another folder; the interface shows its new location.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Agents move through the file structure of the machine they live in, and the interface shows where every agent is."
+    },
+    "FL-069": {
+      "label": "The core tools every modern harness has: files, terminal, Chrome, skills, changing models, compaction (our own take), and interactions with common apps, taken from the most modular standard source.",
+      "walk": "Ask the agent to read a file, run a terminal command, open a page in the browser and use a skill; each works.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The core tools every modern harness has: files, terminal, Chrome, skills, changing models, compaction (our own take), and interactions with common apps, taken from the most modular standard source."
+    },
+    "FL-070": {
+      "label": "Image input: paste an image and the agent reviews it.",
+      "walk": "Paste an image; the agent reviews it.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Image input: paste an image and the agent reviews it."
+    },
+    "FL-071": {
+      "label": "The location fence: an agent can edit only files in the exact directory it stands in, and its shell is kept to that subtree, enforced deterministically.",
+      "walk": "Ask for an edit outside the agent's folder without moving; the edit is refused.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The location fence: an agent can edit only files in the exact directory it stands in, and its shell is kept to that subtree, enforced deterministically."
+    },
+    "FL-072": {
+      "label": "The progressive prompting protocol is dynamic to the agent's moves: a move re-prompts the agent for its new location.",
+      "walk": "Move the agent; the next turn's system prompt shows the new location.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The progressive prompting protocol is dynamic to the agent's moves: a move re-prompts the agent for its new location."
+    },
+    "FL-074": {
+      "label": "A new thread starts in a project folder with the location rule in effect; how a thread's project is specified was his open question (maybe configuration).",
+      "walk": "Start a new thread from inside a subfolder of a repository: the thread shows the repository root as its project and the subfolder as WHERE (v2.125: the project is the git root; the folder is the location); outside any repository the folder itself is the project.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A new thread starts in a project folder with the location rule in effect; how a thread's project is specified was his open question (maybe configuration)."
+    },
+    "FL-075": {
+      "label": "Queuing prompts and interjecting or steering a running agent, like the modern harnesses do.",
+      "walk": "Queue a prompt during a run and interject once; the queued prompt runs after and the interjection steers the run.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Queuing prompts and interjecting or steering a running agent, like the modern harnesses do."
+    },
+    "FL-076": {
+      "label": "Commit every turn; one-click rewind of chat and code together to any earlier turn.",
+      "walk": "Rewind to turn 2; chat and files both revert.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Commit every turn; one-click rewind of chat and code together to any earlier turn."
+    },
+    "FL-079": {
+      "label": "Full conversation history kept, the way Codex and Claude Code do.",
+      "walk": "Restart the Harness and scroll a long thread; every earlier turn is still there.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Full conversation history kept, the way Codex and Claude Code do."
+    },
+    "FL-081": {
+      "label": "A suite of compaction strategies: truncation; summarization; make the compaction memories first, wait for them to land, then drop everything else; keep only the human's messages and each agent turn's final answer.",
+      "walk": "Open the compaction settings: the strategies are listed (truncation; summarization; memories first then drop; the human's messages and each final answer only) and the default makes the memories first, waits for them to land, then keeps the last n% of the conversation word for word and drops the rest from the window; the whole chat stays on record in primary threads.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A suite of compaction strategies: truncation; summarization; make the compaction memories first, wait for them to land, then drop everything else; keep only the human's messages and each agent turn's final answer."
+    },
+    "FL-083": {
+      "label": "The current token count of the context window comes from OpenRouter sending us that information.",
+      "walk": "Send one turn and compare Context Bars to the usage OpenRouter returned for it; the counts match.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The current token count of the context window comes from OpenRouter sending us that information."
+    },
+    "FL-085": {
+      "label": "The work loop: spec alignment with the user, then the agent loop (optionally several agents in worktrees attempting the same thing), then the judge checks the work against the spec and either calls it done or sends another agent to continue or fix, and the human is only brought back in when the judge says done.",
+      "walk": "Run a symphony; attempts run in worktrees, the judge's verdict against the spec appears, and the card returns to the human only after the judge says done.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The work loop: spec alignment with the user, then the agent loop (optionally several agents in worktrees attempting the same thing), then the judge checks the work against the spec and either calls it done or sends another agent to continue or fix, and the human is only brought back in when the judge says done."
+    },
+    "FL-086": {
+      "label": "Both modes supported: a hands-off default with loops, judges and parallel agents, and a traditional chat mode of agent turn then human turn.",
+      "walk": "Run one piece of work as a plain turn-by-turn chat and another as a symphony; both work.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Both modes supported: a hands-off default with loops, judges and parallel agents, and a traditional chat mode of agent turn then human turn."
+    },
+    "FL-087": {
+      "label": "Modes on a music-themed scale: pair mode is Duet and conductor mode is Symphony, with room for more in between.",
+      "walk": "Open the mode selector; Duet and Symphony are listed.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Modes on a music-themed scale: pair mode is Duet and conductor mode is Symphony, with room for more in between."
+    },
+    "FL-102": {
+      "label": "The Deck: a flashcard stack of terminals, cards colored to match their agents, only one card on top at a time (that project's agent's last response) to interact with, the next card popping up once you respond, ordered purely by which finished first.",
+      "walk": "Answer the top card; it pops and the next card, the earliest to finish, comes up in its agent's color.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The Deck: a flashcard stack of terminals, cards colored to match their agents, only one card on top at a time (that project's agent's last response) to interact with, the next card popping up once you respond, ordered purely by which finished first."
+    },
+    "FL-104": {
+      "label": "A draft response to the final synthesis that you tweak and fire, after which the stack switches to the agent that has waited longest for your attention.",
+      "walk": "Tweak the draft on the top card and fire it; the stack moves to the agent that has waited longest.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A draft response to the final synthesis that you tweak and fire, after which the stack switches to the agent that has waited longest for your attention."
+    },
+    "FL-109": {
+      "label": "Memory candidates appear under the agent's post on the Deck after a compaction or a thread close; scrolling past without denying approves them; corpus-born proposals live in Memory Ingest.",
+      "walk": "After a compaction, candidates appear under the post; scroll past; they are approved and land.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Memory candidates appear under the agent's post on the Deck after a compaction or a thread close; scrolling past without denying approves them; corpus-born proposals live in Memory Ingest."
+    },
+    "FL-114": {
+      "label": "Memory Ingest as its own module: put in current AGENTS.md or CLAUDE.md files to jump-start the Palace.",
+      "walk": "Put an AGENTS.md into the Memory Ingest module; its contents show up as memory candidates.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Memory Ingest as its own module: put in current AGENTS.md or CLAUDE.md files to jump-start the Palace."
+    },
+    "FL-117": {
+      "label": "A proposed reply prefilled and editable; queued prompts advance on Enter with a scrollable queue.",
+      "walk": "Press Enter in the prefilled proposed reply; the next queued prompt comes up and the queue scrolls.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A proposed reply prefilled and editable; queued prompts advance on Enter with a scrollable queue."
+    },
+    "FL-119": {
+      "label": "A Palace State module holding the general state stats.",
+      "walk": "Open the Palace State module; the general state stats are there, not in the Spend table.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A Palace State module holding the general state stats."
+    },
+    "FL-120": {
+      "label": "One conversation module with stack and focused modes.",
+      "walk": "Toggle the conversation module between stack and focused; the one module shows the stack or a single thread.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: One conversation module with stack and focused modes."
+    },
+    "FL-125": {
+      "label": "Each agent's context window is visualized, with the memory share (n% of the window) shown as a parameter the user can see and edit.",
+      "walk": "Open Context Bars for an agent; its context window is visualized with the memory share as n% of the window; editing happens in the Injection Console (v2.94).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Each agent's context window is visualized, with the memory share (n% of the window) shown as a parameter the user can see and edit."
+    },
+    "FL-131": {
+      "label": "Memory trace from any selection in the ant farm: the injected memories, which can be popped off, and near-miss suggestions to add.",
+      "walk": "Select any part of the ant farm; its injected memories appear with a pop-off and near-miss suggestions to add.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Memory trace from any selection in the ant farm: the injected memories, which can be popped off, and near-miss suggestions to add."
+    },
+    "FL-132": {
+      "label": "A time-order control that highlights new roots and moves the panels to the longest-waiting response.",
+      "walk": "Click the time-order control; new roots highlight and the side panels move to the longest-waiting response.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A time-order control that highlights new roots and moves the panels to the longest-waiting response."
+    },
+    "FL-134": {
+      "label": "A way to see things being added or removed over time, as SolidWorks does, the project growing like an organic object.",
+      "walk": "Drag the rollback bar back; the visuals show what had been added or removed by that moment.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A way to see things being added or removed over time, as SolidWorks does, the project growing like an organic object."
+    },
+    "FL-151": {
+      "label": "KV-cache optimization, usage accounting, and sticky sessions on one provider for cache benefits.",
+      "walk": "Send several messages in one thread; the spend module's KV cache column fills in after the first message and the provider stays the same across the thread.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: KV-cache optimization, usage accounting, and sticky sessions on one provider for cache benefits."
+    },
+    "FL-154": {
+      "label": "A model configuration and token cost policy per agent type: pinned, max, elbow or floor.",
+      "walk": "Open the agent-type config; each type (agent, sub-agent, curator) has its own token-cost policy set to one of pinned, max, elbow or floor.",
+      "protected": true,
+      "verdict": "PASS",
+      "screenshot": "FL-154.png",
+      "flag": "",
+      "observed": "Standalone Settings listed Chat, Sub-agent and Symphony judge. Reconnecting restored Curator and Extractor. The connected Curator panel read its pinned model policy from the fresh Palace."
+    },
+    "FL-155": {
+      "label": "An append-only spend ledger with fine-grain cost history, its smallest grain a spend unit with its own immutable id (a ULID, ADR-024 / A-027), and the spend views derived from it.",
+      "walk": "Send one message, then open the spend ledger; new rows with their own spend unit ids (ULIDs) appear beneath the unchanged older rows, and the spend module's totals add up from them.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: An append-only spend ledger with fine-grain cost history, its smallest grain a spend unit with its own immutable id (a ULID, ADR-024 / A-027), and the spend views derived from it."
+    },
+    "FL-157": {
+      "label": "Constitution: spend walls, soft budgets per run or day that pause the work at the wall for the judge (symphony budget law).",
+      "walk": "Start a symphony with a small budget; when spend reaches the wall the run pauses and a boundary card appears on the Deck for the judge.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: spend walls, soft budgets per run or day that pause the work at the wall for the judge (symphony budget law)."
+    },
+    "FL-158": {
+      "label": "Switch models on command through the same path automatic routing uses; an off-switch to run on a single token or credit.",
+      "walk": "With routing switched off on a single key, type /model with a new model in a thread; the next reply's spend row names the new model on that one key.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Switch models on command through the same path automatic routing uses; an off-switch to run on a single token or credit."
+    },
+    "FL-197": {
+      "label": "Spend and Palace state reads use the calling principal; only the configured owner can request the whole Palace.",
+      "walk": "In a verification daemon, open Spend and Palace State and see only that principal's receipts and counts. In a local fixture, compare the configured owner's whole-Palace view. Request scope=palace as the verification principal and see a plain 403. Keep owner-rack captures out of evidence.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Spend and Palace state reads use the calling principal; only the configured owner can request the whole Palace."
+    },
+    "FL-165": {
+      "label": "Blue-water mode: work offline on a local copy of the Palace, then on reconnect push the working directory and the agent's memory to the cloud and reconcile the two.",
+      "walk": "With the cloud Palace unreachable, send the first prompt of a new thread: the memory check screen opens from the local mirror and says so; /remember a fact and remove one memory — both are queued and shown as waiting; restore the connection: the queued writes push in order and the cloud Palace shows them alongside what was saved there meanwhile.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Blue-water mode: work offline on a local copy of the Palace, then on reconnect push the working directory and the agent's memory to the cloud and reconcile the two."
+    },
+    "FL-166": {
+      "label": "A prompt when the app's memory use passes a threshold of the local system's memory, memory-leak guards, and no proceeding without write access at startup.",
+      "walk": "Start the daemon in a folder with no write access; it refuses to proceed, and doctor shows the app's memory use against its threshold.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A prompt when the app's memory use passes a threshold of the local system's memory, memory-leak guards, and no proceeding without write access at startup."
+    },
+    "FL-169": {
+      "label": "Client and cloud versions stay sync-locked or backward compatible, following industry practice, so version differences feel seamless.",
+      "walk": "Start a client whose version differs from the cloud Palace's; it either keeps working or refuses with a plain version message.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Client and cloud versions stay sync-locked or backward compatible, following industry practice, so version differences feel seamless."
+    },
+    "FL-171": {
+      "label": "A startup and settings option: \"Back up conversation transcripts to cloud?\"",
+      "walk": "Toggle \"Back up conversation transcripts to cloud?\" in the settings menu; the backup line changes, and the same question is asked at first startup.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A startup and settings option: \"Back up conversation transcripts to cloud?\""
+    },
+    "FL-172": {
+      "label": "Constitution: Palace export and portability (gate-day).",
+      "walk": "Run nocturne export to produce one file containing every principal-scoped memory and its lineage; import it into another Palace and compare the archive (A-071 CLI front door).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: Palace export and portability (gate-day)."
+    },
+    "FL-173": {
+      "label": "Constitution: a warming retry when the Palace is asleep, a \"busy, retrying\" banner on rate limits, and the banner clears on recovery (gate-day).",
+      "walk": "Start the Harness against a sleeping Palace; a warming line shows, then clears when the Palace answers; drop one Palace request on purpose mid-conversation: a read or an idempotent write is retried on its own and the step completes, and only a refusal or a /remember fails at once (owner, 2026-10-07).",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: a warming retry when the Palace is asleep, a \"busy, retrying\" banner on rate limits, and the banner clears on recovery (gate-day)."
+    },
+    "FL-174": {
+      "label": "Constitution: a doctor readout naming which identity the running daemon is (gate verification-identity work).",
+      "walk": "Run doctor; the readout names the daemon's identity and its home.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: a doctor readout naming which identity the running daemon is (gate verification-identity work)."
+    },
+    "FL-175": {
+      "label": "Constitution: a sandbox whose boundary crossings are surfaced as cards on the Deck (Invariant 14).",
+      "walk": "Have an agent try to write outside its fence; the work pauses and a boundary card appears on the Deck.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: a sandbox whose boundary crossings are surfaced as cards on the Deck (Invariant 14)."
+    },
+    "FL-178": {
+      "label": "Constitution: a verification identity with its own account and home for tests and scouts (gate verification-identity work).",
+      "walk": "Start the daemon as the verification identity; its Palace shows none of the owner's memories.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: a verification identity with its own account and home for tests and scouts (gate verification-identity work)."
+    },
+    "FL-179": {
+      "label": "Constitution: a plain ownership refusal when one identity tries to decide another identity's approval queue item (gate verification-identity work).",
+      "walk": "As the verification identity, decide a card in the owner's approval queue; a plain refusal appears.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: a plain ownership refusal when one identity tries to decide another identity's approval queue item (gate verification-identity work)."
+    },
+    "FL-184": {
+      "label": "A distinct module for scheduled jobs that makes them easy to monitor; the best visualization is still to be worked out.",
+      "walk": "Open the scheduled-jobs module; every scheduled job is listed with its current state.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A distinct module for scheduled jobs that makes them easy to monitor; the best visualization is still to be worked out."
+    },
+    "FL-187": {
+      "label": "Two repos, the spine (memory) and the Harness, not a mono repo.",
+      "walk": "List the repositories; the spine and the Harness are two separate git repos.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Two repos, the spine (memory) and the Harness, not a mono repo."
+    },
+    "FL-190": {
+      "label": "The Harness can use skills and has the best and most common tools available, compiled from a list.",
+      "walk": "Ask the agent to use a skill in a thread; it loads the skill and follows it.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The Harness can use skills and has the best and most common tools available, compiled from a list."
+    },
+    "FL-191": {
+      "label": "The tools and skills Claude Code and Codex use on this machine, pinned to versioned open-source sources.",
+      "walk": "Open the tool inventory; each tool or skill lists the versioned open-source source it is pinned to.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The tools and skills Claude Code and Codex use on this machine, pinned to versioned open-source sources."
+    },
+    "FL-194": {
+      "label": "The Pydantic toolset and skills as the tool layer.",
+      "walk": "Open the agent's tool list in a thread; the tools come from the Pydantic toolset plus skills, not from pi.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The Pydantic toolset and skills as the tool layer."
+    },
+    "FL-195": {
+      "label": "The feature ledger generates coverage reports and requires evidence for the rows affected by a build.",
+      "walk": "Compute the composer fix's impact with --paths and see attunement rows; push a branch touching socket.ts and observe the hook print rows and write impacted.json; observe a DONE handoff without screenshots fail CI, then verify complete evidence passes.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The feature ledger generates coverage reports and requires evidence for the rows affected by a build."
+    },
+    "FL-198": {
+      "label": "Context overwhelm protections: a query or a sub-agent return may take up at most n% of the compaction limit, the share chosen by the sending agent within bounds that are system parameters; a security module shows it.",
+      "walk": "Make a query return more than its share of the compaction limit; the agent gets an error naming the size and a very brief head of the response. Make a sub-agent return more than its share; it is sent back the exact amount to shorten by and returns under the share. The security module shows both.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Context overwhelm protections: a query or a sub-agent return may take up at most n% of the compaction limit, the share chosen by the sending agent within bounds that are system parameters; a security module shows it."
+    },
+    "FL-199": {
+      "label": "Icons on buttons for the common things people would understand: a button whose meaning has a known icon (send, stop, add, remove, delete, refresh, open, settings, play, pause) carries it; primary actions show icon and word, row actions the icon alone with a tip; unusual actions keep their word; one icon set across every module and theme.",
+      "walk": "Open any module; every common action (send, stop, add, remove, delete, refresh, open, settings, play, pause) has its icon from the one set in the theme's ink; primary buttons pair it with a word; row actions show the icon alone with a tip; an unusual action still reads as a word.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Icons on buttons for the common things people would understand: a button whose meaning has a known icon (send, stop, add, remove, delete, refresh, open, settings, play, pause) carries it; primary actions show icon and word, row actions the icon alone with a tip; unusual actions keep their word; one icon set across every module and theme."
+    },
+    "FL-201": {
+      "label": "One scale across modules: an icon reused anywhere is one size, text of one role is one size and one font, and a box belongs only to an icon that is a button.",
+      "walk": "Measure every module: each reused icon renders at one size, each text role (module header, row label, body, caption, tip) at one size and font; markers and status glyphs stand bare, only icon buttons are boxed.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: One scale across modules: an icon reused anywhere is one size, text of one role is one size and one font, and a box belongs only to an icon that is a button."
+    },
+    "FL-202": {
+      "label": "The model browser: every model the token source offers, ranked, pinnable, with price and context window; the thinking level beside it; the standard configurations one click away.",
+      "walk": "Open the model chip on a conversation: the source's models are listed ranked with price and context window; pin one and it stays on top; pick another and the thread switches to it and stays on it — new conversations start on it too, until you change it, and the chip says so; set the thinking level beside it; pick a standard configuration (pinned, max, elbow, floor) and see what it selects now; switching back from a model to a policy is one click. Ban the model the strategy picked. The next new conversation starts on the next best eligible model, the first keeps its model, and the banned model cannot be pinned. Lift the ban. Check the strategy, ban reason and dated saved pick at phone and desktop width.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The model browser: every model the token source offers, ranked, pinnable, with price and context window; the thinking level beside it; the standard configurations one click away."
+    },
+    "FL-205": {
+      "label": "The thread list tells you where and how: each thread shows its project by name and the model and thinking level in force, and the list reads cleaner.",
+      "walk": "Open the thread list with threads in two projects on two models: each row names its project (not a path), its model and thinking level, with the same marks wherever that thread is named (the Deck, the conversation header); nothing repeats, nothing truncates.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The thread list tells you where and how: each thread shows its project by name and the model and thinking level in force, and the list reads cleaner."
+    },
+    "FL-006": {
+      "label": "Every memory carries a location column and a project column.",
+      "walk": "Move between two folders inside one thread, say a fact in each, then compact: each memory born carries the location of the message it came from (the folder the agent stood in when the fact was said), not the folder at compaction time; the memory card and the palace column show it (SD-072).",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Every memory carries a location column and a project column."
+    },
+    "FL-007": {
+      "label": "Every memory links to the full conversation it came from, so an agent can reach more than just the memory when needed.",
+      "walk": "Open a memory card; it names the conversation it came from, and following that link opens the conversation.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Every memory links to the full conversation it came from, so an agent can reach more than just the memory when needed."
+    },
+    "FL-009": {
+      "label": "Record files (history, transcripts) live apart from code so code can be deleted and re-downloaded without losing history.",
+      "walk": "Delete the code folder, reinstall, `nocturne up`; every thread is still there.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Record files (history, transcripts) live apart from code so code can be deleted and re-downloaded without losing history."
+    },
+    "FL-010": {
+      "label": "Every thread has a thread id, and every memory records the thread it was born in.",
+      "walk": "Open a memory card; the thread it was born in is named.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Every thread has a thread id, and every memory records the thread it was born in."
+    },
+    "FL-013": {
+      "label": "Delete a memory from the palace, with an are-you-sure popup.",
+      "walk": "Press ×! on a memory; a small confirmation asks yes or no to permanently delete, honest about what permanent means here (a tombstone with restore); yes removes it from the palace.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Delete a memory from the palace, with an are-you-sure popup."
+    },
+    "FL-021": {
+      "label": "The memory visualizer shows the hyperparameters and lets the user go in and tweak memories.",
+      "walk": "Open the memory visualizer; the hyperparameters are displayed and a memory can be edited from there.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The memory visualizer shows the hyperparameters and lets the user go in and tweak memories."
+    },
+    "FL-029": {
+      "label": "Pinned memories go into the context window even beyond the memory share.",
+      "walk": "M3WF fixture (harness/verification/m3wf/README.md): Pin a memory when the share is full; it is still in the next prompt's context and Context Bars shows it over the share.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Pinned memories go into the context window even beyond the memory share."
+    },
+    "FL-061": {
+      "label": "Compaction instructions tuned by back-test; memory size as a tunable beside the threshold and allotments.",
+      "walk": "In the Injection Console, change Memory size to back-test and inspect the joint replay with minimum match and memory share. Instruction generations retain text, parent, date, size and scores. A winning production fit carries instructions and size in the scorer proposal and its existing activation; previews retain only a receipt. Verification feedback is excluded from production training.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Compaction instructions tuned by back-test; memory size as a tunable beside the threshold and allotments."
+    },
+    "FL-068": {
+      "label": "Injected memories refreshed on every move.",
+      "walk": "Move to a folder with its own memories; the next turn's injection is refreshed with them.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Injected memories refreshed on every move."
+    },
+    "FL-073": {
+      "label": "The location rule written into Nocturne's own system prompt.",
+      "walk": "Open the persisted transcript of a thread that moved: every message carries the location it was written at, and the system prompt's location rule is visible in the transcript (SD-072).",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The location rule written into Nocturne's own system prompt."
+    },
+    "FL-080": {
+      "label": "Compaction triggered by fill percentage against the model's best working range and max, which vary by model.",
+      "walk": "Fill a thread past its model's fill line; compaction runs and the fill percentage drops.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Compaction triggered by fill percentage against the model's best working range and max, which vary by model."
+    },
+    "FL-082": {
+      "label": "A compaction policy that decides when to compact by optimal performance or by cost management.",
+      "walk": "Switch the policy between optimal performance and cost management; the point at which compaction fires moves.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A compaction policy that decides when to compact by optimal performance or by cost management."
+    },
+    "FL-084": {
+      "label": "Plan-mode compaction: the summarizer asks the user one to four questions before compacting. (seed SD-040)",
+      "walk": "Enable /compact plan on, cross the configured fill line, and answer the one to four model questions. No history is dropped before the answer; the ensuing compaction record retains questions and answer, including across restart.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Plan-mode compaction: the summarizer asks the user one to four questions before compacting. (seed SD-040)"
+    },
+    "FL-089": {
+      "label": "A configuration per orchestration level.",
+      "walk": "Open the config for Duet and for Symphony; each level has its own config.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A configuration per orchestration level."
+    },
+    "FL-103": {
+      "label": "Click an agent to open its context visualizer and its injected memories with pop-off and add-back suggestions.",
+      "walk": "Click one agent; a panel opens with its context visualizer, its injected memories each with a pop-off, and suggestions of more memories to add.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Click an agent to open its context visualizer and its injected memories with pop-off and add-back suggestions."
+    },
+    "FL-118": {
+      "label": "Out Loud mode: responses are read aloud and listen-triggered dictation is a primary way in, equal to typing, not an add-on.",
+      "walk": "Toggle Out Loud; the answer is spoken; dictation fills the composer and sends on the trigger word.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Out Loud mode: responses are read aloud and listen-triggered dictation is a primary way in, equal to typing, not an add-on."
+    },
+    "FL-126": {
+      "label": "The ant farm: the whole directory tree as chambered burrows with files as cells, zoomable, floating on black with a faint grid, showing worktrees.",
+      "walk": "Open the ant farm; the whole directory's folders appear as chambers with files as cells, floating on black with a faint grid, and worktrees are visible. LOOK (v2.119): the module is judged beside its plate (farm.png) — same material, structure and density; the side-by-side capture is required. SD-102: switch to Explorer; fold nested folders, inspect files and worktree roots and colored agent positions, select the same path in both looks, reload to retain the look, then repeat by keyboard and at phone width. Burrows and F123 stay unchanged.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The ant farm: the whole directory tree as chambered burrows with files as cells, zoomable, floating on black with a faint grid, showing worktrees."
+    },
+    "FL-129": {
+      "label": "Roots: every parallel agent across projects gets a root-like, naturally meandering flow growing horizontally from roughly its agent's location, with dead roots for active loops, tips seen end-on as grids of starts in the next rotation, clustered by project on the view opposite the ant farm.",
+      "walk": "Run agents in parallel and open Roots; each has a meandering branch, width follows measured spend, depth follows time, forks join and stopped roots dry. Projects group together. The cube rotation was retired by v2.119. LOOK (v2.119): the module is judged beside its plate (roots.png) — same material, structure and density; the side-by-side capture is required.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Roots: every parallel agent across projects gets a root-like, naturally meandering flow growing horizontally from roughly its agent's location, with dead roots for active loops, tips seen end-on as grids of starts in the next rotation, clustered by project on the view opposite the ant farm."
+    },
+    "FL-133": {
+      "label": "A corner palace view with curators as ghosts moving through the database.",
+      "walk": "Open the separate Palace module during a real curator pass; ghost-like curators move between the feed's actual finding targets before the pass finishes. LOOK (v2.119): the module is judged beside its plate (palace.png) — same material, structure and density; the side-by-side capture is required.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A corner palace view with curators as ghosts moving through the database."
+    },
+    "FL-144": {
+      "label": "The name Nocturne and the mark: an ouroboros around the moon.",
+      "walk": "Look at the header mark and the favicon: a snake eating its tail around a moon — a head, the tail in its mouth, a tapering body — readable at both sizes, not a ring inside a ring; up close, the moon's continents look realistic and the snake is cute with a little fang (owner, 2026-09-29).",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The name Nocturne and the mark: an ouroboros around the moon."
+    },
+    "FL-152": {
+      "label": "Cost routing: lowest cost above an intelligence threshold, or a spend rate per hour buying the most intelligence that burn allows.",
+      "walk": "Set Floor with an intelligence threshold in the token-cost policy; a new thread's chosen model is the cheapest one at or above that threshold. Set Budget with dollars per hour; a new thread's chosen model is the most intelligent one the agents' measured hourly token burn can buy for that, and the readout says what it costs an hour and what the next smarter model would cost.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Cost routing: lowest cost above an intelligence threshold, or a spend rate per hour buying the most intelligence that burn allows."
+    },
+    "FL-153": {
+      "label": "The elbow: a standard point on the cost-to-intelligence Pareto curve.",
+      "walk": "Choose the elbow policy; a new thread's policy readout names which frontier model is the elbow, how far below the frontier's price chord it sits, and what the next model up adds for its price. Start an unset home. Its first conversation uses the elbow. With the catalog unreachable, start on its dated eligible saved pick. Repeat in a home that has never read the catalog and verify the refusal starts no turn.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The elbow: a standard point on the cost-to-intelligence Pareto curve."
+    },
+    "FL-162": {
+      "label": "Easy onboarding from a single splash repo, needing only two secrets: a GCP credential and an OpenRouter key.",
+      "walk": "On a fresh machine, follow the splash repo's install steps; you are asked for a GCP credential and an OpenRouter key and nothing else before the app comes up.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Easy onboarding from a single splash repo, needing only two secrets: a GCP credential and an OpenRouter key."
+    },
+    "FL-164": {
+      "label": "Local mode with no internet, cloud mode, and a way to mirror our cloud setup into your own provider.",
+      "walk": "M3WF fixture (harness/verification/m3wf/README.md): Start the Harness with the network off and send one message; the reply arrives and the memory lands in the local palace.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Local mode with no internet, cloud mode, and a way to mirror our cloud setup into your own provider."
+    },
+    "FL-167": {
+      "label": "One obvious start command with an update prompt; update, deploy, launch and doctor as one or two commands.",
+      "walk": "M3WF fixture (harness/verification/m3wf/README.md): Run the one start command when a newer release exists; it offers the update, then launches.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: One obvious start command with an update prompt; update, deploy, launch and doctor as one or two commands."
+    },
+    "FL-168": {
+      "label": "A restore popup that asks whether to roll back these memories and lists them.",
+      "walk": "Press restore; a popup asks whether to roll back and lists the memories that would come back.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A restore popup that asks whether to roll back these memories and lists them."
+    },
+    "FL-170": {
+      "label": "A fresh reinstall that reconnects to existing files and auto-finds the cloud palace.",
+      "walk": "Reinstall on the same machine and run the start command; it finds the existing cloud Palace and the old threads without being told where they are.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A fresh reinstall that reconnects to existing files and auto-finds the cloud palace."
+    },
+    "FL-180": {
+      "label": "Managed workflows move as bundles from local to SSH stage and production, with proof before their schedules enable.",
+      "walk": "Build a workflow bundle locally with a skill, sealed tool, vault key name and cron. Push it to an SSH stage host with its own local Palace, then promote its proven digest to production. Both hosts run the same product version and prove the existing exit check before enabling; a failed candidate keeps the prior release. Inspect local, stage and production in Jobs. This is bundle delivery between hosts, not migration of an active conversation.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Managed workflows move as bundles from local to SSH stage and production, with proof before their schedules enable."
+    },
+    "FL-181": {
+      "label": "Constitution: scheduled runs and background long-running shells in the agent's tool set (gate-day).",
+      "walk": "Start a background shell from a thread; it keeps running across later turns.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Constitution: scheduled runs and background long-running shells in the agent's tool set (gate-day)."
+    },
+    "FL-182": {
+      "label": "Agent workflows that are programmable, so making agents do work is extremely easy.",
+      "walk": "Save an agent workflow and run it twice; both runs do the same work without a person steering.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Agent workflows that are programmable, so making agents do work is extremely easy."
+    },
+    "FL-183": {
+      "label": "Agent workflows can be set up on cron jobs.",
+      "walk": "Put a workflow on a cron schedule; it fires at the scheduled time.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Agent workflows can be set up on cron jobs."
+    },
+    "FL-185": {
+      "label": "Managed agents, local or in the cloud, with the best way to do this still to be thought through.",
+      "walk": "The local half has its shape, the workflow bundle (M7WB): save a bundle folder that carries a skill, a tool and a cron line; the local daemon runs it on its schedule with nobody steering, its tool running with its vault key, and the Jobs module shows the bundle's digest and each run's outcome. The cloud half — the same bundle pushed to a stage and a prod host — is FL-180 (M7TG).",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Managed agents, local or in the cloud, with the best way to do this still to be thought through."
+    },
+    "FL-186": {
+      "label": "Build on Pydantic AI in a way that lets us modify and extend without waiting on them, passing features back and forth with their library.",
+      "walk": "Upgrade the Pydantic AI dependency; the Harness's own additions keep working and the new upstream features are usable.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Build on Pydantic AI in a way that lets us modify and extend without waiting on them, passing features back and forth with their library."
+    },
+    "FL-192": {
+      "label": "Swappable seams: router, model policy with an off-switch, toolset as a unit, memory system.",
+      "walk": "Change the toolset in config to a different one as a unit; the next thread's agent has that toolset's tools.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Swappable seams: router, model policy with an off-switch, toolset as a unit, memory system."
+    },
+    "FL-193": {
+      "label": "The common core of terminal-agent tools (skills, progressive prompting, model switching, compaction, app interactions) in one piece that pulls upstream updates.",
+      "walk": "Update the shared core-tools piece to its newest upstream version; skills, model switching and the rest keep working in the Harness.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The common core of terminal-agent tools (skills, progressive prompting, model switching, compaction, app interactions) in one piece that pulls upstream updates."
+    },
+    "FL-200": {
+      "label": "Spin up new palaces easily: one command creates a fresh palace with its own database, schema and token in the owner's project, reachable by name; the app can point at any palace the owner has; a test palace is where verification agents train and is dropped whole afterwards.",
+      "walk": "Run the new-palace command with a name; a fresh empty palace answers by that name; point the app at it, save a memory, then drop it whole; the owner's main palace is untouched throughout.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Spin up new palaces easily: one command creates a fresh palace with its own database, schema and token in the owner's project, reachable by name; the app can point at any palace the owner has; a test palace is where verification agents train and is dropped whole afterwards."
+    },
+    "FL-206": {
+      "label": "Strategies and models: the strategies rail beside the model list, each strategy with its one-sentence meaning and the model it picks now; one plain summary of the model in use; the strategy named wherever the model is.",
+      "walk": "Open the Model Device from the conversation's model chip: the strategies (Pinned, Max, Elbow, Floor, Budget once the ledger has a burn, Local when offline) stand beside the ranked model list, each with what it means and the model it picks now, the one in force marked; the model in use has one paragraph naming its price in and out (the price the chip quotes), context, rank, thinking level, which strategy chose it and why, and since when. Click Elbow; a new thread's header chip, thread-list row, conversation configuration legend and spend-module model row all read 'Elbow · <model>'. Pick Floor and Budget from the rail the same way.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Strategies and models: the strategies rail beside the model list, each strategy with its one-sentence meaning and the model it picks now; one plain summary of the model in use; the strategy named wherever the model is."
+    },
+    "FL-207": {
+      "label": "A workflow is a folder — the bundle: its recipe, its skills, its tools and the names of its keys — that checks, packs to one archive with a digest, and saves as a job carrying that digest.",
+      "walk": "`nocturne workflow new <folder>` makes the folder. Add a SKILL.md folder under .agents/skills, an executable under tools, a key name in keys.example and a cron line in workflow.json. `nocturne workflow check <folder>` refuses until the vault holds the named key, then lists the tool with its --help line, the key name and the digest. `nocturne workflow pack <folder>` from two different folders writes the same .tar bytes, whose sha256 is the digest. `nocturne jobs save <folder>` records the digest on the job; the Jobs module's row reads 'bundle <digest head>' and its detail shows the digest, the tools and the key names (names only). The run's tool inventory lists the bundle's skill.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A workflow is a folder — the bundle: its recipe, its skills, its tools and the names of its keys — that checks, packs to one archive with a digest, and saves as a job carrying that digest."
+    },
+    "FL-208": {
+      "label": "The vault: one owner-only env file per workflow holds the keys its tools need; a value is never printed, logged, journaled or packed, and no agent can read it.",
+      "walk": "Pipe a value into `nocturne vault set <workflow> <NAME>`: it lands in vault/<workflow>.env (mode 600 in a 700 folder) and the command prints the name and the path only. Run the saved bundle, then search every transcript, journal, log, the packed archive, the Palace database and the captures for the value: none. Save a job that tells its agent to read the vault file with the read tool and with cat: both are refused and no card offers to open it.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The vault: one owner-only env file per workflow holds the keys its tools need; a value is never printed, logged, journaled or packed, and no agent can read it."
+    },
+    "FL-209": {
+      "label": "A tool runs with its keys and the agent never sees them: `nocturne tool run <name>` executes the bundle's own code with the vault's variables; in a saved job that is not a boundary crossing, and the walls a recipe declares are crossed unattended once the owner confirmed them at save.",
+      "walk": "In the bundle folder, `nocturne tool run <name> [args]` runs the tool with its key. Run the saved job: its thread carries one line per tool (the name and the --help first line), the agent runs the tool as one plain command, the service it calls accepts the key, and the thread shows the tool's output only. Save a recipe whose prompt needs curl and declares nothing: the run parks as waiting at its boundary card. Save the same recipe with allow [\"remote\"]: `nocturne jobs save` shows the wall and asks once (a no saves nothing); confirmed, the run completes with no card, and the Jobs module names what it crosses unattended.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A tool runs with its keys and the agent never sees them: `nocturne tool run <name>` executes the bundle's own code with the vault's variables; in a saved job that is not a boundary crossing, and the walls a recipe declares are crossed unattended once the owner confirmed them at save."
+    },
+    "FL-210": {
+      "label": "The agent's shell works on Linux behind the same location and network walls: bubblewrap fences ordinary bash and job exit checks; the vault stays denied and saved bundle tools run outside the fence.",
+      "walk": "On a disposable Linux host, save and run a forecast bundle from the Jobs module. Its agent uses bash inside its location, an outside write and a vault read fail, the declared sealed tool calls its service with the saved key, and the fenced exit check passes. Let its cron fire unattended. Doctor names a missing or unusable bubblewrap fence with its remedy. Run the same location, symlink, scratch, network, grant, vault and credential rule table on macOS and Linux.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: The agent's shell works on Linux behind the same location and network walls: bubblewrap fences ordinary bash and job exit checks; the vault stays denied and saved bundle tools run outside the fence."
+    },
+    "FL-211": {
+      "label": "SSH targets run the same product version, each with its own local Palace; initialization starts the localhost service and runs doctor.",
+      "walk": "Add stage and prod by SSH address. Initialize both hosts at the sender's version, inspect healthy doctor and verification identities, and inspect nocturne targets and the Jobs tier view. A version mismatch names the older side and never downgrades.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: SSH targets run the same product version, each with its own local Palace; initialization starts the localhost service and runs doctor."
+    },
+    "FL-212": {
+      "label": "Push proves a disabled candidate before enabling its trigger; failure keeps the previous proven digest enabled and key values never enter the bundle or transcript.",
+      "walk": "Push a bundle with skill, sealed tool, vault key name and cron to stage. Its proof run carries the same definition.bundle.digest and passes before its trigger enables. Push a broken change: record FAIL while the prior digest remains enabled. Scan bundles, transcripts, logs, captures and the Palace database on all three machines for the fixture key value; only the vault holds it.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Push proves a disabled candidate before enabling its trigger; failure keeps the previous proven digest enabled and key values never enter the bundle or transcript."
+    },
+    "FL-213": {
+      "label": "Promote sends only stage's enabled digest whose last proof for that digest passed; production proves the same bytes before enabling.",
+      "walk": "After a stage PASS, edit the local bundle and promote: production proves the unchanged stage digest. Try promoting a workflow with an unproven local digest: refuse without a production release. Inspect production's saved run digest and the Jobs tiers.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Promote sends only stage's enabled digest whose last proof for that digest passed; production proves the same bytes before enabling."
+    },
+    "FL-214": {
+      "label": "Rollback re-enables the previous proven digest; the host retains an append-only release log naming digest, verdict, time and source.",
+      "walk": "Prove and enable two releases on production, then rollback. Verify the first proven digest is enabled without another model run and the log preserves both proofs, both activations and rollback with their digest, verdict, time and source. Inspect nocturne targets and Jobs.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: Rollback re-enables the previous proven digest; the host retains an append-only release log naming digest, verdict, time and source."
+    },
+    "FL-215": {
+      "label": "A button says what it does and one symbol means one thing: one word per action and one icon per meaning, held in two tables in the kit; a confirmation names the action, the thing and what is lost and answers Yes or No. Errors name the failure and a next step while preserving authored guidance; an empty state says what fills it; long instructions and legends open on demand.",
+      "walk": "Open the app. Sending is Send; X removes or closes; Deny wears the barred circle and Approve the check. Archive a thread, Reset a layout and delete a memory: each question names what is lost and offers bare Yes/No. Archiving… stays visible while busy. Import malformed recipe/plugin JSON and interrupt a read: the message names the failure and recovery, never diagnostics. Preserve an authored refusal and a repeated /remember response. Inspect empty modules for one line saying what fills them; open Roots' Legend and the creation scoring legend. Continue, Wrong and Never remain owner-pending under F240.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The installed walk exercised standalone chat, attachment and the first delivered block. This row’s full procedure was outside that walk: A button says what it does and one symbol means one thing: one word per action and one icon per meaning, held in two tables in the kit; a confirmation names the action, the thing and what is lost and answers Yes or No. Errors name the failure and a next step while preserving authored guidance; an empty state says what fills it; long instructions and legends open on demand."
+    }
+  },
+  "not_run": {
+    "FL-001": "unverified",
+    "FL-003": "outside diff",
+    "FL-004": "outside diff",
+    "FL-005": "outside diff",
+    "FL-008": "outside diff",
+    "FL-011": "outside diff",
+    "FL-012": "outside diff",
+    "FL-015": "outside diff",
+    "FL-023": "outside diff",
+    "FL-024": "outside diff",
+    "FL-025": "outside diff",
+    "FL-026": "outside diff",
+    "FL-027": "outside diff",
+    "FL-030": "outside diff",
+    "FL-032": "outside diff",
+    "FL-034": "outside diff",
+    "FL-035": "outside diff",
+    "FL-036": "outside diff",
+    "FL-037": "outside diff",
+    "FL-040": "dropped",
+    "FL-041": "outside diff",
+    "FL-045": "outside diff",
+    "FL-046": "outside diff",
+    "FL-047": "outside diff",
+    "FL-048": "outside diff",
+    "FL-049": "outside diff",
+    "FL-050": "outside diff",
+    "FL-051": "outside diff",
+    "FL-052": "outside diff",
+    "FL-053": "outside diff",
+    "FL-054": "outside diff",
+    "FL-055": "outside diff",
+    "FL-056": "outside diff",
+    "FL-058": "outside diff",
+    "FL-059": "outside diff",
+    "FL-060": "outside diff",
+    "FL-062": "outside diff",
+    "FL-063": "outside diff",
+    "FL-064": "outside diff",
+    "FL-065": "horizon",
+    "FL-066": "outside diff",
+    "FL-077": "horizon",
+    "FL-078": "outside diff",
+    "FL-088": "outside diff",
+    "FL-090": "outside diff",
+    "FL-091": "outside diff",
+    "FL-092": "outside diff",
+    "FL-093": "outside diff",
+    "FL-094": "outside diff",
+    "FL-095": "outside diff",
+    "FL-096": "outside diff",
+    "FL-097": "outside diff",
+    "FL-098": "outside diff",
+    "FL-099": "outside diff",
+    "FL-100": "outside diff",
+    "FL-101": "unverified",
+    "FL-105": "outside diff",
+    "FL-106": "outside diff",
+    "FL-107": "outside diff",
+    "FL-108": "outside diff",
+    "FL-110": "outside diff",
+    "FL-111": "outside diff",
+    "FL-112": "outside diff",
+    "FL-113": "outside diff",
+    "FL-115": "outside diff",
+    "FL-116": "outside diff",
+    "FL-121": "outside diff",
+    "FL-122": "outside diff",
+    "FL-123": "outside diff",
+    "FL-124": "outside diff",
+    "FL-127": "outside diff",
+    "FL-128": "dropped",
+    "FL-130": "outside diff",
+    "FL-135": "dropped",
+    "FL-136": "horizon",
+    "FL-137": "outside diff",
+    "FL-138": "outside diff",
+    "FL-139": "outside diff",
+    "FL-140": "horizon",
+    "FL-141": "outside diff",
+    "FL-142": "outside diff",
+    "FL-143": "outside diff",
+    "FL-145": "outside diff",
+    "FL-146": "outside diff",
+    "FL-147": "outside diff",
+    "FL-148": "outside diff",
+    "FL-149": "outside diff",
+    "FL-150": "unverified",
+    "FL-156": "outside diff",
+    "FL-159": "outside diff",
+    "FL-160": "outside diff",
+    "FL-161": "outside diff",
+    "FL-163": "outside diff",
+    "FL-176": "horizon",
+    "FL-177": "horizon",
+    "FL-188": "unverified",
+    "FL-189": "dropped",
+    "FL-196": "outside diff",
+    "FL-203": "outside diff",
+    "FL-204": "horizon"
+  }
+}
