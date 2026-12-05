@@ -7,26 +7,31 @@
     {
       "repo": "harness",
       "base": "b12075b6443863967f39a0a25c4c4b94ffd468e1",
-      "head": "c090cf2f2edafea01c617ec4d7009b103fd978f5"
+      "head": "48dab1bba3dc819b6cd7305cbf9d464e2d12f8a8"
     }
   ],
   "unmapped": {
     "harness/DECISIONS.md": "Records the packet decision. Runtime changes are covered by the viewer walk.",
+    "harness/tests/test_memory_gate.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/tests/test_onboarding.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
+    "harness/tests/test_run_loop.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/tests/test_spine_client.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
+    "harness/tests/test_verification_identity.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
     "harness/verification/m2h/scenario_app.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
+    "harness/verification/m8ms4/FL-012.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
+    "harness/verification/m8ms4/FL-023.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
+    "harness/verification/m8ms4/FL-199.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
+    "harness/verification/m8ms4/SHA256SUMS": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
+    "harness/verification/m8ms4/browser_check.mjs": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
+    "harness/verification/m8ms4/ledger-report.json": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
     "harness/verification/sym13/scenario_app.py": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
-    "harness/web/dist/assets/index-09jGoNyk.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/assets/index-BHddeFyS.css": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/assets/index-BIFpoSPa.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/assets/index-BhUJsZh9.css": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
+    "harness/web/dist/assets/index-ByD2tnhi.js": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
     "harness/web/dist/index.html": "Generated distribution of the reviewed viewer screens; the rebuild had zero tracked drift.",
-    "harness/web/tests/memoryConversations.test.mjs": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
-    "harness/verification/m8ms4/SHA256SUMS": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
-    "harness/verification/m8ms4/ledger-report.json": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
-    "harness/verification/m8ms4/FL-012.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
-    "harness/verification/m8ms4/FL-023.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface.",
-    "harness/verification/m8ms4/FL-199.png": "Packet coordination, handoff or verification evidence for this viewer; no additional runtime surface."
+    "harness/web/tests/conversationScope.test.mjs": "Regression, fixture or packaging verification for the conversation reads and keyless viewer.",
+    "harness/web/tests/memoryConversations.test.mjs": "Regression, fixture or packaging verification for the conversation reads and keyless viewer."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
@@ -36,7 +41,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-016": {
       "label": "All conversation history is kept the way Codex and Claude Code keep it; a conversation without history is not supported.",
@@ -44,7 +49,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-017": {
       "label": "Every prompt is intercepted and relevant memories are added to the context before the model runs.",
@@ -52,7 +57,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-018": {
       "label": "A hard pause on a thread's first prompt where the user scans and removes injected memories before the model starts; afterwards removal is ad hoc with no pause.",
@@ -60,7 +65,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-019": {
       "label": "One-tap removal of an injected memory, with near-miss memories just below the cutoff shown so they can be added back.",
@@ -68,7 +73,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-020": {
       "label": "A one-tap removal at the gate means 'not relevant' by default.",
@@ -76,7 +81,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-023": {
       "label": "One view of every axis feeding the injection algorithm for an active memory.",
@@ -93,7 +98,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-028": {
       "label": "A memory share of the context window, shown and editable, with unused allotment returned to chat history.",
@@ -101,7 +106,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-030": {
       "label": "Force controls for the line, the share and pins, all in the same module as the hyperparameters, each with the algorithm resuming afterward.",
@@ -109,7 +114,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-031": {
       "label": "The gate as a visualization-plus-input module showing each memory's injection score.",
@@ -117,7 +122,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-033": {
       "label": "Constitution: A near-miss 'never show this' veto (Aug 21 leak-fix packet).",
@@ -125,7 +130,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-039": {
       "label": "Agents make no memories until compaction; the explicit /remember command is the other way.",
@@ -133,7 +138,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-044": {
       "label": "At compaction the summarizing agent turns anything important but not needed for the next few build steps into a memory through the normal memory creation path, and compaction waits for those memories to land before dropping the rest.",
@@ -141,7 +146,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-053": {
       "label": "Every feature's weight labeled and shown normalized to a decimal.",
@@ -149,7 +154,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-062": {
       "label": "Constitution: The audition: a proposed scorer runs as a visible shadow beside the incumbent before acceptance (gate-day).",
@@ -157,7 +162,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-067": {
       "label": "Agents move through the file structure of the machine they live in, and the interface shows where every agent is.",
@@ -165,7 +170,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-070": {
       "label": "Image input: paste an image and the agent reviews it.",
@@ -173,7 +178,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-074": {
       "label": "A new thread starts in a project folder with the location rule in effect; how a thread's project is specified was his open question (maybe configuration).",
@@ -181,7 +186,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-075": {
       "label": "Queuing prompts and interjecting or steering a running agent, like the modern harnesses do.",
@@ -189,7 +194,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-076": {
       "label": "Commit every turn; one-click rewind of chat and code together to any earlier turn.",
@@ -197,7 +202,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-079": {
       "label": "Full conversation history kept, the way Codex and Claude Code do.",
@@ -205,7 +210,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-086": {
       "label": "Both modes supported: a hands-off default with loops, judges and parallel agents, and a traditional chat mode of agent turn then human turn.",
@@ -213,7 +218,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-087": {
       "label": "Modes on a music-themed scale: pair mode is Duet and conductor mode is Symphony, with room for more in between.",
@@ -221,7 +226,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-102": {
       "label": "The Deck: a flashcard stack of terminals, cards colored to match their agents, only one card on top at a time (that project's agent's last response) to interact with, the next card popping up once you respond, ordered purely by which finished first.",
@@ -229,7 +234,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-104": {
       "label": "A draft response to the final synthesis that you tweak and fire, after which the stack switches to the agent that has waited longest for your attention.",
@@ -237,7 +242,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-105": {
       "label": "An Ableton-like rack: the shipped layout is only version one of the default opinion, and people can easily roll and add their own plugins and visualizers to the views from the ground up.",
@@ -309,7 +314,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-119": {
       "label": "A Palace State module holding the general state stats.",
@@ -317,7 +322,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-120": {
       "label": "One conversation module with stack and focused modes.",
@@ -325,7 +330,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-124": {
       "label": "Threads removable or archivable; a back-to-the-stage control on every view.",
@@ -333,7 +338,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-130": {
       "label": "A tree-search view reached by rotating the farm.",
@@ -357,7 +362,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-154": {
       "label": "A model configuration and token cost policy per agent type: pinned, max, elbow or floor.",
@@ -365,7 +370,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-157": {
       "label": "Constitution: spend walls, soft budgets per run or day that pause the work at the wall for the judge (symphony budget law).",
@@ -373,7 +378,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-158": {
       "label": "Switch models on command through the same path automatic routing uses; an off-switch to run on a single token or credit.",
@@ -381,7 +386,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-197": {
       "label": "Spend and Palace state reads use the calling principal; only the configured owner can request the whole Palace.",
@@ -463,6 +468,14 @@
       "flag": "",
       "observed": "NONE: The walk approved one card for its own principal. It did not schedule a job, run a worker, switch engines or exercise the separate access scenario."
     },
+    "FL-195": {
+      "label": "The feature ledger generates coverage reports and requires evidence for the rows affected by a build.",
+      "walk": "Compute the composer fix's impact with --paths and see attunement rows; push a branch touching socket.ts and observe the hook print rows and write impacted.json; observe a DONE handoff without screenshots fail CI, then verify complete evidence passes.",
+      "protected": true,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The recorded-session and restart walk did not perform the separate operation described in this row."
+    },
     "FL-199": {
       "label": "Icons on buttons for the common things people would understand: a button whose meaning has a known icon (send, stop, add, remove, delete, refresh, open, settings, play, pause) carries it; primary actions show icon and word, row actions the icon alone with a tip; unusual actions keep their word; one icon set across every module and theme.",
       "walk": "Open any module; every common action (send, stop, add, remove, delete, refresh, open, settings, play, pause) has its icon from the one set in the theme's ink; primary buttons pair it with a word; row actions show the icon alone with a tip; an unusual action still reads as a word.",
@@ -486,7 +499,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-009": {
       "label": "Record files (history, transcripts) live apart from code so code can be deleted and re-downloaded without losing history.",
@@ -511,7 +524,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-029": {
       "label": "Pinned memories go into the context window even beyond the memory share.",
@@ -519,7 +532,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-032": {
       "label": "The Injection Console: see the weights, simulate a change to them and test the result, and force a new set of values.",
@@ -527,7 +540,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-054": {
       "label": "Simulate: change weights and back-test the result before forcing them.",
@@ -535,7 +548,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-061": {
       "label": "Compaction instructions tuned by back-test; memory size as a tunable beside the threshold and allotments.",
@@ -543,7 +556,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-068": {
       "label": "Injected memories refreshed on every move.",
@@ -551,7 +564,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-089": {
       "label": "A configuration per orchestration level.",
@@ -559,7 +572,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-108": {
       "label": "Resizable modules and a plugin-contributor skill shipped with the repo.",
@@ -575,7 +588,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-123": {
       "label": "Each main cube view as its own module with its own 3D asset.",
@@ -591,7 +604,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The viewer walk read a frozen selection, inspected scores and corrected its two members. It did not exercise this separate scoring, training or gate operation."
+      "observed": "NONE: The viewer walk inspected and corrected a scored batch and reloaded an ungraded correction on another turn. It did not exercise this separate scoring, training or gate operation."
     },
     "FL-144": {
       "label": "The name Nocturne and the mark: an ouroboros around the moon.",
@@ -679,7 +692,7 @@
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "NONE: The recorded hook supplied one conversation. The installed viewer sent no Harness chat prompts, so the local chat and worker behavior in this row was outside this walk."
+      "observed": "NONE: The recorded hook supplied two conversations and a restarted viewer completed one Focused chat. The extended chat or worker behavior specified in this row was outside this walk."
     },
     "FL-210": {
       "label": "The agent's shell works on Linux behind the same location and network walls: bubblewrap fences ordinary bash and job exit checks; the vault stays denied and saved bundle tools run outside the fence.",
@@ -704,6 +717,14 @@
       "verdict": "OUTSIDE-WALK",
       "flag": "",
       "observed": "NONE: Setup connected a new local profile to an existing scratch Memory with a token and no model key. The separate deployment, recovery or operator scenario in this row was outside the walk."
+    },
+    "FL-214": {
+      "label": "Rollback re-enables the previous proven digest; the host retains an append-only release log naming digest, verdict, time and source.",
+      "walk": "Prove and enable two releases on production, then rollback. Verify the first proven digest is enabled without another model run and the log preserves both proofs, both activations and rollback with their digest, verdict, time and source. Inspect nocturne targets and Jobs.",
+      "protected": false,
+      "verdict": "OUTSIDE-WALK",
+      "flag": "",
+      "observed": "NONE: The recorded-session and restart walk did not perform the separate operation described in this row."
     },
     "FL-215": {
       "label": "A button says what it does and one symbol means one thing: one word per action and one icon per meaning, held in two tables in the kit; a confirmation names the action, the thing and what is lost and answers Yes or No. Errors name the failure and a next step while preserving authored guidance; an empty state says what fills it; long instructions and legends open on demand.",
@@ -834,7 +855,6 @@
     "FL-191": "outside diff",
     "FL-193": "outside diff",
     "FL-194": "outside diff",
-    "FL-195": "outside diff",
     "FL-196": "outside diff",
     "FL-198": "outside diff",
     "FL-202": "outside diff",
@@ -843,7 +863,6 @@
     "FL-207": "outside diff",
     "FL-208": "outside diff",
     "FL-209": "outside diff",
-    "FL-212": "outside diff",
-    "FL-214": "outside diff"
+    "FL-212": "outside diff"
   }
 }
