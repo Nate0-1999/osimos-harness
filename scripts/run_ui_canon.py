@@ -43,6 +43,7 @@ CANONS = (
             ("controls", "verification/m2st2/browser_check.mjs"),
             ("human-numbers", "verification/m2st3/browser_check.mjs"),
             ("job-errors", "verification/m8xb/jobs_check.mjs"),
+            ("conversation-memory", "verification/m8ms4/browser_check.mjs"),
         ),
     ),
     (

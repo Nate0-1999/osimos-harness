@@ -164,6 +164,7 @@ def test_nondefault_home_env_keeps_all_daemon_files_out_of_owner_home(tmp_path, 
     with TestClient(app) as client:
         identity = client.get("/v1/identity").json()
         assert identity["home"] == str(config.home)
+        assert "chat_key_file" not in identity
         with client.websocket_connect("/ws") as socket:
             socket.send_json(frame("prompt.submit", {"prompt": "/model openrouter:test/model"}))
             receive_until(socket, "run.done")
@@ -186,6 +187,9 @@ def test_single_key_refuses_unavailable_pins_and_explains_saved_pin_fallback(tmp
     )
 
     class Palace(GateSpine):
+        async def restore_injection(self, thread_id, principal_id):
+            return None
+
         async def extractor_model_policy(self, principal_id):
             return "pinned:openrouter:extractor"
 
@@ -378,3 +382,86 @@ def test_foreign_queue_http_decision_is_plain_ownership_refusal(tmp_path, monkey
     assert response.json() == {
         "detail": "This queue decision does not belong to this identity. Refresh the queue.",
     }
+
+
+def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
+    """A-035 / A-036 require the selected conversation's evidence and principal on every route."""
+    thread, empty, member, added, missed, batch = (uuid4() for _ in range(6))
+    params = {"principal_id": "another-owner"}
+    owner = "viewer"
+    rows = [{"thread_id": str(thread)}]
+
+    def card(mid, band, outcome, delivered):
+        return dict(memory_id=str(mid), shown_as=band, outcome=outcome, delivered=delivered)
+
+    turns = [
+        {
+            "injections": [
+                {
+                    "cards": [
+                        card(member, "injected", "cited", True),
+                        card(missed, "near_miss", None, False),
+                    ]
+                }
+            ]
+        },
+        {
+            "injections": [
+                {
+                    "cards": [
+                        card(added, "near_miss", "mid_thread_added", False),
+                        card(member, "pinned", None, None),
+                    ]
+                }
+            ]
+        },
+        {"injections": []},
+    ]
+
+    class Palace(GateSpine):
+        async def conversations(self, principal_id, thread_id=None):
+            assert principal_id == owner
+            return rows if thread_id is None else turns if thread_id == thread else []
+
+        async def memory_graph(self, request):
+            assert request.principal_id == owner and request.memory_ids is not None
+            return [str(mid) for mid in request.memory_ids]
+
+        async def submit_feedback(self, request):
+            assert request.principal_id == owner and request.memory_id == member
+            assert request.injection_id == batch and request.signal == "mid_thread_removed"
+            return {"ok": True}
+
+    settings = HarnessSettings(
+        _env_file=None,
+        osimos_home=tmp_path,
+        principal_id=owner,
+        osimos_palace_mode="remote",
+        openrouter_api_key=None,
+        model_context_tokens=32000,
+    )
+    with TestClient(
+        create_dev_app(
+            tmp_path,
+            settings=settings,
+            spine=Palace(),
+            model_resolver_override=fixture_resolver(settings),
+        )
+    ) as client:
+        assert client.get("/v1/identity").json()["chat_key_file"] == str(tmp_path / "env")
+        assert client.get("/v1/conversations", params=params).json() == rows
+        assert client.get(f"/v1/conversations/{thread}/turns", params=params).json() == turns
+        assert client.post(
+            "/v1/feedback",
+            json=dict(
+                **params,
+                memory_id=str(member),
+                injection_id=str(batch),
+                signal="mid_thread_removed",
+            ),
+        ).json() == {"ok": True}
+        assert client.get(f"/v1/conversations/{thread}/graph", params=params).json() == [
+            str(member),
+            str(added),
+        ]
+        assert client.get(f"/v1/conversations/{empty}/graph", params=params).json() == []

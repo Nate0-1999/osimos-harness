@@ -1258,10 +1258,10 @@ function contextualRackAction<Action extends RackAction>(
   instanceId: string,
   attunement: AttunementTarget | null,
 ): Action {
-  if (attunement?.source_instance_id === 'memory_conversations') return action
   if (action.type === 'rack.scope.get' || action.type === 'rack.scope.set') {
     return { ...action, instance_id: instanceId } as Action
   }
+  if (attunement?.source_instance_id === 'memory_conversations') return action
   const threadToSelect = attunedThreadSelection(
     action.type,
     attunement,

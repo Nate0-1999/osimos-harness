@@ -808,6 +808,8 @@ def _up_remote(
                 home=config.home,
             )
     _restore_transcripts_from_palace(config, stdout=stdout)
+    if config.openrouter_api_key and not browser_runtime_is_ready(config.home):
+        _ensure_tool_runtimes(config.home, stdout=stdout)
     harness = _start_service(
         "harness.packaged:create_app",
         port=config.daemon_port,
@@ -1573,11 +1575,12 @@ def _restore_transcripts_from_palace(
             if not isinstance(line, dict):
                 raise ValueError
             host = line.get("host")
+            thread_id = str(uuid.UUID(raw["thread_id"]))
             if host and host != "harness":
-                outside_threads.add(raw["thread_id"])
+                outside_threads.add(thread_id)
             records.append(
                 JournalCloudRecord(
-                    thread_id=str(uuid.UUID(raw["thread_id"])),
+                    thread_id=thread_id,
                     sequence=int(raw["sequence"]),
                     journal_line=raw["journal_line"],
                     sha256=raw["sha256"],

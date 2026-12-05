@@ -2223,16 +2223,24 @@ def create_dev_app(
 
         @app.get("/v1/conversations/{thread_id}/graph")
         async def conversation_graph(thread_id: UUID):
-            restored = await owned_spine.restore_injection(thread_id, principal_id)
-            members = [c.memory_id for c in restored.prepared.injected] if restored else []
+            turns = await owned_spine.conversations(principal_id, thread_id)
+            members = dict.fromkeys(
+                UUID(card["memory_id"])
+                for turn in turns
+                for batch in turn["injections"]
+                for card in batch["cards"]
+                if card["delivered"] is True
+                or card["outcome"] in {"mid_thread_added", "added_back", "cited"}
+                or (card["delivered"] is None and card["shown_as"] in {"injected", "pinned"})
+            )
             return await owned_spine.memory_graph(
-                MemoryGraphQuery(principal_id=principal_id, memory_ids=members)
+                MemoryGraphQuery(principal_id=principal_id, memory_ids=list(members))
             )
 
         @app.post("/v1/feedback")
         async def correct_injection(body: ConversationCorrection):
             return await owned_spine.submit_feedback(
-                FeedbackRequest(principal_id=principal_id, **body.model_dump())
+                FeedbackRequest(principal_id=principal_id, historical=True, **body.model_dump())
             )
 
         @app.get("/v1/approval-queue")

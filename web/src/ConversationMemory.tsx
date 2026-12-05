@@ -3,7 +3,7 @@ import { Button, Select, TextField } from './kit'
 import { MemoryCard } from './MemoryCard'
 import { useRackPlugin } from './rack'
 import { conversationLabel, timeLabel, type Conversation } from './memoryConversations'
-type Card = { memory_id: string; label: string; body: string; score: number; shown_as: string; outcome: string | null; contributions: Record<string, string | null>; delivered: boolean | null }
+type Card = { memory_id: string; label: string; body: string; score: number | null; shown_as: string; outcome: string | null; contributions: Record<string, string | null>; delivered: boolean | null }
 type Batch = { injection_id: string; cards: Card[] }
 type Turn = { turn_id: string; timestamp: string | null; prompt: string; answer: string; injections: Batch[] }
 type Choice = { memory_id: string; label: string; body: string }
@@ -106,14 +106,14 @@ export function ConversationMemory({ thread, review }: {thread: string; review: 
         {batch.cards.map(card => {
           const selected = ['injected', 'pinned'].includes(card.shown_as)
           const used = card.delivered === true
-          const add = card.outcome === 'mid_thread_removed' || card.outcome === 'auto_exited' || card.outcome === 'budget_cut' || (card.shown_as === 'near_miss' && card.outcome === null)
-          const remove = ['kept','cited','auto_entered','added_back','mid_thread_added'].includes(card.outcome ?? '')
+          const add = card.outcome === null ? !selected : card.outcome.startsWith('removed:') ||
+            ['mid_thread_removed', 'auto_exited', 'budget_cut'].includes(card.outcome)
           const action = add ? 'Should have been injected' : 'Shouldn’t have been injected'
           const decision = used ? 'Injected' : selected ? 'Selected' : card.shown_as.replaceAll('_', ' ')
           const status = [decision, card.outcome?.replaceAll('_',' ')].filter(Boolean).join(' · ')
           return <MemoryCard key={card.memory_id} memoryId={card.memory_id} label={card.label} body={card.body} score={card.score}
-            tone={used ? 'context' : 'near-miss'} status={status} contributions={card.contributions}
-            actions={(add || remove) && <Button action={add ? 'add' : 'remove'} iconOnly type="button" disabled={busy} aria-label={action}
+            tone={used || (card.delivered === null && selected) ? 'context' : 'near-miss'} status={status} contributions={card.score === null ? undefined : card.contributions}
+            actions={<Button action={add ? 'add' : 'remove'} iconOnly type="button" disabled={busy} aria-label={action}
               data-tooltip={action} onClick={() => void correct(batch.injection_id, card.memory_id, add)} />} />
         })}
         <Button action="search" type="button" disabled={busy} onClick={() => void find(batch.injection_id)}>Find memory</Button>

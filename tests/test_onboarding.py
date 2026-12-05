@@ -402,10 +402,10 @@ def test_a057_fresh_home_restores_palace_transcripts_before_daemon(
         source.append_archive(thread_id)
     records = source.cloud_records()
     # SD-177: this backed-up hook session belongs to the viewer, even with no local chat.
-    outside = "00000000-0000-4000-9000-000000000051"
+    outside = "abcdef00-0000-4000-9000-000000000051"
     line = json.dumps({"thread_id": outside, "captured_at": newest_at, "host": "codex"})
     hook_record = {
-        "thread_id": outside,
+        "thread_id": outside.upper().replace("-", "") if count else outside.upper(),
         "sequence": 1,
         "journal_line": line,
         "sha256": hashlib.sha256(line.encode()).hexdigest(),
@@ -643,14 +643,23 @@ def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
     prompt-free while remote mode starts only the Rack.
     """
 
-    monkeypatch.setenv("OPENROUTER_API_KEY", "environment-secret")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    events: list[object] = []
+    monkeypatch.setattr(onboarding, "browser_runtime_is_ready", lambda _: False)
+    monkeypatch.setattr(
+        onboarding, "ensure_browser_runtime", lambda home: events.append(("tools", home))
+    )
     onboarding.init_osimos(
         home=tmp_path,
         remote="https://spine.example.test",
         prompt=lambda _: "remote-bearer",
         stdout=io.StringIO(),
     )
-    events: list[object] = []
+    assert events == []
+    path = tmp_path / "env"
+    path.write_text(
+        path.read_text().replace('OPENROUTER_API_KEY=""', 'OPENROUTER_API_KEY="fixture-key"')
+    )
     monkeypatch.setattr(
         onboarding,
         "_remote_api_contract_version",
@@ -705,6 +714,7 @@ def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
         == 0
     )
     assert events == [
+        ("tools", tmp_path),
         ("start", "harness.packaged:create_app", 8765, "https://spine.example.test"),
         ("wait", onboarding.LOCAL_URL, None),
         ("browser", onboarding.LOCAL_URL),

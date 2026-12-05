@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { conversationLabel, timeLabel } from '../src/memoryConversations.ts'
 
-/** SD-171 and SD-175 require a recognizable session name even before a prompt is stored. */
+/** A-057 / SD-171 require a recognizable session name even before a prompt is stored. */
 test('conversation labels show the project and prompt or date, keeping identifiers out of the label', () => {
   const session = {
     host: 'codex', session_id: 'opaque-session', thread_id: 'opaque-thread',
