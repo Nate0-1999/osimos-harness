@@ -4058,3 +4058,12 @@ details:not([open]) > .agent-policy-settings { display: none; } /* closed means 
 }
 .phone-voice { top: calc(env(safe-area-inset-top) + 5.35rem); }
 .phone-voice-toggle[hidden] { display: none; }
+
+.rack-module__chrome > .kit-select-wrap { max-width: min(52%, 32rem); min-width: 0; }
+.memory-conversation-picker { max-width: 100%; text-overflow: ellipsis; }
+.conversation-memory { height: 100%; overflow: auto; padding: 0 12px 12px; }
+.conversation-memory .memory-panel__toolbar { flex-wrap: wrap; gap: 4px; }
+.conversation-memory .kit-select-wrap { max-width: 100%; min-width: 0; }
+.conversation-memory select { max-width: 100%; }
+.viewer-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-key-notice { margin: 12px; overflow-wrap: anywhere; }

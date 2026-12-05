@@ -205,6 +205,7 @@ class FeedbackRequest(ContractModel):
     injection_id: UUID
     memory_id: UUID
     signal: FeedbackSignal
+    historical: bool = False
 
 
 class FeedbackResponse(ContractModel):
@@ -1313,6 +1314,13 @@ class SpineClient:
             params={"principal_id": principal_id},
         )
         return _expect_success(response, status=200, adapter=TypeAdapter(RestoredInjection | None))
+
+    async def conversations(
+        self, principal_id: str, thread_id: UUID | None = None
+    ) -> list[JsonObject]:
+        path = "v1/conversations" if thread_id is None else f"v1/conversations/{thread_id}/turns"
+        response = await self._request("GET", path, params={"principal_id": principal_id})
+        return _expect_success(response, status=200, adapter=TypeAdapter(list[JsonObject]))
 
     async def commit_injection(self, request: InjectCommitRequest) -> InjectCommitResponse:
         """Mirror POST /v1/inject/commit."""

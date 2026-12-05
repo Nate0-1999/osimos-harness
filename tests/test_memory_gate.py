@@ -733,7 +733,7 @@ async def test_citations_follow_each_model_calls_exact_event_source() -> None:
     assert emitter.decision is not None
     emitter.decision.set_result(decision())
     first_outcome = await asyncio.wait_for(first, 1)
-    await runner.run(
+    second_outcome = await runner.run(
         thread_id=THREAD_ID,
         prompt="second",
         message_history=first_outcome.message_history,
@@ -743,6 +743,8 @@ async def test_citations_follow_each_model_calls_exact_event_source() -> None:
     assert spine.answer_requests == [
         (batch, [memory_id], f"Agreed: {body}") for batch in (INJECTION_ID, autonomous_id)
     ]
+    assert first_outcome.injection_sources == {str(INJECTION_ID): [str(memory_id)]}
+    assert second_outcome.injection_sources == {str(autonomous_id): [str(memory_id)]}
 
 
 @pytest.mark.asyncio

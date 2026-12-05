@@ -1415,6 +1415,8 @@ class RunLoop:
                 stop_reason = StopReason.CANCELLED
             if outcome is not None:
                 state.message_history = outcome.message_history
+                if outcome.injection_sources is not None:
+                    active.assistant_message["injection_sources"] = outcome.injection_sources
                 if not outcome.model_visible:
                     active.turn.user_message["model_visible"] = outcome.model_visible
                 if not active.usage_emitted or outcome.usage != active.usage:

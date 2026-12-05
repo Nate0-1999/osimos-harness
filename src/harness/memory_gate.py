@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Protocol, cast
 from uuid import UUID
@@ -636,8 +637,7 @@ class MemoryGateTurnRunner:
                     dynamic_instructions=progressive,
                     excluded_memory_ids=excluded_memory_ids,
                 )
-            await self._send_answer(progressive.delivered, outcome, emit)
-            return outcome
+            return await self._send_answer(progressive.delivered, outcome, emit)
 
     async def _run_autonomous(
         self,
@@ -727,8 +727,7 @@ class MemoryGateTurnRunner:
                     dynamic_instructions=progressive,
                     excluded_memory_ids=current.excluded_memory_ids,
                 )
-            await self._send_answer(progressive.delivered, outcome, emit)
-            return outcome
+            return await self._send_answer(progressive.delivered, outcome, emit)
 
     def _progressive_instructions(
         self,
@@ -759,13 +758,13 @@ class MemoryGateTurnRunner:
         context: ThreadMemorySnapshot | None,
         outcome: TurnOutcome,
         emit: RunEmitter,
-    ) -> None:
+    ) -> TurnOutcome:
         """Send the final answer against the block actually delivered. [A-036]"""
 
         if outcome.stop_reason.value != "end_turn" or outcome.assistant_text is None:
-            return
+            return outcome
         if context is None:
-            return
+            return outcome
         by_source: dict[UUID, list[UUID]] = {}
         for memory_id in sorted(context.member_ids):
             injection_id = context.event_sources.get(memory_id)
@@ -785,6 +784,11 @@ class MemoryGateTurnRunner:
                 failed = True
         if failed:
             await self._memory_unavailable(emit, phase="citation")
+        if context.from_local_copy:
+            return outcome
+        sources = {str(context.injection_id): []}
+        sources.update({str(batch): [str(mid) for mid in ids] for batch, ids in by_source.items()})
+        return replace(outcome, injection_sources=sources)
 
     async def _local_copy_notice(
         self, emit: RunEmitter, *, phase: str, failure: SpineClientError

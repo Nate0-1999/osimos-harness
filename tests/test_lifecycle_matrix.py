@@ -170,6 +170,7 @@ def test_every_reachable_lifecycle_state_has_one_voice_and_action(
     }[state.palace]
 
     monkeypatch.setattr(onboarding, "load_config", lambda **kwargs: config)
+    monkeypatch.setattr(onboarding, "browser_runtime_is_ready", lambda home: True)
     monkeypatch.setattr(onboarding, "_warn_if_low_disk", lambda *args, **kwargs: None)
     monkeypatch.setattr(onboarding, "_daemon_preflight", lambda candidate: preflight)
 

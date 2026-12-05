@@ -122,6 +122,7 @@ def test_client_exposes_all_spine_routes() -> None:
         "job_write",
         "prepare_injection",
         "restore_injection",
+        "conversations",
         "commit_injection",
         "submit_answer",
         "submit_feedback",

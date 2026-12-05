@@ -50,7 +50,11 @@ osimos init --remote https://YOUR-SPINE-SERVICE
 osimos up
 ```
 
-`init` uses an exported OpenRouter key or asks for it. Palace access is
+`init --remote` can open the memory screens without a model key. Use the
+same Palace and principal as your session hook. In Memory Palace, use
+Conversation to inspect a session or Follow Threads to resume the local view.
+To use chat, set `OPENROUTER_API_KEY` in the profile's private `env` file
+and restart Harness. Palace access is
 discovered through your signed-in Google Cloud account or supplied through
 the existing `SPINE_URL`/`SPINE_TOKEN` environment; it never asks for a third
 secret. `up` starts only the local daemon for a remote Palace. The private

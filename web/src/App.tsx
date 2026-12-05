@@ -16,6 +16,8 @@ import {
 } from 'react'
 
 import { AssistantMarkdown } from './AssistantMarkdown'
+import { ConversationMemory, ConversationPicker } from './ConversationMemory'
+import { conversationTarget, useMemoryCatalog } from './memoryConversations'
 import { ReplyReader } from './ReplyReader'
 import { failureMessage, RequestFailure, serverMessage } from './requestFailure'
 import { OutLoud } from './OutLoud'
@@ -363,6 +365,15 @@ function App() {
   }, [])
   const requestedModule = new URLSearchParams(globalThis.location.search).get('rack_module')
   const isRemoteModule = isRackModuleId(requestedModule)
+  const [keyFile, setKeyFile] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (isRemoteModule) return
+    let live = true
+    void fetch('/v1/identity').then(r => r.json()).then(identity => {
+      if (live) setKeyFile(typeof identity.chat_key_file === 'string' ? identity.chat_key_file : null)
+    }).catch(() => { if (live) setKeyFile(null) })
+    return () => { live = false }
+  }, [isRemoteModule])
   const isRegressionFixture = useVerifiedRegressionFixture(!isRemoteModule)
   if (isRemoteModule) {
     return (
@@ -382,7 +393,7 @@ function App() {
   return (
     <>
       <RackRuntime>
-        {phone ? <PhoneConversation /> : <RackWorkspace isRegressionFixture={isRegressionFixture} />}
+        {keyFile !== undefined && (phone && !keyFile ? <PhoneConversation /> : <RackWorkspace isRegressionFixture={isRegressionFixture} keyFile={keyFile} />)}
       </RackRuntime>
       <ControlTooltip />
     </>
@@ -459,7 +470,12 @@ function useVerifiedRegressionFixture(enabled: boolean): boolean | null {
   return isVerified
 }
 
-function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }) {
+function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: boolean; keyFile: string | null }) {
+  const {rows: memoryRows, selected: memoryId, setSelected: setMemoryId} = useMemoryCatalog()
+  const memoryTarget = useMemo(() => {
+    const row = memoryRows.find(r => r.thread_id === memoryId)
+    return row ? conversationTarget(row) : null
+  }, [memoryRows, memoryId])
   const snapshot = useRackHostSnapshot()
   const selection = useRackHostSelection()
   const [layout, setLayout] = useState<StageLayoutSet>(initialRackLayout)
@@ -1107,12 +1123,16 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
             const scope = layout.scopes[module.instance_id]
               ?? layout.scopes[module.module_id]
               ?? RACK_MANIFESTS[module.module_id].default_scope
-            const attunement = attunements.targets.get(module.instance_id) ?? null
+            const memoryScreen = ['memory','memory_graph','palace_nebula','injection_console'].includes(module.module_id)
+            const attunement = (memoryScreen && scope === 'ATTUNED' ? memoryTarget : null) ?? attunements.targets.get(module.instance_id) ?? null
             return (
             <RackModuleFrame
               key={module.instance_id}
               instanceId={module.instance_id}
               manifest={RACK_MANIFESTS[module.module_id]}
+              keyFile={keyFile}
+              conversationPicker={memoryScreen && <ConversationPicker rows={memoryRows} selected={scope === 'ATTUNED' ? memoryId : ''}
+                choose={id => { setMemoryId(id); if (id && scope !== 'ATTUNED') changeModuleScope(module.instance_id, module.module_id, 'ATTUNED') }} />}
               sheetMode={sheetMode}
               x={module.x}
               y={module.y}
@@ -1359,6 +1379,8 @@ function DismissibleRackOverlay({
 }
 
 interface RackModuleFrameProps {
+  keyFile?: string | null
+  conversationPicker?: ReactNode
   sheetMode?: boolean
   instanceId: string
   manifest: RackModuleManifest
@@ -1394,6 +1416,7 @@ interface RackModuleFrameProps {
 }
 
 function RackModuleFrame({
+  keyFile, conversationPicker,
   sheetMode = false,
   instanceId,
   manifest,
@@ -1615,13 +1638,14 @@ function RackModuleFrame({
           >
             <ActionIcon action="move" />
             <strong>{manifest.name}</strong>
-            {conversationMode === undefined && <span
+            {conversationMode === undefined && attunement?.source_instance_id !== 'memory_conversations' && <span
               className="rack-module__attunement"
               data-testid={`attunement-${instanceId}`}
             >
               {attunementBadge(scope, attunement)}
             </span>}
           </div>
+          {conversationPicker}
           <RackSettingsControl
             key={conversationMode}
             manifest={manifest}
@@ -1637,7 +1661,7 @@ function RackModuleFrame({
               instanceId={instanceId} attunement={scope === 'ATTUNED' ? attunement : null} conversationMode="focused" settingsOnly />}
             voiceTarget={boundThread}
             conversationContext={conversationContext}
-            theme={theme}
+            theme={keyFile ? undefined : theme}
           />
           {onRemove !== undefined && (
             <Button action="remove" iconOnly variant="bare"
@@ -1702,7 +1726,7 @@ function RackModuleFrame({
         )
       })}
       <div className="rack-module__content">
-        {conversationMode === 't3' ? <T3Conversation {...conversationContext} onBound={setBoundThread}
+        {conversationMode && keyFile ? <p className="conversation-key-notice">To chat, add your model key as OPENROUTER_API_KEY in <code>{keyFile}</code>, then restart Harness.</p> : conversationMode === 't3' ? <T3Conversation {...conversationContext} onBound={setBoundThread}
           gate={showReview && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={theme} isRegressionFixture={isRegressionFixture} />} /> : <RackPluginIframe
           key={`${instanceId}:${scope}:${attunement?.source_instance_id ?? 'none'}`}
           instanceId={instanceId}
@@ -3162,17 +3186,18 @@ interface AgentFileOffer {
   byte_count: number
 }
 
-function ThreadEndModule({ inline = false }: { inline?: boolean }) {
+function ThreadEndModule({ inline = false, conversation }: { inline?: boolean; conversation?: {id: string; finalPost: string} }) {
   const snapshot = useRackSnapshot()
   const { events } = useRackPlugin()
   const [scope, setScope] = useState<RackScope>(
     RACK_MANIFESTS.thread_end.default_scope,
   )
   const [cards, setCards] = useState<ThreadEndQueueCard[]>([])
+  const [queueUnavailable, setQueueUnavailable] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const selectedThreadId = snapshot.selectedThreadId
+  const selectedThreadId = conversation?.id ?? snapshot.selectedThreadId
   const selectedThread = selectedThreadId === null ? null : snapshot.threads[selectedThreadId]
-  const finalPost = finalAssistantPost(selectedThread?.messages ?? [])
+  const finalPost = conversation?.finalPost ?? finalAssistantPost(selectedThread?.messages ?? [])
 
   useEffect(() => events.subscribe((event) => {
     if (event.direction === 'inbound' && event.envelope.type === 'run.done') {
@@ -3181,22 +3206,27 @@ function ThreadEndModule({ inline = false }: { inline?: boolean }) {
   }), [events])
 
   useEffect(() => {
-    if (inline) return
+    if (inline || conversation) return
     void events.dispatch({ type: 'rack.scope.get', module_id: 'thread_end' }).then(setScope)
-  }, [events, inline])
+  }, [events, inline, conversation])
 
   useEffect(() => {
-    const threadId = scope === 'ATTUNED' ? selectedThreadId ?? undefined : undefined
+    const threadId = conversation?.id ?? (scope === 'ATTUNED' ? selectedThreadId ?? undefined : undefined)
+    let live = true
     void events.dispatch({ type: 'queue.load', thread_id: threadId, birthplace: 'thread' }).then((value) => {
-      setCards(queueCardsFrom(value))
-    }).catch(() => setCards([]))
-  }, [events, scope, selectedThreadId, refresh])
+      if (live) {
+        setCards(queueCardsFrom(value))
+        setQueueUnavailable(false)
+      }
+    }).catch(() => { if (live) setQueueUnavailable(true) })
+    return () => { live = false }
+  }, [events, scope, selectedThreadId, refresh, conversation?.id])
 
   return (
     <div className="thread-end-module">
-      {cards.length === 0 ? (inline ? null : (
+      {queueUnavailable ? <p role="alert">Could not read the review queue. <Button type="button" onClick={() => setRefresh(value => value + 1)}>Retry</Button></p> : cards.length === 0 ? (inline ? null : (
         <section className="thread-end-card thread-end-card--empty">
-          <p title="Duplicate lessons are folded out; only durable candidates need review.">Archive a thread to review the memories it suggests.</p>
+          <p title="Duplicate lessons are folded out; only durable candidates need review.">{conversation ? 'No memories waiting for review.' : 'Archive a thread to review the memories it suggests.'}</p>
         </section>
       )) : (
         <ThreadEndCard
@@ -3739,6 +3769,10 @@ function MemoryModule() {
     : snapshot.threads[snapshot.selectedThreadId]
   const panel = selectedThread?.memoryPanel ?? EMPTY_MEMORY_PANEL
   const mobileOpen = selection?.kind === 'module' && selection.id === 'memory'
+  if (snapshot.attunement?.source_instance_id === 'memory_conversations') {
+    const id = snapshot.attunement.id
+    return <ConversationMemory key={id} thread={id} review={post => <ThreadEndModule conversation={{id, finalPost:post}} />} />
+  }
 
   return (
     <MemoryPanel

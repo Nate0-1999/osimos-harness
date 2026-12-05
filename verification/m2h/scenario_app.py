@@ -101,6 +101,9 @@ class FixtureSpine:
     async def aclose(self) -> None:
         return None
 
+    async def conversations(self, principal_id: str) -> list:
+        return []
+
     async def jobs(self, machine_id: str) -> dict[str, list[object]]:
         """The Threads list asks which threads job runs wrote; this Palace has no jobs."""
         return {"jobs": [], "runs": []}

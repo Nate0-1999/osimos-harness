@@ -170,6 +170,14 @@ def create_scenario_app() -> FastAPI:
         )
 
     def configure_fixture_routes(app: FastAPI) -> None:
+        @app.get("/v1/identity")
+        async def identity():
+            return {"principal_id": FIXTURE}
+
+        @app.get("/v1/conversations")
+        async def conversations():
+            return []
+
         @app.get("/v1/jobs")
         async def jobs():
             return {"jobs": [], "runs": []}

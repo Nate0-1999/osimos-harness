@@ -152,6 +152,7 @@ class OsimosConfig:
                 "SPINE_TOKEN": self.spine_token,
                 "SPINE_URL": self.spine_url,
                 "OSIMOS_PALACE_NAME": self.palace_name,
+                "OSIMOS_PALACE_MODE": self.palace_mode,
                 "OSIMOS_PORT": str(self.daemon_port),
                 "PRINCIPAL_ID": self.principal_id,
                 "MACHINE_ID": self.machine_id,
@@ -372,7 +373,7 @@ def init_osimos(
         ):
             raise OnboardingError("This home is not a verification identity. Use a fresh folder.")
         existing = load_config(home=target_home)
-        if not existing.local_model:
+        if not existing.local_model and existing.openrouter_api_key:
             _ensure_tool_runtimes(target_home, stdout=stdout)
         print(f"Osimos is already initialized at {target_home}.", file=stdout)
         return target
@@ -404,9 +405,9 @@ def init_osimos(
     palace_mode = "remote" if remote is not None else "local"
     spine_url = _parse_remote_url(remote) if remote is not None else SPINE_URL
     openrouter_key = "" if offline else values.get("OPENROUTER_API_KEY", "").strip()
-    if not openrouter_key and not offline:
+    if not openrouter_key and not offline and palace_mode == "local":
         openrouter_key = prompt("OpenRouter API key: ").strip()
-    if not openrouter_key and not offline:
+    if not openrouter_key and not offline and palace_mode == "local":
         raise OnboardingError("An OpenRouter API key is required.")
     spine_token = secrets.token_urlsafe(32)
     if palace_mode == "remote":
@@ -441,7 +442,7 @@ def init_osimos(
         palace_name=(palace_for_url(spine_url) if palace_mode == "remote" else None) or "main",
     )
     _write_config(config)
-    if not offline:
+    if not offline and openrouter_key:
         _ensure_tool_runtimes(target_home, stdout=stdout)
     print(f"Initialized Osimos at {target_home}. Run `osimos up`.", file=stdout)
     return target
@@ -560,14 +561,14 @@ def _load_profile(target_home: Path, environment: Mapping[str, str]) -> OsimosCo
     required = ("SPINE_TOKEN", "MACHINE_ID")
     if palace_mode == "local":
         required += ("OSIMOS_DB_PASSWORD",)
-    if not values.get("OSIMOS_LOCAL_MODEL"):
+    if palace_mode == "local" and not values.get("OSIMOS_LOCAL_MODEL"):
         required += ("OPENROUTER_API_KEY",)
     missing = [name for name in required if not values.get(name, "").strip()]
     if missing:
         raise OnboardingError(f"Osimos config is missing required fields: {', '.join(missing)}")
     return OsimosConfig(
         home=target_home,
-        openrouter_api_key=values["OPENROUTER_API_KEY"],
+        openrouter_api_key=values.get("OPENROUTER_API_KEY", ""),
         spine_token=values["SPINE_TOKEN"],
         database_password=values.get("OSIMOS_DB_PASSWORD", ""),
         machine_id=values["MACHINE_ID"],
@@ -807,6 +808,8 @@ def _up_remote(
                 home=config.home,
             )
     _restore_transcripts_from_palace(config, stdout=stdout)
+    if config.openrouter_api_key and not browser_runtime_is_ready(config.home):
+        _ensure_tool_runtimes(config.home, stdout=stdout)
     harness = _start_service(
         "harness.packaged:create_app",
         port=config.daemon_port,
@@ -1563,13 +1566,21 @@ def _restore_transcripts_from_palace(
     if not isinstance(payload, dict) or not isinstance(payload.get("records"), list):
         raise OnboardingError("The Palace returned an unreadable transcript backup.")
     records: list[JournalCloudRecord] = []
+    outside_threads: set[str] = set()
     try:
         for raw in payload["records"]:
             if not isinstance(raw, dict):
                 raise ValueError
+            line = json.loads(raw["journal_line"])
+            if not isinstance(line, dict):
+                raise ValueError
+            host = line.get("host")
+            thread_id = str(uuid.UUID(raw["thread_id"]))
+            if host and host != "harness":
+                outside_threads.add(thread_id)
             records.append(
                 JournalCloudRecord(
-                    thread_id=str(uuid.UUID(raw["thread_id"])),
+                    thread_id=thread_id,
                     sequence=int(raw["sequence"]),
                     journal_line=raw["journal_line"],
                     sha256=raw["sha256"],
@@ -1578,6 +1589,7 @@ def _restore_transcripts_from_palace(
     except (KeyError, TypeError, ValueError) as exc:
         raise OnboardingError("The Palace returned an unreadable transcript backup.") from exc
     try:
+        records = [row for row in records if row.thread_id not in outside_threads]
         restored_rows = journal.restore_cloud_records(tuple(records))
     except OSError as exc:
         raise OnboardingError(

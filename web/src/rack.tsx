@@ -99,6 +99,7 @@ export interface RackSnapshot {
 }
 
 export type RackAction =
+  | { type: 'memory.correct'; injection_id: string; memory_id: string; signal: 'mid_thread_added' | 'mid_thread_removed' }
   | { type: 'jobs.save'; job_id?: string; definition: JsonValue; expected_revision: number; enabled: boolean; grants_confirmed?: boolean }
   | { type: 'jobs.run'; job_id: string; request?: { key: string; text: string } }
   | { type: 'jobs.stop'; run_id: string }
@@ -200,7 +201,7 @@ export interface RackModuleManifest {
 export interface RackQueryRequest {
   visualization_module?: RackModuleId
   selected_memory?: boolean
-  resource: 'catalog' | 'selected_thread' | 'memory_panel' | 'vitals' | 'spend_table' | 'context_window' | 'parameters' | 'memory_graph' | 'scorer_console' | 'recipe_graph' | 'tools' | 'visualization' | 'jobs' | 'targets' | 'overwhelm' | 'palace' | 'profile'
+  resource: 'catalog' | 'selected_thread' | 'memory_panel' | 'vitals' | 'spend_table' | 'context_window' | 'parameters' | 'memory_graph' | 'scorer_console' | 'recipe_graph' | 'tools' | 'visualization' | 'jobs' | 'targets' | 'overwhelm' | 'palace' | 'profile' | 'conversation_turns' | 'conversation_graph' | 'palace_heads'
   as_of?: string | null
   thread_id?: string
   thread_ids?: string[]
@@ -363,7 +364,7 @@ export const RACK_MANIFESTS: Record<RackModuleId, RackModuleManifest> = {
     class: 'visualizer',
     slot: 'panel',
     streams: ['thread.snapshot', 'memory.panel.update'],
-    actions: ['memory.refresh', 'memory.add', 'memory.remove', 'memory.edit', 'memory.pin', 'memory.delete', 'thread.select'],
+    actions: ['memory.refresh', 'memory.add', 'memory.remove', 'memory.edit', 'memory.pin', 'memory.delete', 'thread.select', 'memory.correct', 'queue.load', 'queue.decide'],
     bounds: stageGridBounds(RACK_BOUNDS.memory.preferred),
     movable: true,
     law_bound: true,
@@ -585,6 +586,9 @@ function dispatchRackAction<Action extends RackAction>(
   action: Action,
 ): RackActionResult<Action> | Promise<RackActionResult<Action>> {
   switch (action.type) {
+      case 'memory.correct':
+        return fetchJson('/v1/feedback', {method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ injection_id: action.injection_id, memory_id: action.memory_id, signal: action.signal })}) as Promise<RackActionResult<Action>>
       case 'jobs.save':
         return fetchJson(action.job_id ? `/v1/jobs/${encodeURIComponent(action.job_id)}` : '/v1/jobs', {
           method: action.job_id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -954,6 +958,14 @@ async function fetchRackResponse(path: string | URL, init?: RequestInit): Promis
 export const rackQuerySurface: RackQuerySurface = {
   async query(request) {
     const asOf = request.as_of ?? null
+    if (request.resource === 'palace_heads') {
+      return parseRackQueryResult(await fetchJson('/v1/rack/query?resource=memory_graph'))
+    }
+    if (request.resource === 'conversation_turns' || request.resource === 'conversation_graph') {
+      if (!request.thread_id) throw new Error('Choose a conversation.')
+      const route = request.resource === 'conversation_turns' ? 'turns' : 'graph'
+      return {status:'live', as_of:null, data:await fetchJson(`/v1/conversations/${encodeURIComponent(request.thread_id)}/${route}`)}
+    }
     if (request.resource === 'palace') {
       return parseRackQueryResult(await fetchJson('/v1/rack/query?resource=palace'))
     }
@@ -1230,6 +1242,9 @@ function contextualRackQuery(
   request: RackQueryRequest,
   attunement: AttunementTarget | null,
 ): RackQueryRequest {
+  if (attunement?.source_instance_id === 'memory_conversations' && request.resource === 'memory_graph') {
+    return { ...request, resource:'conversation_graph', thread_id:attunement.id }
+  }
   if (request.thread_id !== undefined || request.thread_ids !== undefined || attunement === null) return request
   return request.resource === 'spend_table'
     ? { ...request, thread_ids: [...attunement.thread_ids] }
@@ -1246,6 +1261,7 @@ function contextualRackAction<Action extends RackAction>(
   if (action.type === 'rack.scope.get' || action.type === 'rack.scope.set') {
     return { ...action, instance_id: instanceId } as Action
   }
+  if (attunement?.source_instance_id === 'memory_conversations') return action
   const threadToSelect = attunedThreadSelection(
     action.type,
     attunement,

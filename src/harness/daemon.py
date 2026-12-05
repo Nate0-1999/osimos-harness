@@ -99,6 +99,7 @@ from harness.spine_client import (
     BatchDecisionResponse,
     CreateScorerConfigRequest,
     ExtractorSettingsError,
+    FeedbackRequest,
     InfrastructureInvoice,
     InjectPrepareRequest,
     MemoryGraphQuery,
@@ -174,6 +175,12 @@ type ContextWindowReader = Callable[[str | None], ContextWindowSnapshot]
 type OverwhelmReader = Callable[[str | None], OverwhelmSnapshot]
 type RecipeGraphReader = Callable[..., RecipeGraphSnapshot]
 type ToolInventoryReader = Callable[[str], ToolInventory]
+
+
+class ConversationCorrection(BaseModel):
+    memory_id: UUID
+    injection_id: UUID
+    signal: Literal["mid_thread_added", "mid_thread_removed"]
 
 
 class RewindRequest(BaseModel):
@@ -1676,6 +1683,19 @@ def create_dev_app(
         @app.get("/v1/identity")
         async def identity():
             return {
+                **(
+                    {"chat_key_file": str(home / "env")}
+                    if configured.osimos_palace_mode == "remote"
+                    and not any(
+                        (
+                            configured.openrouter_api_key,
+                            configured.openai_api_key,
+                            configured.anthropic_api_key,
+                            configured.local_model,
+                        )
+                    )
+                    else {}
+                ),
                 "principal_id": principal_id,
                 "machine_id": machine_id,
                 "home": str(home),
@@ -2191,6 +2211,40 @@ def create_dev_app(
         async def record_queue_feedback(item_uid: str, body: QueueFeedbackIntent) -> dict[str, str]:
             return await owned_spine.queue_feedback(
                 item_uid, QueueFeedbackRequest(machine_id=machine_id, **body.model_dump())
+            )
+
+        @app.get("/v1/conversations")
+        async def conversations():
+            return await owned_spine.conversations(principal_id)
+
+        @app.get("/v1/conversations/{thread_id}/turns")
+        async def conversation_turns(thread_id: UUID):
+            return await owned_spine.conversations(principal_id, thread_id)
+
+        @app.get("/v1/conversations/{thread_id}/graph")
+        async def conversation_graph(thread_id: UUID):
+            turns = await owned_spine.conversations(principal_id, thread_id)
+            members = dict.fromkeys(
+                UUID(card["memory_id"])
+                for turn in turns
+                for batch in turn["injections"]
+                for card in batch["cards"]
+                if card["delivered"] is True
+                or card["outcome"] in {"mid_thread_added", "added_back", "cited"}
+                or (
+                    card["delivered"] is None
+                    and card["shown_as"] in {"injected", "pinned"}
+                    and card["outcome"] in {None, "kept", "auto_entered"}
+                )
+            )
+            return await owned_spine.memory_graph(
+                MemoryGraphQuery(principal_id=principal_id, memory_ids=list(members))
+            )
+
+        @app.post("/v1/feedback")
+        async def correct_injection(body: ConversationCorrection):
+            return await owned_spine.submit_feedback(
+                FeedbackRequest(principal_id=principal_id, historical=True, **body.model_dump())
             )
 
         @app.get("/v1/approval-queue")

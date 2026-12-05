@@ -22,6 +22,7 @@ class HarnessSettings(BaseSettings):
 
     spine_url: str = "http://localhost:8000"
     osimos_palace_name: str = "main"
+    osimos_palace_mode: Literal["local", "remote"] = "local"
     spine_token: SecretStr | None = None
     principal_id: str = Field(default="local", min_length=1)
     machine_id: str = Field(default="local-machine", min_length=1)
