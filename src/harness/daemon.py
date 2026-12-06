@@ -37,7 +37,7 @@ from harness.agent_prompts import MEMORY_PROMPT_IDS, PROMPTS, HomePrompts
 from harness.agent_runtime import PydanticAITurnRunner
 from harness.checkpoints import WorkspaceCheckpoints
 from harness.commands import browser_open_web_command
-from harness.config import JUDGE_POLICY_KINDS, HarnessSettings
+from harness.config import HarnessSettings
 from harness.context_window import (
     ContextWindowSnapshot,
     ContextWindowTracker,
@@ -1083,7 +1083,7 @@ def create_dev_app(
     role_policies = {
         "chat": configured.effective_model_policy_chat,
         "subagent": configured.model_policy_subagent or configured.effective_model_policy_chat,
-        "judge": configured.model_policy_judge or "max",
+        "judge": "max" if configured.model_policy_judge is None else configured.model_policy_judge,
     }
     policy_errors: dict[str, str] = {}
     saved_policies = {}
@@ -1091,6 +1091,9 @@ def create_dev_app(
         saved_policies = json.loads(role_policy_path.read_text())
         for role in role_policies:
             if role in saved_policies:
+                if role == "judge":
+                    role_policies[role] = saved_policies[role]
+                    continue
                 parsed = parse_model_policy(saved_policies[role])
                 if parsed.kind == "pinned":
                     try:
@@ -1812,17 +1815,7 @@ def create_dev_app(
             if not memory and role in {"curator", "extractor"}:
                 raise HTTPException(404, "Memory is not connected.")
             try:
-                parsed = parse_model_policy(body.policy)
-                if role == "judge" and parsed.kind not in JUDGE_POLICY_KINDS:
-                    raise ValueError("Choose Max or Pinned for the judge.")
-                if str(parsed.value).startswith("subscription:"):
-                    raise ValueError("Subscription choices belong to one conversation.")
-                if parsed.kind == "pinned" and configured.model_choices.excluded(
-                    configured.model_choices.bans(), str(parsed.value)
-                ):
-                    raise ValueError("This model is banned. Lift its ban in model settings.")
-                if role not in {"curator", "extractor"} and parsed.kind == "pinned":
-                    completion_router.model_for(str(parsed.value))
+                configured.validate_role_policy(role, body.policy, completion_router.model_for)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             if role in {"curator", "extractor"}:

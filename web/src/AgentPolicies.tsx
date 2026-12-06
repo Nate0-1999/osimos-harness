@@ -18,27 +18,31 @@ export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: str
   const [status, setStatus] = useState('Loading policies…')
   const [statusRole, setStatusRole] = useState<string | null>(null)
   useEffect(() => {
+    let active = true
     events.dispatch({ type: 'policies.load' }).then((value) => {
+      if (!active) return
       setPolicies((value as { policies: Record<string, string> }).policies)
       const errors = value as { curator_error?: string; policy_errors?: Record<string, string> }
       const byRole = { ...errors.policy_errors }
-      if (byRole.judge) {
-        setJudgeNotice(serverMessage(byRole.judge, 'The saved judge model is unavailable.'))
-        delete byRole.judge
-      }
+      setJudgeNotice(byRole.judge ? serverMessage(byRole.judge, 'The saved judge model is unavailable.') : '')
+      delete byRole.judge
       if (errors.curator_error) byRole.curator = errors.curator_error
       setStatus(Object.entries(byRole).map(([role, message]) => serverMessage(message,
         `${ROLES[role as keyof typeof ROLES] ?? 'Model'} policy could not be loaded. Reload to try again.`)).join(' '))
-    }).catch((error: unknown) => setStatus(failureMessage(error, 'Model policies could not be loaded. Reload to try again.')))
+    }).catch((error: unknown) => {
+      if (active) setStatus(failureMessage(error, 'Model policies could not be loaded. Reload to try again.'))
+    })
+    return () => { active = false }
   }, [events])
+  const loadJudgeBrowser = !browser && level !== 'Duet' && (!roleFilter || roleFilter === 'judge')
   useEffect(() => {
-    if (roleFilter !== 'judge') return
+    if (!loadJudgeBrowser) return
     let active = true
     events.dispatch({ type: 'models.load', thread_id: null }).then(value => {
       if (active) setJudgeBrowser(parseBrowser(value))
     }).catch(() => {})
     return () => { active = false }
-  }, [events, roleFilter])
+  }, [events, loadJudgeBrowser])
   async function save(role: string) {
     setStatus('')
     setStatusRole(role)

@@ -55,6 +55,36 @@ def test_judge_choice_survives_chat_edits_and_refused_saves(tmp_path, legacy):
             assert json.loads(path.read_bytes())["judge"] == pin
 
 
+@pytest.mark.parametrize("source", ["environment", "file"])
+@pytest.mark.parametrize(
+    "policy", ["not-a-policy", "pinned:", "", "pinned:subscription:codex", "pinned:openai:gpt-4o"]
+)
+def test_unusable_judge_uses_max_without_overwriting_its_source(
+    tmp_path, monkeypatch, source, policy
+):
+    """A-021 / SD-139: an unusable judge setting must not stop Settings or a signed Symphony."""
+    from fastapi.testclient import TestClient
+
+    path = tmp_path / "model-policies.json"
+    if source == "file":
+        path.write_text(json.dumps({"judge": policy}))
+    else:
+        monkeypatch.setenv("MODEL_POLICY_JUDGE", policy)
+    saved = path.read_bytes() if path.exists() else None
+    settings = HarnessSettings(osimos_home=tmp_path, openai_api_key=None)
+    with TestClient(create_dev_app(settings=settings)) as client:
+        response = client.get("/v1/model-policies")
+        assert response.is_success
+        assert (
+            response.json()["policies"]["judge"] == settings.effective_model_policy_judge == "max"
+        )
+        assert response.json()["policy_errors"] == {
+            "judge": "Your judge policy cannot be used for a Symphony. Using Max."
+        }
+        assert client.put("/v1/model-policies/judge", json={"policy": policy}).status_code == 422
+        assert (path.read_bytes() if path.exists() else None) == saved
+
+
 @pytest.mark.parametrize("mode", ["local", "remote"])
 def test_missing_memory_refuses_configured_home_before_profile_upgrade(tmp_path, monkeypatch, mode):
     """SD-178 / P4.1 protects an existing Palace profile across a bare Harness upgrade."""

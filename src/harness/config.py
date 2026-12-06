@@ -1,5 +1,6 @@
 """Harness configuration for the C.4 client and C.5 agent limits."""
 
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
@@ -90,7 +91,7 @@ class HarnessSettings(BaseSettings):
             raise ValueError("model_context_tokens must be an integer")
         return value
 
-    @field_validator("model_policy_chat", "model_policy_subagent", "model_policy_judge")
+    @field_validator("model_policy_chat", "model_policy_subagent")
     @classmethod
     def reject_blank_model_policy(cls, value: str | None) -> str | None:
         if value is not None:
@@ -107,13 +108,33 @@ class HarnessSettings(BaseSettings):
     @property
     def effective_model_policy_judge(self) -> str:
         """A-021: a judge uses its own eligible pin or Max."""
-        policy = self.model_policy_judge or "max"
-        parsed = parse_model_policy(policy)
-        if parsed.kind == "pinned" and self.model_choices.excluded(
-            self.model_choices.bans(), str(parsed.value)
-        ):
+        if self.model_policy_judge is None:
             return "max"
-        return policy if parsed.kind in JUDGE_POLICY_KINDS else "max"
+        try:
+            self.validate_role_policy("judge", self.model_policy_judge)
+        except ValueError:
+            return "max"
+        return self.model_policy_judge
+
+    def validate_role_policy(
+        self, role: str, policy: str, model_for: Callable[[str], object] | None = None
+    ) -> None:
+        parsed = parse_model_policy(policy)
+        if role == "judge" and parsed.kind not in JUDGE_POLICY_KINDS:
+            raise ValueError("Choose Max or Pinned for the judge.")
+        if parsed.kind != "pinned":
+            return
+        model = str(parsed.value)
+        if model.startswith("subscription:"):
+            raise ValueError("Subscription choices belong to one conversation.")
+        if self.model_choices.excluded(self.model_choices.bans(), model):
+            raise ValueError("This model is banned. Lift its ban in model settings.")
+        if role not in {"curator", "extractor"}:
+            if model_for is None:
+                from harness.model_router import CompletionRouter
+
+                model_for = CompletionRouter(self).model_for
+            model_for(model)
 
     @cached_property
     def model_choices(self) -> HomeModelChoices:
