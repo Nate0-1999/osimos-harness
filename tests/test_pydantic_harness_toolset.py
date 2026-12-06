@@ -10,7 +10,7 @@ import pytest
 from harness.progressive_prompt import render_workspace_context
 from harness.pydantic_ai_adapter import adopted_skill_capabilities
 from harness.pydantic_harness_adapter import adopted_skills, discover_skill_libraries
-from harness.toolset import AgentLocation, ToolsetError, open_standard_toolset
+from harness.toolset import AgentLocation, Crossings, ToolsetError, open_standard_toolset
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1167,3 +1167,155 @@ async def test_the_refusal_names_a_unique_ending_to_add_after(tmp_path: Path) ->
         "those lines followed by what you add."
     )
     assert appended.success and (tmp_path / "test_many.py").read_text().count("def test_") == 31
+
+
+@pytest.mark.asyncio
+async def test_no_file_tool_reads_or_changes_the_owners_keys_or_sign_ins(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """ADR-015: a secret the agent may use is not a secret it may read. The shell's list binds
+    read, grep, find, ls, edit and write too, by resolved path and with no card for the
+    owner's own files; a workspace key file needs the credentials card to be edited or
+    overwritten as it does to be read, and a search of a folder skips it (M8FC). A
+    pre-adoption ~/.nocturne home, kept for the way back, still holds keys.
+    """
+    home, work = tmp_path / "home", tmp_path / "work"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OSIMOS_HOME", str(home / ".osimos"))
+    owners = [
+        home / ".osimos/env",
+        home / ".osimos/vault/key.env",
+        home / ".osimos/symphonies/01SYMPHONY/env",
+        home / ".nocturne/env",
+        home / ".nocturne/vault/key.env",
+        home / ".nocturne/symphonies/01SYMPHONY/env",
+        home / ".ssh/id_rsa",
+        home / ".aws/credentials",
+        home / ".gnupg/secring.gpg",
+        home / ".kube/config",
+        home / ".config/gcloud/credentials.db",
+        home / ".codex/auth.json",
+        home / ".claude/.credentials.json",
+        home / ".claude.json",
+    ]
+    projects = [work / ".env", work / "keys/id_ed25519", work / "credentials"]
+    work.mkdir()
+    for index, path in enumerate([*owners, *projects]):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"MARKER_{index:02d}_383 = 1\n")
+        (work / f"link-{index:02d}").symlink_to(path)
+    (work / "README.md").write_text("MARKER_README\n")
+    said: list[str] = []
+
+    async def each(toolset, path: Path, index: int, *, tools: tuple[str, ...]) -> None:
+        calls = {
+            "read": {"path": str(path)},
+            "grep": {"path": str(path), "pattern": "MARKER"},
+            "find": {"path": str(path.parent), "pattern": "*"},
+            "ls": {"path": str(path.parent)},
+            # A near miss of the file's one line: the closest line is quoted back.
+            "edit": {"path": str(path), "edits": [{"oldText": "MARKER_383 = 1", "newText": "x"}]},
+            "write": {"path": str(path), "content": "replaced\n"},
+        }
+        for tool in tools:
+            for arguments in (calls[tool], {**calls[tool], "path": f"link-{index:02d}"}):
+                if tool in {"find", "ls"} and arguments["path"].startswith("link-"):
+                    continue
+                if tool in {"edit", "write"} and work in path.parents:
+                    await toolset.move(path.parent)  # presence, so only the list refuses
+                result = await toolset.execute(tool, arguments)
+                await toolset.move(work)
+                said.append(result.content)
+                assert not result.success, (tool, arguments, result.content)
+        assert path.read_text() == f"MARKER_{index:02d}_383 = 1\n"
+
+    # Every card the owner could give: none opens his own keys and sign-ins.
+    crossings = Crossings(thread={"credentials", "remote", f"workspace:{home}"})
+    toolset = await open_standard_toolset(cwd=work, workspace_root=work, crossings=crossings)
+    try:
+        for index, path in enumerate(owners):
+            # A listed folder is not listed out; a folder that only holds a listed file is.
+            alone = path.parent.name in {"home", ".osimos", ".nocturne", "01SYMPHONY"}
+            listing = () if alone else ("find", "ls")
+            await each(toolset, path, index, tools=("read", "grep", "edit", "write", *listing))
+        assert all("MARKER" not in content for content in said)
+        assert "never reads" in said[-1]
+        opened = await toolset.execute("read", {"path": ".env"})
+        assert opened.success and f"MARKER_{len(owners):02d}_383" in opened.content
+    finally:
+        await toolset.close()
+
+    toolset = await open_standard_toolset(cwd=work, workspace_root=work)
+    try:
+        said.clear()
+        for index, path in enumerate(projects, len(owners)):
+            await each(toolset, path, index, tools=("read", "grep", "edit", "write"))
+        search = await toolset.execute("grep", {"path": ".", "pattern": "MARKER"})
+        made = await toolset.execute("write", {"path": ".env.new", "content": "A=1\n"})
+    finally:
+        await toolset.close()
+    assert all("MARKER" not in content for content in said)
+    assert search.content == "README.md:1:MARKER_README"
+    assert made.success
+
+
+@pytest.mark.asyncio
+async def test_another_spelling_or_a_new_name_does_not_pass_the_key_list(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """ADR-015: the file tools compare a path with the key list as a Mac's disk compares names,
+    so another case opens nothing; a search started above a key folder does not list inside it;
+    a Symphony's settings file is the owner's before it exists; and a new file inside a
+    project's key folder needs the card (M8FC, the outside review).
+    """
+    home, work = tmp_path / "home", tmp_path / "work"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OSIMOS_HOME", str(home / ".osimos"))
+    files = {
+        home / ".osimos/env": home / ".osimos/ENV",
+        home / ".osimos/vault/key.env": home / ".osimos/VAULT/key.env",
+        home / ".osimos/symphonies/01OLD/env": home / ".OSIMOS/Symphonies/01OLD/ENV",
+        home / ".nocturne/env": home / ".NOCTURNE/ENV",
+        home / ".nocturne/vault/key.env": home / ".Nocturne/Vault/key.env",
+        home / ".codex/auth.json": home / ".CODEX/auth.json",
+        home / ".claude.json": home / ".CLAUDE.JSON",
+        home / ".config/gcloud/credentials.db": home / ".Config/GCloud/credentials.db",
+    }
+    for index, path in enumerate(files):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"MARKER_{index:02d}_383 = 1\n")
+    (home / ".osimos/symphonies/01NEW").mkdir()
+    (work / ".ssh").mkdir(parents=True)
+    crossings = Crossings(thread={"credentials", f"workspace:{home}"})
+    toolset = await open_standard_toolset(cwd=work, workspace_root=work, crossings=crossings)
+    said = []
+    try:
+        for index, (path, spelled) in enumerate(files.items()):
+            near = {"oldText": f"MARKER_{index:02d}383 = 1", "newText": "x"}
+            for tool, arguments in (
+                ("read", {"path": str(spelled)}),
+                ("grep", {"path": str(spelled), "pattern": "MARKER"}),
+                ("grep", {"path": str(spelled.parent), "pattern": "MARKER"}),
+                ("edit", {"path": str(spelled), "edits": [near]}),
+                ("write", {"path": str(spelled), "content": "replaced\n"}),
+            ):
+                said.append((await toolset.execute(tool, arguments)).content)
+            assert path.read_text() == f"MARKER_{index:02d}_383 = 1\n"
+        for folder in (home / ".config", home / ".osimos", home / ".nocturne"):
+            found = await toolset.execute("find", {"path": str(folder), "pattern": "**/*"})
+            said.append(found.content)
+            assert "credentials.db" not in found.content and "key.env" not in found.content
+        new = home / ".osimos/symphonies/01NEW/env"
+        made = await toolset.execute("write", {"path": str(new), "content": "X=1\n"})
+        assert not made.success and not new.exists() and "never reads" in made.content
+    finally:
+        await toolset.close()
+    assert all("MARKER" not in content for content in said)
+
+    toolset = await open_standard_toolset(cwd=work, workspace_root=work)
+    try:
+        await toolset.move(work / ".ssh")
+        added = await toolset.execute("write", {"path": "authorized_keys", "content": "x\n"})
+    finally:
+        await toolset.close()
+    assert added.boundary == "credentials" and not (work / ".ssh/authorized_keys").exists()

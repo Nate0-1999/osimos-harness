@@ -1563,6 +1563,7 @@ def create_dev_app(
     owned_symphony_experience.bind(execution, publish_symphony_state)
 
     async def restore_symphonies() -> None:
+        execution.remove_unowned_settings()
         await owned_symphony_experience.restore(loop.symphony_stack_events())
         await remove_finished_worktrees()
 
