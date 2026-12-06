@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import __version__, packaged
+from harness import __version__, memory_installed, packaged
 from harness.packaged import BUNDLED_WEB_DIST
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +19,10 @@ def test_public_distribution_and_lockstep_dependency_metadata() -> None:
 
     assert project["name"] == "osimos-harness"
     assert project["dynamic"] == ["version"]
+    if memory_installed():
+        from importlib.metadata import version
+
+        assert version("osimos-memory") == version("osimos-harness") == __version__
     assert f"osimos-memory=={__version__}" in project["optional-dependencies"]["memory"]
     assert not any(dep.startswith("osimos-memory") for dep in project["dependencies"])
     assert project["scripts"]["osimos"] == "harness.cli:main"
@@ -163,3 +167,17 @@ def test_mixed_distribution_owners_stop_before_initialization(tmp_path, monkeypa
     assert "nocturne-harness and osimos-harness share Python files" in error.getvalue()
     assert "pipx install 'osimos-harness[memory]'" in error.getvalue()
     assert not home.exists()
+
+
+@pytest.mark.usefixtures("memory_package")
+def test_shared_types_keep_their_identity_across_the_package_boundary():
+    """SD-178 / P4.1 lets a full installation catch Memory exceptions and exchange typed values."""
+    from spine.jobs import WorkflowDefinition
+    from spine.model_policy import ModelCatalogUnavailable
+    from spine.prompt import Prompt
+
+    from harness._shared import jobs, model_policy, prompt
+
+    assert model_policy.ModelCatalogUnavailable is ModelCatalogUnavailable
+    assert jobs.WorkflowDefinition is WorkflowDefinition
+    assert prompt.Prompt is Prompt

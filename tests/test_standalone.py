@@ -26,6 +26,9 @@ def test_missing_memory_refuses_configured_home_before_profile_upgrade(tmp_path,
     error = io.StringIO()
     assert main(["up", "--no-open"], stderr=error) == 2
     assert len(error.getvalue().splitlines()) == 1 and remedy in error.getvalue()
+    doctor_error, output = io.StringIO(), io.StringIO()
+    assert main(["doctor"], stderr=doctor_error, stdout=output) == 2
+    assert doctor_error.getvalue() == error.getvalue() and not output.getvalue()
     with pytest.raises(OnboardingError) as refused:
         create_dev_app(settings=HarnessSettings(osimos_home=tmp_path))
     assert remedy in str(refused.value)
@@ -39,18 +42,30 @@ def test_tokenless_daemon_starts_without_palace_workers(tmp_path, monkeypatch):
     monkeypatch.delenv("SPINE_TOKEN", raising=False)
     with TestClient(create_dev_app(settings=HarnessSettings(osimos_home=tmp_path))) as client:
         assert client.get("/v1/capabilities").json()["memory"] is False
-        assert "curator" not in client.get("/v1/model-policies").json()["policies"]
+        policies = client.get("/v1/model-policies").json()
+        assert set(policies["policies"]) == {"chat", "subagent", "judge"}
+        assert "curator" not in str(policies) and "extractor" not in str(policies)
+        for role in ("curator", "extractor"):
+            assert (
+                client.put(f"/v1/model-policies/{role}", json={"policy": "elbow"}).status_code
+                == 404
+            )
     assert not (tmp_path / "local-copy.sqlite3").exists()
 
 
 @pytest.mark.asyncio
-async def test_standalone_compaction_summarizes_with_chat_model_and_keeps_tail(tmp_path):
+@pytest.mark.parametrize(
+    "instructions", ["", "Keep {messages}, {budget} and unmatched } verbatim."]
+)
+async def test_standalone_compaction_summarizes_with_chat_model_and_keeps_tail(
+    tmp_path, instructions
+):
     """SD-178 / SPEC D.2 153 keeps summary and recent history when Memory is absent."""
     from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
     from pydantic_ai.models.function import FunctionModel
     from pydantic_ai.usage import RunUsage
 
-    from harness.pydantic_harness_adapter import MemoryCompaction
+    from harness.pydantic_harness_adapter import CompactionPolicy, MemoryCompaction
     from harness.transcript import TranscriptJournal
     from tests.test_agent_runtime import RecordingEmitter, context
 
@@ -61,7 +76,14 @@ async def test_standalone_compaction_summarizes_with_chat_model_and_keeps_tail(t
         return ModelResponse([TextPart("The old notebook is checked.")])
 
     journal = TranscriptJournal(tmp_path / "transcripts")
-    compactor = MemoryCompaction(None, RecordingEmitter(), window=1024, journal=journal)
+    policy = (
+        CompactionPolicy(instructions=instructions, manual_instructions=True)
+        if instructions
+        else None
+    )
+    compactor = MemoryCompaction(
+        None, RecordingEmitter(), window=1024, journal=journal, policy=policy
+    )
     history = [
         ModelRequest([UserPromptPart("Old notebook. " * 150)]),
         ModelResponse([TextPart("Checked. " * 100)]),
@@ -71,8 +93,100 @@ async def test_standalone_compaction_summarizes_with_chat_model_and_keeps_tail(t
         history, model=FunctionModel(summarize), deps=context(), usage=RunUsage()
     )
     assert len(prompts) == 1 and "Old notebook" in prompts[0]
+    assert instructions in prompts[0] and "Key decisions" in prompts[0]
     assert "The old notebook is checked." in str(shortened) and history[-1] in shortened
     assert compactor.completed
+
+
+@pytest.mark.asyncio
+async def test_standalone_turn_and_remember_use_only_the_chat_model():
+    """SD-178 / P4.1 keeps ordinary chat usable and refuses memory commands locally."""
+    from pydantic_ai.models.function import FunctionModel
+
+    from harness.agent import HarnessAgent
+    from harness.agent_runtime import PydanticAITurnRunner
+    from harness.memory_gate import MemoryGateTurnRunner
+    from tests.test_agent_runtime import RecordingEmitter, context, settings
+
+    requests = []
+
+    async def respond(messages, info):
+        requests.append(messages)
+        yield "Recorded standalone reply."
+
+    def factory(_):
+        return context()
+
+    agent = HarnessAgent(
+        settings(osimos_palace_mode="standalone"), model=FunctionModel(stream_function=respond)
+    )
+    runner = MemoryGateTurnRunner(
+        PydanticAITurnRunner(agent, factory), None, factory, model_context_tokens=32768
+    )
+    for prompt, expected in (
+        ("Hello", "Recorded standalone reply."),
+        ("/remember this", "Connect Memory to use /remember."),
+    ):
+        emit = RecordingEmitter()
+        await runner.run(
+            thread_id=str(context().thread_id), prompt=prompt, message_history=(), emit=emit
+        )
+        assert "".join(emit.texts) == expected
+    assert len(requests) == 1 and "<memory_system>" not in str(requests)
+
+
+@pytest.mark.usefixtures("memory_package")
+@pytest.mark.parametrize("offline", [True, False])
+def test_attach_remote_to_existing_standalone_home(tmp_path, monkeypatch, offline):
+    """SD-178 / P4.1 keeps home identity and refuses offline remote attachment."""
+    from harness import onboarding
+
+    monkeypatch.setattr(onboarding, "_ensure_tool_runtimes", lambda *a, **kw: None)
+    env = {"OPENROUTER_API_KEY": "fixture", "SPINE_TOKEN": "fixture-palace"}
+    path = onboarding.init_osimos(home=tmp_path, environ=env, no_memory=True, offline=offline)
+    before = onboarding.load_config(home=tmp_path)
+    original = path.read_bytes()
+    options = dict(
+        home=tmp_path, remote="http://127.0.0.1:12481", environ=env, prompt=lambda _: "n"
+    )
+    if offline:
+        with pytest.raises(OnboardingError, match="Offline mode needs a local Palace"):
+            onboarding.init_osimos(**options)
+        assert path.read_bytes() == original
+    else:
+        onboarding.init_osimos(**options)
+        after = onboarding.load_config(home=tmp_path)
+        assert after.palace_mode == "remote" and after.spine_url == options["remote"]
+        assert (after.machine_id, after.principal_id, after.openrouter_api_key) == (
+            before.machine_id,
+            before.principal_id,
+            before.openrouter_api_key,
+        )
+
+
+@pytest.mark.usefixtures("memory_package")
+def test_local_attachment_saves_the_requested_provider_key(tmp_path, monkeypatch):
+    """SD-178 / P4.1 keeps the provider key accepted during local Palace attachment."""
+    from harness import onboarding
+
+    monkeypatch.setattr(onboarding, "_ensure_tool_runtimes", lambda *a, **kw: None)
+    profile = onboarding.init_osimos(
+        home=tmp_path, environ={"OPENROUTER_API_KEY": "original"}, no_memory=True
+    )
+    profile.write_text(profile.read_text().replace('"original"', '""'))
+    onboarding.init_osimos(
+        home=tmp_path,
+        with_memory=True,
+        environ={},
+        prompt=lambda question: "new-key" if question.startswith("OpenRouter") else "n",
+    )
+    assert onboarding.load_config(home=tmp_path).openrouter_api_key == "new-key"
+
+
+def test_whitespace_memory_token_is_absent_and_real_token_is_trimmed():
+    """SD-178 / P4.1 gives the daemon and workers the same decision for blank credentials."""
+    assert HarnessSettings(spine_token="  \t").spine_token is None
+    assert HarnessSettings(spine_token="  token ").spine_token.get_secret_value() == "token"
 
 
 @pytest.mark.asyncio

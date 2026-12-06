@@ -16,7 +16,7 @@ from harness.symphony_context import COMPONENT_REGISTRY, WorkerContext, write_js
 from harness.toolset import AgentLocation
 
 
-async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
+async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True, token=None):
     """Run one performance judge worker against a scripted model that first inspects."""
     inspected = not inspect
 
@@ -67,7 +67,9 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
     }
     (tmp_path / "JUDGE_SESSION.json").write_text(json.dumps(session))
     (tmp_path / "JUDGE_BRIEF.json").write_text(json.dumps(brief))
-    (tmp_path / "env").write_text("OSIMOS_PALACE_MODE=standalone\nPRINCIPAL_ID=verification-test\n")
+    if token is None:
+        token = "test" if memory_installed() else ""
+    (tmp_path / "env").write_text(f"SPINE_TOKEN='{token}'\nPRINCIPAL_ID=verification-test\n")
     assignment = {
         "stage": "judge",
         "brief": "Judge the result",
@@ -102,11 +104,29 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
     monkeypatch.setattr(symphony_worker, "ModelPolicyResolver", lambda **_: resolver)
     monkeypatch.setattr(symphony_worker, "model_settings_for", lambda *_: {})
     spine = SimpleNamespace(aclose=AsyncMock(), record_spend_events=AsyncMock())
-    monkeypatch.setattr(symphony_worker, "SpineClient", lambda *_, **__: spine)
+    connections = []
+
+    def connect(url, secret, **kwargs):
+        connections.append(secret)
+        return spine
+
+    monkeypatch.setattr(symphony_worker, "SpineClient", connect)
     monkeypatch.chdir(tmp_path)
 
     await symphony_worker.run(assignment_path)
+    assert connections == ([token.strip()] if token.strip() else [])
     return json.loads((tmp_path / "judge-verdict.json").read_text())
+
+
+@pytest.mark.asyncio
+async def test_standalone_judge_with_blank_token_returns_without_memory(tmp_path, monkeypatch):
+    """SD-178 / ADR-012 keeps a standalone judge's verdict independent of the Palace."""
+
+    async def respond(messages, info):
+        yield _verdict("attempt-1")
+
+    result = await _run_judge(tmp_path, monkeypatch, respond, token="   ")
+    assert result["outcome"] == "pass"
 
 
 @pytest.mark.asyncio

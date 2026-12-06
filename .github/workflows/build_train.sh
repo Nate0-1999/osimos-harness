@@ -51,7 +51,7 @@ path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 print(f"Stamped both packages, dependency and OpenAPI {version}; API contract {contract['API_CONTRACT_VERSION']} {digest}")
 PY
 
-diff -ru --exclude=__pycache__ spine/src/spine/_shared harness/src/harness/_shared
+diff -ru --exclude=__pycache__ --exclude=__init__.py spine/src/spine/_shared harness/src/harness/_shared
 python -m pip install build twine
 for project in spine harness; do
   (cd "$project" && python -m build --sdist --wheel)

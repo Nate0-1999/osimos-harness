@@ -4,9 +4,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
+  type SetStateAction,
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
@@ -127,6 +129,7 @@ import {
   type StageCamera,
   type ConversationMode,
   type StageLayoutSet,
+  type StageLayer,
   type StageModuleId,
   type StageModuleLayout,
 } from './stageLayout'
@@ -295,9 +298,20 @@ function reframeWork(layout: StageLayoutSet, size: { width: number, height: numb
   }
 }
 
+function layerAvailable(layer: StageLayer) {
+  return memoryAvailable || !['graph', 'injection'].includes(layer.layer_id) ||
+    layer.modules.some(m => moduleAvailable(m.module_id))
+}
+
+function selectAvailableLayer(layout: StageLayoutSet): StageLayoutSet {
+  if (layerAvailable(activeStageLayer(layout))) return layout
+  const first = layout.layers.find(layerAvailable)
+  return first ? selectStageLayer(layout, first.layer_id) : createStageLayer(layout)
+}
+
 function initialRackLayout(): StageLayoutSet {
   try {
-    return loadStageLayout(globalThis.localStorage)
+    return selectAvailableLayer(loadStageLayout(globalThis.localStorage))
   } catch {
     return cloneFactoryStageLayout()
   }
@@ -491,7 +505,11 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   }, [memoryRows, memoryId])
   const snapshot = useRackHostSnapshot()
   const selection = useRackHostSelection()
-  const [layout, setLayout] = useState<StageLayoutSet>(initialRackLayout)
+  const [layout, setLayout] = useReducer(
+    (current: StageLayoutSet, change: SetStateAction<StageLayoutSet>) =>
+      selectAvailableLayer(typeof change === 'function' ? change(current) : change),
+    undefined, initialRackLayout,
+  )
   const [savedSet, setSavedSet] = useState<StageLayoutSet | null>(initialSavedRackSet)
   const [theme, setTheme] = useState<ThemeId>(initialTheme)
   const [colorways, setColorways] = useState<PressedColorway[]>(initialColorways)
@@ -513,9 +531,9 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
     initialAttunementPicks,
   )
   const journaledAttunementPicks = useRef(new Set<string>())
-  const visibleLayers = layout.layers.filter(candidate => memoryAvailable ||
-    !['graph', 'injection'].includes(candidate.layer_id) || candidate.modules.some(m => moduleAvailable(m.module_id)))
-  const active = visibleLayers.find(candidate => candidate.layer_id === layout.active_layer_id) ?? visibleLayers[0] ?? activeStageLayer(layout)
+  const visibleLayers = layout.layers.filter(layerAvailable)
+  const removedLayers = layout.removed_layers.filter(layerAvailable)
+  const active = activeStageLayer(layout)
   const layer = memoryAvailable ? active : { ...active, modules: active.modules.filter(m => moduleAvailable(m.module_id)),
     removed_modules: active.removed_modules.filter(m => moduleAvailable(m.module_id)) }
   const frameAddresses = spatialAddresses(layer.layer_id, layer.modules.map((module) => ({
@@ -668,6 +686,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   useEffect(() => {
     if (
       selection?.kind !== 'module' ||
+      !moduleAvailable(selection.id) ||
       !STAGE_MODULE_IDS.includes(selection.id as StageModuleId)
     ) return
     const timeout = globalThis.setTimeout(() => {
@@ -1287,11 +1306,11 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
               </ul>
             </>
           )}
-          {layout.removed_layers.length > 0 && (
+          {removedLayers.length > 0 && (
             <>
               <h2>Removed layers</h2>
               <ul>
-                {layout.removed_layers.map((removed) => (
+                {removedLayers.map((removed) => (
                   <li key={removed.layer_id}>
                     <span>{removed.name}</span>
                     <Button action="restore" iconOnly aria-label="Restore layer" variant="bare"

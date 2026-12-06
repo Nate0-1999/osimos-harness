@@ -65,6 +65,12 @@ class HarnessSettings(BaseSettings):
     toolset_fence_reads: bool = False
     toolset: Literal["pydantic", "none"] = "pydantic"
 
+    @field_validator("spine_token")
+    @classmethod
+    def strip_memory_token(cls, value: SecretStr | None) -> SecretStr | None:
+        token = value.get_secret_value().strip() if value else ""
+        return SecretStr(token) if token else None
+
     @field_validator("model_context_tokens", mode="before")
     @classmethod
     def reject_boolean_context_window(cls, value: object) -> object:

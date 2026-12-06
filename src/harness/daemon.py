@@ -1043,14 +1043,13 @@ def create_dev_app(
     home = (configured.osimos_home or osimos_home()).expanduser().resolve()
     check_profile_package(home)
     token = configured.spine_token
-    has_token = bool(token and token.get_secret_value().strip())
     if (
         spine is None
         and configured.osimos_palace_mode != "standalone"
-        and (has_token or "osimos_palace_mode" in configured.model_fields_set)
+        and (token or "osimos_palace_mode" in configured.model_fields_set)
     ):
         require_memory_package()
-        if not has_token:
+        if not token:
             raise ValueError("SPINE_TOKEN is required for this Palace.")
         spine = SpineClient(
             configured.spine_url, token.get_secret_value(), principal_id=configured.principal_id
@@ -1788,7 +1787,7 @@ def create_dev_app(
         async def agent_model_policies():
             policies = dict(role_policies)
             if not memory:
-                return {"policies": policies, "curator_error": None, "policy_errors": policy_errors}
+                return {"policies": policies, "policy_errors": policy_errors}
             curator_error = None
             try:
                 policies["curator"] = await owned_spine.curator_model_policy(principal_id)
@@ -2505,9 +2504,8 @@ def main() -> None:
         try:
             check_profile_package(osimos_home())
             direct = HarnessSettings()
-            if direct.spine_token or (
-                "osimos_palace_mode" in direct.model_fields_set
-                and direct.osimos_palace_mode != "standalone"
+            if direct.osimos_palace_mode != "standalone" and (
+                direct.spine_token or "osimos_palace_mode" in direct.model_fields_set
             ):
                 require_memory_package()
         except OnboardingError as exc:

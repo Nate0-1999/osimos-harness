@@ -1479,11 +1479,11 @@ class _MemoryStrategy:
         thread = str(ctx.deps.thread_id)
         if owner.service is None:
             if summarized:
-                template = (
-                    owner.policy.instructions
-                    if owner.policy.manual_instructions
-                    else wording("compaction.summary")
-                )
+                template = wording("compaction.summary")
+                if owner.policy.manual_instructions:
+                    template += "\n" + owner.policy.instructions.replace("{", "{{").replace(
+                        "}", "}}"
+                    )
                 if owner.policy.plan:
                     template += "\nPlan clarification: " + json.dumps(pending).replace(
                         "{", "{{"

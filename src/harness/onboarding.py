@@ -406,7 +406,7 @@ def init_osimos(
                 _ensure_tool_runtimes(target_home, stdout=stdout)
             print(f"Osimos is already initialized at {target_home}.", file=stdout)
             return target
-        offline = bool(existing.local_model) and remote is None
+        offline = offline or bool(existing.local_model)
 
     if existing is None and target_home.exists() and any(target_home.iterdir()):
         raise OnboardingError("Choose an empty folder for the new Osimos home.")
@@ -479,6 +479,7 @@ def init_osimos(
     if existing:
         config = replace(
             existing,
+            openrouter_api_key=openrouter_key,
             palace_mode=palace_mode,
             palace_name=config.palace_name,
             spine_url=spine_url,
@@ -492,7 +493,7 @@ def init_osimos(
     if not offline and openrouter_key:
         _ensure_tool_runtimes(target_home, stdout=stdout)
     if existing is not None:
-        _write_config(config, attaching=True)
+        _write_config(config, attaching=True, new_key=openrouter_key != existing.openrouter_api_key)
     print(f"Initialized Osimos at {target_home}. Run `osimos up`.", file=stdout)
     return target
 
@@ -1066,6 +1067,7 @@ def restore_osimos(
 def doctor_osimos(*, home: Path | None = None, stdout: TextIO = sys.stdout) -> int:
     """Print a safe, read-only health report for the selected Palace rung."""
 
+    check_profile_package(home or osimos_home())
     config = load_config(home=home)
     preflight = _daemon_preflight(config)
     print(f"Identity: {config.principal_id}; home: {config.home}", file=stdout)
@@ -1280,7 +1282,7 @@ def _warn_if_low_disk(home: Path, *, stdout: TextIO) -> None:
         )
 
 
-def _write_config(config: OsimosConfig, *, attaching: bool = False) -> None:
+def _write_config(config: OsimosConfig, *, attaching: bool = False, new_key: bool = False) -> None:
     config.home.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(config.home, 0o700)
     values = {
@@ -1311,6 +1313,8 @@ def _write_config(config: OsimosConfig, *, attaching: bool = False) -> None:
             "OSIMOS_TRANSCRIPT_BACKUP",
         )
         values = {key: values[key] for key in keys}
+        if new_key:
+            values["OPENROUTER_API_KEY"] = config.openrouter_api_key
     if config.palace_mode == "local":
         values.update(
             OSIMOS_DB_PASSWORD=config.database_password,
