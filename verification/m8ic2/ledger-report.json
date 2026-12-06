@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "61cc6ec4ba00839f326527509f4b8bd19a35e501",
-      "head": "cb47c0859e80cee8bce702e1435232aa6794ce65"
+      "head": "ebe9fe0c7d09b5bdadc9a6b125c537bc157efab9"
     }
   ],
   "unmapped": {
@@ -25,11 +25,11 @@
     "harness/tests/test_private_origin.py": "Local regression or disposable device fixture for the phone walk in report 407.",
     "harness/tests/test_t3_front.py": "Local regression or disposable device fixture for the phone walk in report 407.",
     "harness/verification/m8ic2/FL-120.png": "Installed-wheel evidence and packet coverage in report 407.",
-    "harness/web/dist/assets/index-BXb0BkOK.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
-    "harness/web/dist/assets/index-DVKvScJM.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
-    "harness/web/dist/index.html": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
     "harness/verification/m8ic2/SHA256SUMS": "Installed-wheel evidence and packet coverage in report 407.",
-    "harness/verification/m8ic2/ledger-report.json": "Installed-wheel evidence and packet coverage in report 407."
+    "harness/verification/m8ic2/ledger-report.json": "Installed-wheel evidence and packet coverage in report 407.",
+    "harness/web/dist/assets/index-BXb0BkOK.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
+    "harness/web/dist/assets/index-D_4b7N-c.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
+    "harness/web/dist/index.html": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
