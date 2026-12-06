@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "6ebda89685e1dd4bcc859b600fdb9fb2bbef84c3",
-      "head": "b37a033ecf3fb5174361dcdc9a9cf09968cac500"
+      "head": "bb971ce33cbd08dce93b307cd9fb1edcb8e80de2"
     }
   ],
   "unmapped": {
@@ -15,22 +15,23 @@
     "harness/src/harness/agent_prompts.py": "Seven prompt definitions moved to Memory. Settings displayed the imported draft wording and comparison.",
     "harness/src/harness/memory_outbox.py": "Retain the original fact on proven non-delivery and prevent uncertain reinforcement replay. Covered by the outbox regression.",
     "harness/src/harness/tools_memory.py": "Memory owns the explicit save and split. The Harness command now forwards the raw request.",
+    "harness/tests/contract/contract_app.py": "Regression coverage or prompt defaults for the relocated operations.",
+    "harness/tests/contract/test_spine_contract.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/prompt_defaults.json": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_agent.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_agent_prompts.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_agent_runtime.py": "Regression coverage or prompt defaults for the relocated operations.",
+    "harness/tests/test_memory_outbox.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_queue_provenance.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_seed.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_spine_client.py": "Regression coverage or prompt defaults for the relocated operations.",
     "harness/tests/test_tools_memory.py": "Regression coverage or prompt defaults for the relocated operations.",
-    "harness/web/dist/assets/index-BXb0BkOK.js": "Rebuilt Stage assets send the current thread with a document. The installed paste walk verifies that request.",
-    "harness/web/dist/assets/index-DEy6W2Xl.js": "Rebuilt Stage assets send the current thread with a document. The installed paste walk verifies that request.",
-    "harness/web/dist/index.html": "Rebuilt Stage assets send the current thread with a document. The installed paste walk verifies that request.",
-    "harness/verification/m8ms7/FL-114.png": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
     "harness/verification/m8ms7/FL-002.png": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
+    "harness/verification/m8ms7/FL-114.png": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
     "harness/verification/m8ms7/FL-163.png": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
+    "harness/verification/m8ms7/SHA256SUMS": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
     "harness/verification/m8ms7/ledger-report.json": "Fresh verification evidence for the packet. The ledger and hashes identify its walk.",
-    "harness/verification/m8ms7/SHA256SUMS": "Fresh verification evidence for the packet. The ledger and hashes identify its walk."
+    "harness/web/tests/memoryIngest.test.mjs": "Regression coverage or prompt defaults for the relocated operations."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
@@ -171,57 +172,9 @@
       "flag": "",
       "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
     },
-    "FL-105": {
-      "label": "An Ableton-like rack: the shipped layout is only version one of the default opinion, and people can easily roll and add their own plugins and visualizers to the views from the ground up.",
-      "walk": "Add a self-authored plugin to the rack; it appears among the modules and works.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-107": {
-      "label": "A plugin to change common model parameters such as top p and temperature, as an Ableton-style visualizer and input block.",
-      "walk": "Open the parameters dialog from the Model Device: it is compact and shows only the parameters the model in use supports (from the source's catalog); change temperature and the next turn's request carries the new value; switch to a model without top k and that control is gone.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
     "FL-109": {
       "label": "Memory candidates appear under the agent's post on the Deck after a compaction or a thread close; scrolling past without denying approves them; corpus-born proposals live in Memory Ingest.",
       "walk": "After a compaction, candidates appear under the post; scroll past; they are approved and land.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-110": {
-      "label": "Global or current on every module; current modules switch together with the work.",
-      "walk": "Set two modules to current and select a different project; both switch together while a global one stays.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-111": {
-      "label": "One standard module template that can be dragged and grown or shrunk as much as you want, with a dialogue box for its internal settings, on a very large canvas you can pan and zoom while modules stay the same size.",
-      "walk": "Grow a module far past its starting size, open its settings dialogue, then zoom the canvas out; the module grew without a cap and keeps its size as the canvas zooms.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-112": {
-      "label": "Tabs as layers of the same stage; Injection and Graph as ordinary modules; a gear beside the title for rarely changed options.",
-      "walk": "Add a tab, place the Injection module on it, and open the gear beside the title; the tab is a layer of the same stage and the gear holds the rarely changed options.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-113": {
-      "label": "A finer, near-continuous background grid, more descriptive well-formatted hover tips, an easy way to create tabs, a much smaller archive button, a model device that is obviously clickable.",
-      "walk": "Hover a control on the stage; a well-formatted descriptive tip appears, the grid behind is near-continuous, a tab can be created easily, the archive button is small, and the model device looks clickable.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -236,22 +189,6 @@
       "flag": "",
       "observed": "The scratch working folder offered AGENTS.md. Choosing Queue for review produced the North ramp card under that file. Memory recorded it as pending."
     },
-    "FL-115": {
-      "label": "Attunement to a specific stack beyond global and current.",
-      "walk": "Set a module to a specific stack; it shows it is aligned to that stack, not global or current.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-116": {
-      "label": "A module not set to global attunes by proximity, measured across tabs (a tab counting one unit) and grid position, ties picked at random, and it shows which thread or stack it is attuned to.",
-      "walk": "Drag a non-global module next to a different thread; its label changes to that thread's name.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
     "FL-117": {
       "label": "A proposed reply prefilled and editable; queued prompts advance on Enter with a scrollable queue.",
       "walk": "Press Enter in the prefilled proposed reply; the next queued prompt comes up and the queue scrolls.",
@@ -263,30 +200,6 @@
     "FL-119": {
       "label": "A Palace State module holding the general state stats.",
       "walk": "Open the Palace State module; the general state stats are there, not in the Spend table.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-124": {
-      "label": "Threads removable or archivable; a back-to-the-stage control on every view.",
-      "walk": "Archive a thread: it leaves the list and the Conversation module, and a review opens with 'Back to stage'. Views that leave the stage carry a back control; the Memory Graph is a layer tab and needs none (gate, 2026-10-05, after both scouts).",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-130": {
-      "label": "A tree-search view reached by rotating the farm.",
-      "walk": "Select an agent in Farm and switch to Roots; the same selection survives. The switch replaces cube rotation under v2.119.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-132": {
-      "label": "A time-order control that highlights new roots and moves the panels to the longest-waiting response.",
-      "walk": "Click the time-order control; new roots highlight and the side panels move to the longest-waiting response.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -340,14 +253,6 @@
       "flag": "",
       "observed": "NONE: Outbox retry was tested with recorded transport errors. No local copy was taken offline and reconciled during the wheel walk."
     },
-    "FL-171": {
-      "label": "A startup and settings option: \"Back up conversation transcripts to cloud?\"",
-      "walk": "Toggle \"Back up conversation transcripts to cloud?\" in the settings menu; the backup line changes, and the same question is asked at first startup.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
     "FL-173": {
       "label": "Constitution: a warming retry when the Palace is asleep, a \"busy, retrying\" banner on rate limits, and the banner clears on recovery (gate-day).",
       "walk": "Start the Harness against a sleeping Palace; a warming line shows, then clears when the Palace answers; drop one Palace request on purpose mid-conversation: a read or an idempotent write is retried on its own and the step completes, and only a refusal or a /remember fails at once (owner, 2026-10-07).",
@@ -372,25 +277,9 @@
       "flag": "",
       "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
     },
-    "FL-184": {
-      "label": "A distinct module for scheduled jobs that makes them easy to monitor; the best visualization is still to be worked out.",
-      "walk": "Open the scheduled-jobs module; every scheduled job is listed with its current state.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
     "FL-198": {
       "label": "Context overwhelm protections: a query or a sub-agent return may take up at most n% of the compaction limit, the share chosen by the sending agent within bounds that are system parameters; a security module shows it.",
       "walk": "Make a query return more than its share of the compaction limit; the agent gets an error naming the size and a very brief head of the response. Make a sub-agent return more than its share; it is sent back the exact amount to shorten by and returns under the share. The security module shows both.",
-      "protected": true,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-201": {
-      "label": "One scale across modules: an icon reused anywhere is one size, text of one role is one size and one font, and a box belongs only to an icon that is a button.",
-      "walk": "Measure every module: each reused icon renders at one size, each text role (module header, row label, body, caption, tip) at one size and font; markers and status glyphs stand bare, only icon buttons are boxed.",
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -460,30 +349,6 @@
       "flag": "",
       "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
     },
-    "FL-108": {
-      "label": "Resizable modules and a plugin-contributor skill shipped with the repo.",
-      "walk": "Drag a module edge to resize it; it resizes, and the nocturne-plugin-contributor skill file is in the repo.",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-118": {
-      "label": "Out Loud mode: responses are read aloud and listen-triggered dictation is a primary way in, equal to typing, not an add-on.",
-      "walk": "Toggle Out Loud; the answer is spoken; dictation fills the composer and sends on the trigger word.",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-123": {
-      "label": "Each main cube view as its own module with its own 3D asset.",
-      "walk": "Open the module library; the farm, the roots and the palace are three separate modules, each a three.js scene driven by real data, each looking the part (v2.119).",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
     "FL-163": {
       "label": "Seed ingestion at startup: upload markdown files (or the machine's CLAUDE.md and AGENTS.md) and the curators break them into individual memories.",
       "walk": "M3WF fixture: focus Memory Ingest’s drop/paste control and paste a two-fact fictional Markdown document; review the individual split memories. A native file chooser is optional.",
@@ -492,14 +357,6 @@
       "screenshot": "FL-163.png",
       "flag": "",
       "observed": "Pasting two facts into Memory Ingest produced two pending cards under pasted.md, each with its own approval controls. The saved bodies name the west crane and south shed."
-    },
-    "FL-168": {
-      "label": "A restore popup that asks whether to roll back these memories and lists them.",
-      "walk": "Press restore; a popup asks whether to roll back and lists the memories that would come back.",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
     },
     "FL-183": {
       "label": "Agent workflows can be set up on cron jobs.",
@@ -528,22 +385,6 @@
     "FL-206": {
       "label": "Strategies and models: the strategies rail beside the model list, each strategy with its one-sentence meaning and the model it picks now; one plain summary of the model in use; the strategy named wherever the model is.",
       "walk": "Open the Model Device from the conversation's model chip: the strategies (Pinned, Max, Elbow, Floor, Budget once the ledger has a burn, Local when offline) stand beside the ranked model list, each with what it means and the model it picks now, the one in force marked; the model in use has one paragraph naming its price in and out (the price the chip quotes), context, rank, thinking level, which strategy chose it and why, and since when. Click Elbow; a new thread's header chip, thread-list row, conversation configuration legend and spend-module model row all read 'Elbow · <model>'. Pick Floor and Budget from the rail the same way.",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-213": {
-      "label": "Promote sends only stage's enabled digest whose last proof for that digest passed; production proves the same bytes before enabling.",
-      "walk": "After a stage PASS, edit the local bundle and promote: production proves the unchanged stage digest. Try promoting a workflow with an unproven local digest: refuse without a production release. Inspect production's saved run digest and the Jobs tiers.",
-      "protected": false,
-      "verdict": "OUTSIDE-WALK",
-      "flag": "",
-      "observed": "NONE: The installed walk covered explicit saves, document review and prompt migration. The separate walkthrough for this row was outside the packet."
-    },
-    "FL-215": {
-      "label": "A button says what it does and one symbol means one thing: one word per action and one icon per meaning, held in two tables in the kit; a confirmation names the action, the thing and what is lost and answers Yes or No. Errors name the failure and a next step while preserving authored guidance; an empty state says what fills it; long instructions and legends open on demand.",
-      "walk": "Open the app. Sending is Send; X removes or closes; Deny wears the barred circle and Approve the check. Archive a thread, Reset a layout and delete a memory: each question names what is lost and offers bare Yes/No. Archiving… stays visible while busy. Import malformed recipe/plugin JSON and interrupt a read: the message names the failure and recovery, never diagnostics. Preserve an authored refusal and a repeated /remember response. Inspect empty modules for one line saying what fills them; open Roots' Legend and the creation scoring legend. Continue, Wrong and Never remain owner-pending under F240.",
       "protected": false,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
@@ -630,16 +471,30 @@
     "FL-101": "unverified",
     "FL-102": "outside diff",
     "FL-103": "outside diff",
+    "FL-105": "outside diff",
     "FL-106": "outside diff",
+    "FL-107": "outside diff",
+    "FL-108": "outside diff",
+    "FL-110": "outside diff",
+    "FL-111": "outside diff",
+    "FL-112": "outside diff",
+    "FL-113": "outside diff",
+    "FL-115": "outside diff",
+    "FL-116": "outside diff",
+    "FL-118": "outside diff",
     "FL-120": "outside diff",
     "FL-121": "outside diff",
     "FL-122": "outside diff",
+    "FL-123": "outside diff",
+    "FL-124": "outside diff",
     "FL-125": "outside diff",
     "FL-126": "outside diff",
     "FL-127": "outside diff",
     "FL-128": "dropped",
     "FL-129": "outside diff",
+    "FL-130": "outside diff",
     "FL-131": "outside diff",
+    "FL-132": "outside diff",
     "FL-133": "outside diff",
     "FL-134": "outside diff",
     "FL-135": "dropped",
@@ -669,8 +524,10 @@
     "FL-164": "outside diff",
     "FL-166": "outside diff",
     "FL-167": "outside diff",
+    "FL-168": "outside diff",
     "FL-169": "outside diff",
     "FL-170": "outside diff",
+    "FL-171": "outside diff",
     "FL-172": "outside diff",
     "FL-174": "outside diff",
     "FL-175": "outside diff",
@@ -679,6 +536,7 @@
     "FL-180": "outside diff",
     "FL-181": "outside diff",
     "FL-182": "outside diff",
+    "FL-184": "outside diff",
     "FL-185": "outside diff",
     "FL-187": "outside diff",
     "FL-188": "unverified",
@@ -691,6 +549,7 @@
     "FL-196": "outside diff",
     "FL-199": "outside diff",
     "FL-200": "outside diff",
+    "FL-201": "outside diff",
     "FL-202": "outside diff",
     "FL-203": "outside diff",
     "FL-204": "horizon",
@@ -701,6 +560,8 @@
     "FL-210": "outside diff",
     "FL-211": "outside diff",
     "FL-212": "outside diff",
-    "FL-214": "outside diff"
+    "FL-213": "outside diff",
+    "FL-214": "outside diff",
+    "FL-215": "outside diff"
   }
 }
