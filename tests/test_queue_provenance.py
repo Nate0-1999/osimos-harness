@@ -278,3 +278,4 @@ def test_seed_route_returns_omitted_parameters(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.json()["omitted_parameters"] == ["temperature"]
     assert spine.seed_document.await_args.args[0]["markdown"] == "Keep this."
+    assert "thread_id" not in spine.seed_document.await_args.args[0]

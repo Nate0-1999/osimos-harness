@@ -2365,7 +2365,7 @@ def create_dev_app(
         @app.post("/v1/seeds")
         async def ingest_seed(upload: SeedUploadRequest):
             try:
-                data = upload.model_dump(mode="json")
+                data = upload.model_dump(mode="json", exclude_none=True)
                 if upload.batch_uid == seed_batch_uid(upload.source_name, upload.markdown):
                     data["batch_uid"] = str(
                         seed_batch_uid(

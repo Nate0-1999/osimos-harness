@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
@@ -422,17 +423,6 @@ class ExtractionRequest(ContractModel):
     candidate_ids: list[UUID] | None = None
 
 
-class SeedRequest(ContractModel):
-    principal_id: str
-    batch_uid: UUID
-    source_name: str
-    source_sha256: str
-    markdown: str
-    machine_id: str
-    editor: str
-    candidates: list[ExtractionCandidate]
-
-
 class QueueCard(ContractModel):
     item_uid: ULID
     candidate: MemoryUnit
@@ -481,10 +471,6 @@ class ProjectBackfillRequest(ContractModel):
 
 class ProjectBackfillResponse(ContractModel):
     updated: int
-
-
-class SeedResponse(ExtractionResponse):
-    batch_uid: UUID
 
 
 class QueueResponse(ContractModel):
@@ -1195,7 +1181,6 @@ _SCORER_SIMULATION = TypeAdapter(ScorerSimulationResponse)
 _SCORER_AUDITION = TypeAdapter(ScorerAuditionResponse)
 _EXTRACTION_RESPONSE = TypeAdapter(ExtractionResponse)
 _PROJECT_BACKFILL_RESPONSE = TypeAdapter(ProjectBackfillResponse)
-_SEED_RESPONSE = TypeAdapter(SeedResponse)
 _QUEUE_RESPONSE = TypeAdapter(QueueResponse)
 _CURATOR_ACTIVITY = TypeAdapter(CuratorActivity)
 _CURATOR_PROGRESS = TypeAdapter(CuratorProgress)
@@ -1783,15 +1768,40 @@ class SpineClient:
         return _expect_success(response, status=200, adapter=_PROJECT_BACKFILL_RESPONSE)
 
     async def _import_fact_prompts(self, principal_id):
-        if self.prompt_home is None or principal_id in self._imported_fact_prompts:
+        if (
+            self.prompt_home is None
+            or principal_id != (self._principal_id or "local")
+            or principal_id in self._imported_fact_prompts
+        ):
             return
         from harness._shared.prompt import PromptEdit
         from harness.prompt_run import HomePrompts
 
-        edits = HomePrompts(self.prompt_home).read()
-        for key, edit in edits.items():
-            if key.startswith(("remember.", "seed.")):
-                await self.save_agent_prompt(principal_id, key, PromptEdit(**edit), if_absent=True)
+        log = logging.getLogger(__name__)
+        try:
+            edits = TypeAdapter(dict[str, Any]).validate_python(
+                HomePrompts(self.prompt_home).read()
+            )
+            edits = {
+                key: edit for key, edit in edits.items() if key.startswith(("remember.", "seed."))
+            }
+            if edits and (await self._metrics_params())["scope"] == "palace":
+                for key, edit in edits.items():
+                    try:
+                        await self.save_agent_prompt(
+                            principal_id, key, PromptEdit.model_validate(edit), if_absent=True
+                        )
+                    except (ValueError, SpineResponseError) as exc:
+                        if isinstance(exc, SpineResponseError) and exc.status_code >= 500:
+                            raise
+                        log.warning(
+                            "Legacy prompt %s was not imported (%s).", key, type(exc).__name__
+                        )
+        except (OSError, SpineClientError) as exc:
+            log.warning("Legacy prompt import unavailable (%s).", type(exc).__name__)
+            return
+        except ValueError:
+            log.warning("Legacy prompt file was invalid and was not imported.")
         self._imported_fact_prompts.add(principal_id)
 
     async def remember(self, body):
@@ -1815,10 +1825,6 @@ class SpineClient:
                 raise
             return {"batch_uid": str(body["batch_uid"]), "cards": cards, "duplicate_count": 0}
         return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
-
-    async def create_seed(self, request: SeedRequest) -> SeedResponse:
-        response = await self._request("POST", "v1/seeds", json_body=_request_body(request))
-        return _expect_success(response, status=200, adapter=_SEED_RESPONSE)
 
     async def approval_queue(
         self,

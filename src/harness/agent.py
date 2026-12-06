@@ -22,7 +22,7 @@ from harness._shared.model_policy import (
 from harness.commands import remember_command_text
 from harness.config import HarnessSettings
 from harness.context_window import ReturnShareBounds, bounds_from
-from harness.memory_outbox import QueuedForPalace, never_reached_palace
+from harness.memory_outbox import QueuedForPalace, never_reached_palace, redact_queued_fact
 from harness.model_policy import ModelPolicyResolver
 from harness.model_router import (
     CompletionRouter,
@@ -280,9 +280,7 @@ class HarnessAgent:
             )
         except SpineClientError as exc:
             if context.outbox is not None and never_reached_palace(exc):
-                from spine.extraction.facts import redact_secrets
-
-                request["text"] = redact_secrets(body)
+                request = {**request, "text": redact_queued_fact(body)}
                 context.outbox.enqueue(
                     "remember", request["text"][:64], {"shape": "text", "request": request}
                 )

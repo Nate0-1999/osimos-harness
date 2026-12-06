@@ -630,3 +630,65 @@ async def test_unreached_remember_replays_the_source_once_even_if_reply_is_lost(
     assert await outbox.flush(push) == 0
     assert spine.remember.await_count == 2
     assert "may already have saved" in outbox.returned()[0].reason
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["save", "refusal", "error", "unreachable", "ambiguous"])
+async def test_dispatch_remember_respects_origin_and_delivery(tmp_path, monkeypatch, mode):
+    """ADR-013 / A-079: dispatch preserves provenance and queues only a proven failed send."""
+    import builtins
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from harness.envelope import EnvelopeFactory
+    from harness.memory_outbox import MemoryOutbox
+    from harness.spine_client import SpineTransportError
+
+    spine = AsyncMock()
+    outbox = MemoryOutbox(tmp_path / "queue", ids=EnvelopeFactory(machine_id="machine-1"))
+    folder = tmp_path / "pier"
+    folder.mkdir()
+    tools = Mock()
+    tools.location.return_value = SimpleNamespace(workspace_root=tmp_path, cwd=folder)
+    ctx = replace(context(spine), outbox=None if mode == "error" else outbox, toolset=tools)
+    source = "Save the code sk-examplecredential at the dock."
+    if mode in ("save", "refusal"):
+        spine.remember.return_value = {"ok": mode == "save", "message": mode}
+    else:
+        error = SpineTransportError()
+        error.__cause__ = (
+            httpx.ReadTimeout("lost") if mode == "ambiguous" else httpx.ConnectError("down")
+        )
+        spine.remember.side_effect = error
+    agent = HarnessAgent(settings())
+    original = builtins.__import__
+
+    def isolated(name, *args, **kwargs):
+        if name.startswith("spine.extraction"):
+            raise AssertionError("A queued Harness write imported Memory extraction")
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", isolated)
+    result = await agent.dispatch("/remember --save-anyway " + source, context=ctx)
+    expected = {
+        "principal_id": "principal-1",
+        "machine_id": "machine-1",
+        "thread_id": str(THREAD_ID),
+        "project_key": ctx.project_key,
+        "origin_path": "pier",
+        "origin_location": str(folder.resolve()),
+        "force": True,
+    }
+    sent = spine.remember.await_args.args[0]
+    assert {k: sent[k] for k in expected} == expected
+    assert result.ok == (mode in ("save", "unreachable"))
+    if mode in ("save", "refusal"):
+        assert result.message == mode
+    if mode == "unreachable":
+        [queued] = outbox.waiting()
+        assert queued.payload["request"]["text"] == source.replace(
+            "sk-examplecredential", "[secret left out]"
+        )
+    else:
+        assert not outbox.waiting()

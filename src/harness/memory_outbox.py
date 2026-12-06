@@ -10,6 +10,7 @@ the Palace decides every write.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -33,6 +34,17 @@ from harness.spine_client import (
 )
 
 type OutboxKind = Literal["delete", "remember", "extraction"]
+
+
+def redact_queued_fact(text: str) -> str:
+    """A-079: a pending local write must not persist a credential."""
+    return re.sub(
+        r"\b(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}"
+        r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}"
+        r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
+        "[secret left out]",
+        text,
+    )
 
 
 class QueuedForPalace(Exception):  # noqa: N818 - a signal, not a failure
@@ -187,7 +199,13 @@ class MemoryOutbox:
         try:
             return await push(item)
         except SpineClientError as exc:
-            if never_reached_palace(exc):
+            unsaved = (
+                isinstance(exc, SpineProblemError)
+                and exc.status_code == 503
+                and exc.problem.endpoint == "POST /v1/remember"
+                and getattr(exc.problem, "remember_saved", None) is False
+            )
+            if never_reached_palace(exc) or unsaved:
                 del item.payload["sending"]
                 self._write(path, item.model_dump_json())
                 raise
