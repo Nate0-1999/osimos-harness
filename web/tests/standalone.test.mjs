@@ -50,8 +50,8 @@ async function loadJudge(page, props, policy = 'max', errors = {}) {
 
 /** A-021 / SD-139: every visible Judge row names the model a signed Symphony will use. */
 test('Judge offers Pinned and Max and names the Max model in each policy view', async t => {
-  const page = await screen(t)
   for (const props of [{}, { level: 'Symphony' }, { roleFilter: 'judge' }]) {
+    const page = await screen(t)
     const row = await loadJudge(page, props)
     await row.getByText('Max · Fixture Expert', { exact: false }).waitFor()
     assert.deepEqual(await row.locator('option').allTextContents(), ['Pinned', 'Max'])
@@ -65,7 +65,7 @@ test('reloading an eligible judge removes the previous fallback notice', async t
   const notice = 'Your judge policy cannot be used for a Symphony. Using Max.'
   const row = await loadJudge(page, props, 'max', { judge: notice })
   await row.getByText(notice, { exact: true }).waitFor()
-  await loadJudge(page, props, 'pinned:fixture/expert')
+  await loadJudge(page, props, 'pinned:openrouter:fixture/expert')
   await row.getByText('Pinned · Fixture Expert', { exact: false }).waitFor()
   assert.equal(await row.getByText(notice).count(), 0)
 })
