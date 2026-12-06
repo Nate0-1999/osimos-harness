@@ -1,8 +1,10 @@
 import asyncio
 import json
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import NAMESPACE_URL, uuid5
+from urllib.parse import urlsplit
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 import pytest
@@ -38,8 +40,8 @@ async def test_private_frame_uses_a_separate_chat_grant(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_private_thread_pick_can_finish_pairing_after_initial_frame_is_replaced(tmp_path):
-    """ADR-018: a fresh phone must pair even when its catalog arrives during the first page load."""
+async def test_private_thread_reuses_pairing_within_the_native_generation(tmp_path):
+    """ADR-018: reopening a bound thread must reuse the phone's current chat grant."""
     from harness.t3_client import T3Client
 
     journal = TranscriptJournal(tmp_path / "journal")
@@ -51,11 +53,162 @@ async def test_private_thread_pick_can_finish_pairing_after_initial_frame_is_rep
     front.sync_thread = AsyncMock()
     journal.append_message("one", {"message_id": "first"}, parent_id=None)
     journal.bind_front_window("one", "environment")
-    result = await front.frame(
-        "https://studio.example.test", "one", True, generation=client.generation, private=True
+    for paired, generation in ((False, None), (True, "previous-generation")):
+        result = await front.frame(
+            "https://studio.example.test", "one", paired, generation=generation, private=True
+        )
+        assert result["url"] == "new-private-pair"
+    for _ in range(2):
+        result = await front.frame(
+            "https://studio.example.test", "one", True, generation=client.generation, private=True
+        )
+        assert result["url"] == "https://studio.example.test:8443/environment/one"
+    assert front.browser_url.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_phone_page_continues_a_bound_thread_with_the_harness_file_tool(
+    tmp_path, monkeypatch
+):
+    """SD-133 / SD-171: a phone chat edits the computer's project through Harness."""
+    from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+
+    from harness.agent import HarnessAgent
+    from harness.config import HarnessSettings
+    from harness.daemon import create_dev_app
+    from harness.model_policy import ModelPolicyResolver
+    from harness.private_link import PrivateEntry
+    from harness.t3_client import T3Client
+
+    home, project = tmp_path / "home", tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("OSIMOS_HOME", str(home))
+    file = project / "status.txt"
+    file.write_text("Pending.\n")
+    (tmp_path / "index.html").write_text("<html></html>")
+    thread = str(uuid4())
+    question = "Change Pending. in status.txt to Cedar."
+    calls = []
+
+    async def recorded(messages, info):
+        if not calls:
+            assert question in str(messages)
+            assert "edit" in [tool.name for tool in info.function_tools]
+            calls.append("edit")
+            args = {"path": "status.txt", "edits": [{"old_text": "Pending.", "new_text": "Cedar."}]}
+            yield {
+                0: DeltaToolCall(name="edit", json_args=json.dumps(args), tool_call_id="edit-one")
+            }
+        else:
+            yield "Changed status.txt."
+
+    settings = HarnessSettings(
+        _env_file=None,
+        osimos_palace_mode="standalone",
+        machine_id="phone-test",
+        chat_model="local:recorded",
+        model_policy_chat="pinned:local:recorded",
     )
-    assert result["url"] == "new-private-pair"
-    assert front.browser_url.await_args.args[1] == "/environment/one"
+    app = create_dev_app(
+        tmp_path,
+        settings=settings,
+        agent=HarnessAgent(settings, model=FunctionModel(stream_function=recorded)),
+        model_resolver_override=ModelPolicyResolver(
+            policy=settings.effective_model_policy_chat,
+            static_model=settings.chat_model,
+            static_context_tokens=32768,
+            catalog=None,
+        ),
+    )
+    front = app.state.t3_front
+    client = T3Client(19001)
+    client.environment_id = "local"
+    projection = {
+        "runs": [
+            {"status": "running", "providerInstanceId": "osimos", "userMessageId": "from-phone"}
+        ],
+        "messages": [{"id": "from-phone", "role": "user", "text": question}],
+    }
+    client.call = AsyncMock(return_value=projection)
+    front.client = AsyncMock(return_value=client)
+    front.sync_thread = AsyncMock()
+    front.browser_url = AsyncMock(return_value="unexpected-new-pairing")
+    await front.loop.request_snapshot(thread, AsyncMock(), workspace_root=str(project))
+    front.journal.bind_front_window(thread, client.environment_id)
+    origin = "https://phone.example.test"
+    proof = "p" * 48
+    (home / "private-origin").write_text(origin)
+    (home / "private-device-proof.sha256").write_text(sha256(proof.encode()).hexdigest())
+    transport = httpx.ASGITransport(app=PrivateEntry(app, home), client=("127.0.0.1", 51001))
+    async with httpx.AsyncClient(
+        transport=transport, base_url=origin, headers={"x-osimos-device-proof": proof}
+    ) as phone:
+        assert 'data-private-phone="on"' in (await phone.get("/")).text
+        route = "/v1/t3/front/frame"
+        assert (
+            await phone.post(route, headers={"origin": "https://elsewhere.example"})
+        ).status_code == 403
+        frame = await phone.post(
+            route,
+            params={"thread": thread, "paired": "true", "generation": client.generation},
+            headers={"origin": origin},
+        )
+        native = urlsplit(frame.json()["url"])
+        assert (native.port, native.path, native.fragment) == (8443, "/local/" + thread, "")
+    # T3 delivers the prompt on the selected native thread over its local agent protocol.
+    session = FrontSession(front, native.path.split("/")[-1], None, None)
+    session.session, session.cwd, session.workspace_root = thread, project, str(project)
+    session.send = AsyncMock()
+    await asyncio.wait_for(session.prompt(1, [{"type": "text", "text": question}]), 10)
+    assert session.send.await_args.kwargs == {"id": 1, "result": {"stopReason": "end_turn"}}
+    assert calls == ["edit"] and file.read_text() == "Cedar.\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["session/new", "session/load"])
+@pytest.mark.parametrize("exists", [False, True])
+async def test_native_worktree_cannot_create_a_journal_or_start_a_turn(tmp_path, method, exists):
+    """SD-133: a T3-managed worktree, even after removal, cannot take over the project edit."""
+    journal = TranscriptJournal(tmp_path / "journal")
+    front = SimpleNamespace(
+        root=tmp_path,
+        journal=journal,
+        loop=AsyncMock(),
+        client=AsyncMock(return_value=SimpleNamespace(environment_id="local")),
+    )
+    path = tmp_path / "state/worktrees/temporary"
+    if exists:
+        path.mkdir(parents=True)
+    reader = asyncio.StreamReader()
+    reader.feed_data(
+        json.dumps(
+            {"id": 1, "method": method, "params": {"cwd": str(path), "sessionId": "native"}}
+        ).encode()
+        + b"\n"
+    )
+    session = FrontSession(front, "native", reader, None)
+
+    async def reply(**fields):
+        if fields.get("id") == 1:
+            sid = fields["result"].get("sessionId", "native")
+            reader.feed_data(
+                json.dumps(
+                    {
+                        "id": 2,
+                        "method": "session/prompt",
+                        "params": {"sessionId": sid, "prompt": []},
+                    }
+                ).encode()
+                + b"\n"
+            )
+            reader.feed_eof()
+
+    session.send = AsyncMock(side_effect=reply)
+    await session.serve()
+    assert session.send.await_args.kwargs["result"]["stopReason"] == "refusal"
+    front.loop.submit.assert_not_awaited()
+    assert not journal.catalog()
 
 
 @pytest.mark.asyncio

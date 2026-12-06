@@ -163,8 +163,7 @@ class FrontServer(T3Server):
             else f"http://{urlsplit(page).hostname}:{self.through.port}"
         )
         url = origin + route if paired and native else None
-        # The first private frame can be replaced by the catalog before it exchanges its token.
-        if not paired or (private and native):
+        if not paired:
             url = await self.browser_url(origin, route, private=private)
         return {
             "url": url,

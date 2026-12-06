@@ -4712,4 +4712,4 @@ The command sends its text, origin and save-anyway choice to Memory. A failed co
 
 ## M8IC2 — Pair the phone with the computer's conversation [P2.5]
 
-The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. When the thread list replaces the first frame during startup, the selected thread receives its own pairing token so it can finish opening. [SD-133, SD-160, SD-171, SD-172]
+The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. The phone waits for the thread list and its selected conversation before opening T3. Later thread picks reuse the pairing while the same T3 server is running. [SD-133, SD-160, SD-171, SD-172]

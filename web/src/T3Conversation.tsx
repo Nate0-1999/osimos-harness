@@ -16,7 +16,7 @@ import { distinctThreadTitles } from './threadTitles'
 const needsThread = 'Send a message in T3 or pick a thread in Threads first.'
 type Prompt = { id: string; thread: string }
 
-export function T3Conversation({ onBound, onReady, focused, gate, instanceId, spatialContext = null, attunement = null }: {
+export function T3Conversation({ onBound, onReady, focused, gate, instanceId, spatialContext = null, attunement = null, privatePhone = false }: {
   onBound: (id: string | null) => void
   onReady: (ready: boolean) => void
   focused: ReactNode
@@ -24,6 +24,7 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   instanceId?: string
   spatialContext?: SpatialSelectionContext | null
   attunement?: AttunementTarget | null
+  privatePhone?: boolean
 }) {
   const api = useMemo(() => createHostPluginApi(RACK_MANIFESTS.conversation, spatialContext, instanceId, attunement),
     [spatialContext, instanceId, attunement])
@@ -34,6 +35,8 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   const backgroundUpdated = background && snapshot.catalog.find(row => row.thread_id === background)?.updated_at
   const ready = selected !== null && (background !== null || snapshot.threads[selected]?.awaitingSnapshot === false)
   const target = ready ? selected : null
+  // The socket opens after the catalog loads. Pair directly into its selected thread.
+  const waitingForSelection = privatePhone && (snapshot.connection !== 'connected' || (selected !== null && !ready))
   const [screen, setScreen] = useState<{url: string; load: number} | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -58,6 +61,7 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   }, [])
 
   useEffect(() => {
+    if (!generation.current && waitingForSelection) return
     if (generation.current && (target === null || (at.current === target && picked.current !== target))) return
     let active = true
     let timer: number | undefined
@@ -88,7 +92,7 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
       if (result.url) setScreen(current => ({url: result.url, load: (current?.load ?? 0) + 1}))
     }).catch((e: Error) => { if (active) { setError(e.message); onBound(null) } })
     return () => { active = false; clearTimeout(timer) }
-  }, [target, retry, onBound])
+  }, [target, retry, onBound, waitingForSelection])
 
   useEffect(() => {
     if (!paired) return

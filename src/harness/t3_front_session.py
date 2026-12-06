@@ -101,7 +101,7 @@ class FrontSession:
                     if start + 256 < len(sessions):
                         result["nextCursor"] = str(start + 256)
                 elif method in {"session/new", "session/load"}:
-                    cwd = Path(params["cwd"]).resolve(strict=True)
+                    cwd = Path(params["cwd"]).resolve()
                     self.worktree_refused = cwd.is_relative_to(
                         (self.front.root / "state/worktrees").resolve()
                     )
@@ -114,6 +114,16 @@ class FrontSession:
                         if method == "session/new":
                             result["sessionId"] = self.session
                         await self.send(id=rid, result=result)
+                        continue
+                    if not cwd.is_dir():
+                        self.session = self.cwd = self.workspace_root = self.thread = None
+                        await self.send(
+                            id=rid,
+                            error={
+                                "code": -32602,
+                                "message": "This project folder is unavailable.",
+                            },
+                        )
                         continue
                     # Native and imported windows can name the same journal two ways.
                     imported = None

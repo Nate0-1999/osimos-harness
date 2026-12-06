@@ -30,6 +30,7 @@ from harness.onboarding import OnboardingError
 from harness.phone import PhoneService, Tailnet, phone_osimos, private_mapping
 from harness.phone_front import PhoneFront
 from harness.private_link import PrivateEntry
+from harness.t3_client import T3Error
 
 FIXTURE = Path(__file__).parent / "fixtures/phone"
 AUTHORITY = "studio.tail-example.ts.net"
@@ -93,6 +94,89 @@ def test_front_strips_forwarding_metadata_before_dispatch(admitted_front):
     assert observed["host"] == AUTHORITY
     assert "forwarded" not in observed
     assert "cookie" not in observed
+
+
+@pytest.fixture
+def admitted_native_frame(admitted_front):
+    front, headers = admitted_front
+    front.frame_parent = "https://" + AUTHORITY
+    front.authority += ":8443"
+    headers.update(host=front.authority, origin="https://" + front.authority)
+    headers["x-forwarded-host"] = front.authority
+    return front, headers
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "allowed"),
+    [
+        ("//api/private-example", False),
+        ("/./api/private-example", False),
+        ("/api/orchestration/../private-example", False),
+        ("//api/orchestration/./example", True),
+    ],
+)
+async def test_private_frame_dispatches_only_the_checked_path(
+    admitted_native_frame, monkeypatch, path, allowed
+):
+    """SD-133: the T3 listener must handle exactly the route the private adapter admitted."""
+    front, headers = admitted_native_frame
+    front.t3 = SimpleNamespace(
+        running=True, client=AsyncMock(return_value=SimpleNamespace(origin="http://127.0.0.1:1"))
+    )
+    seen = []
+
+    def upstream(request):
+        seen.append(request.url.raw_path)
+        return httpx.Response(200, stream=httpx.ByteStream(b"native"))
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(upstream))
+    )
+    send = AsyncMock()
+    await front(
+        dict(
+            type="http",
+            asgi={"spec_version": "2.4"},
+            method="GET",
+            path=path,
+            raw_path=path.encode(),
+            query_string=b"q=a%2Fb",
+            headers=Headers(headers).raw,
+        ),
+        AsyncMock(return_value={"type": "http.request", "body": b""}),
+        send,
+    )
+    assert send.await_args_list[0].args[0]["status"] == (200 if allowed else 403)
+    assert seen == ([b"/api/orchestration/example?q=a%2Fb"] if allowed else [])
+
+
+@pytest.mark.parametrize("transport", ["http", "websocket"])
+def test_unavailable_private_frame_refuses_cleanly(admitted_native_frame, transport):
+    """SD-160: loss of the local T3 server must end the private request or socket cleanly."""
+    front, headers = admitted_native_frame
+    front.t3 = SimpleNamespace(running=True, client=AsyncMock(side_effect=T3Error("stopped")))
+    client = TestClient(front)
+    if transport == "http":
+        assert client.get("/", headers=headers).status_code == 502
+    else:
+        with pytest.raises(WebSocketDisconnect) as closed:
+            with client.websocket_connect("/ws", headers=headers):
+                pytest.fail("missing upstream accepted")
+        assert closed.value.code == 1011
+
+
+@pytest.mark.parametrize("action", ["status", "on"])
+def test_missing_phone_home_has_a_next_step(tmp_path, action, monkeypatch):
+    """SD-160: the Mac switch should explain how to start before a home exists."""
+    home = tmp_path / "missing"
+    output = io.StringIO()
+    # The directory can also disappear after the CLI has loaded its configuration.
+    monkeypatch.setattr(cli, "load_config", lambda: SimpleNamespace(home=home))
+    monkeypatch.setenv("OSIMOS_HOME", str(home))
+    assert cli.main(["phone", action], stderr=output) == 2
+    assert "osimos init" in output.getvalue()
+    assert not home.exists()
 
 
 @pytest.mark.asyncio
@@ -350,13 +434,18 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
         if scope["type"] == "websocket":
             ws = WebSocket(scope, receive, send)
             await ws.accept()
+            if ws.headers["host"].startswith("127.0.0.1:"):
+                await ws.send_text("native socket")
             event = await ws.receive()
             if event.get("text") == "echo":
                 await ws.send_text("echo")
                 await ws.send_bytes(await ws.receive_bytes())
                 await ws.close(1013, "snapshot resync required")
         else:
-            await PlainTextResponse("stage")(scope, receive, send)
+            native = scope["path"] == "/api/auth/session" and Headers(scope=scope)[
+                "host"
+            ].startswith("127.0.0.1:")
+            await PlainTextResponse("native session" if native else "stage")(scope, receive, send)
 
     protected = PrivateEntry(app, tmp_path)
 
@@ -394,7 +483,12 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
             uvicorn.Config(daemon, lifespan="off", proxy_headers=False, access_log=False)
         )
         runner = asyncio.create_task(server.serve(sockets=[listener]))
-        service = PhoneService(tmp_path, port, fixture_tls)
+        # The echo service also stands in for the native T3 upstream on its loopback origin.
+        t3 = SimpleNamespace(
+            running=True,
+            client=AsyncMock(return_value=SimpleNamespace(origin=f"http://127.0.0.1:{port}")),
+        )
+        service = PhoneService(tmp_path, port, fixture_tls, t3=t3)
 
         async def command(action):
             await asyncio.to_thread(
@@ -420,17 +514,38 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
             tls.check_hostname = False
             tls.verify_mode = ssl.CERT_NONE
 
-            def ws(device):
+            def ws(device, frame=False):
+                authority = AUTHORITY + (":8443" if frame else "")
+                listener_info = (
+                    json.loads((tmp_path / "fixture-8443.json").read_text()) if frame else info
+                )
                 return connect(
-                    "wss://" + AUTHORITY + "/ws",
+                    "wss://" + authority + "/ws",
                     host="127.0.0.1",
-                    port=info[device],
+                    port=listener_info[device],
                     ssl=tls,
                     proxy=None,
-                    origin="https://" + AUTHORITY,
+                    origin="https://" + authority,
                 )
 
             async with httpx.AsyncClient(verify=tls, trust_env=False) as client:
+                for port_name, public_port in (("443", ""), ("8443", "-8443")):
+                    listener_info = json.loads(
+                        (tmp_path / f"fixture{public_port}.json").read_text()
+                    )
+                    path = "/api/auth/session" if public_port else "/"
+                    for device, expected in (("phone", 200), ("tablet", 403)):
+                        response = await client.get(
+                            f"https://127.0.0.1:{listener_info[device]}{path}",
+                            headers={"host": f"{AUTHORITY.upper()}:{port_name}"},
+                        )
+                        assert response.status_code == expected
+                        if device == "phone":
+                            assert response.text == ("native session" if public_port else "stage")
+                with pytest.raises(InvalidStatus) as refused:
+                    async with ws("tablet", frame=True):
+                        pytest.fail("second device reached T3")
+                assert refused.value.response.status_code == 403
 
                 async def visit(device, path):
                     return await client.get(
@@ -533,10 +648,13 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
                         finally:
                             release.set()
                 await until(digest.exists)
-                async with ws("phone") as live:
+                async with ws("phone") as live, ws("phone", frame=True) as native:
+                    assert await asyncio.wait_for(native.recv(), 5) == "native socket"
                     await command("revoke")
                     with pytest.raises(ConnectionClosed):
                         await asyncio.wait_for(live.recv(), 5)
+                    with pytest.raises(ConnectionClosed):
+                        await asyncio.wait_for(native.recv(), 5)
                 await service.stop()
                 await service.start()
                 assert not list(tmp_path.glob("mapping*.json"))
@@ -550,7 +668,7 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
                         await asyncio.wait_for(live.recv(), 5)
                 assert not service.choice.exists() and not service.state.exists()
                 assert (await client.get(f"http://127.0.0.1:{port}/")).status_code == 200
-            assert not list(tmp_path.glob("private-*")) and not (tmp_path / "mapping.json").exists()
+            assert not list(tmp_path.glob("private-*")) and not list(tmp_path.glob("mapping*.json"))
             assert token not in outputs.getvalue() + caplog.text
             assert set(project.iterdir()) == {project / ".git"}
         finally:

@@ -478,7 +478,10 @@ class PhoneService:
 
 
 def _running(home):
-    lock = os.open(home, os.O_RDONLY)
+    try:
+        lock = os.open(home, os.O_RDONLY)
+    except FileNotFoundError:
+        raise OnboardingError("Osimos is not initialized. Run `osimos init` first.") from None
     try:
         fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError:

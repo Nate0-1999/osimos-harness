@@ -2,8 +2,9 @@
 
 import asyncio
 import contextlib
+import posixpath
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 from starlette.datastructures import Headers
@@ -13,6 +14,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from harness.t3_client import T3Error
 from harness.t3_passthrough import hosting_answer
 
 FRAME_PORT = 8443
@@ -60,7 +62,7 @@ class PhoneFront:
         self.frame_parent = frame_parent
         self.t3 = t3
 
-    def frame_request(self, scope, headers):
+    def frame_request(self, scope, headers, path):
         origin = "https://" + self.authority
         if headers.getlist("origin") not in ([], [origin]):
             return False
@@ -72,9 +74,8 @@ class PhoneFront:
                 and scope.get("method") == "GET"
                 and headers.get("sec-fetch-dest") == "iframe"
                 and headers.get("referer", "").rstrip("/") == self.frame_parent
-                and not scope["path"].startswith(("/api/", "/oauth/", "/.well-known/"))
+                and not path.startswith(("/api/", "/oauth/", "/.well-known/"))
             )
-        path = scope["path"]
         if scope["type"] == "websocket":
             return path == "/ws"
         if path.startswith(("/api/", "/oauth/", "/.well-known/")):
@@ -96,6 +97,17 @@ class PhoneFront:
         headers = Headers(scope=scope)
         proof = self.proof
         websocket = scope["type"] == "websocket"
+        path = scope["path"]
+        if self.frame_parent:
+            # ASGI supplies the decoded path. Authorize and dispatch the same absolute path.
+            path = path.replace("\\", "/")
+            directory = path.endswith(("/", "/.", "/.."))
+            path = posixpath.normpath("/" + path.lstrip("/"))
+            if directory and path != "/":
+                path += "/"
+        authorities = {self.authority}
+        if ":" not in self.authority:
+            authorities.add(self.authority + ":443")
         if self.startup_check and headers.get("x-osimos-phone-check") == self.startup_check:
             self.startup_check = None
         # WALL credentials / SD-133: Serve supplies the device address. A browser hitting
@@ -103,15 +115,17 @@ class PhoneFront:
         permitted = (
             proof
             and time.monotonic() < self.valid_until
-            and headers.getlist("host") == [self.authority]
-            and headers.getlist("x-forwarded-host") == [self.authority]
+            and all(
+                len(values := headers.getlist(name)) == 1 and values[0].lower() in authorities
+                for name in ("host", "x-forwarded-host")
+            )
             and headers.getlist("x-forwarded-proto") == ["https"]
             and len(headers.getlist("x-forwarded-for")) == 1
             and headers["x-forwarded-for"] in self.addresses
             and bool(headers.get("tailscale-user-login"))
             and "tailscale-funnel-request" not in headers
             and (not websocket or headers.getlist("origin") == ["https://" + self.authority])
-            and (not self.frame_parent or self.frame_request(scope, headers))
+            and (not self.frame_parent or self.frame_request(scope, headers, path))
         )
         if not permitted:
             if websocket:
@@ -158,14 +172,17 @@ class PhoneFront:
                 # Cookies cover a hostname across ports. T3's credential belongs only to T3.
                 fields = [(k, v) for k, v in fields if k.lower() != b"cookie"]
                 fields.append((_PROOF, proof.encode("ascii")))
-            path = scope["raw_path"] + (
-                b"?" + scope["query_string"] if scope["query_string"] else b""
+            raw_path = (
+                quote(path, safe="/!$&'()*+,;=:@").encode()
+                if self.frame_parent
+                else scope["raw_path"]
             )
+            target = raw_path + (b"?" + scope["query_string"] if scope["query_string"] else b"")
             if websocket:
-                await self.socket(WebSocket(scope, receive, send), path, fields, authority, port)
+                await self.socket(WebSocket(scope, receive, send), target, fields, authority, port)
             else:
                 request = Request(scope, receive)
-                url = httpx.URL(f"http://127.0.0.1:{port}").copy_with(raw_path=path)
+                url = httpx.URL(f"http://127.0.0.1:{port}").copy_with(raw_path=target)
                 async with httpx.AsyncClient(trust_env=False, timeout=None) as client:
                     async with client.stream(
                         request.method, url, headers=fields, content=request.stream()
@@ -180,7 +197,7 @@ class PhoneFront:
                             )
                         response.headers["Cache-Control"] = "no-store"
                         await response(scope, receive, send)
-        except (OSError, httpx.HTTPError, WebSocketException):
+        except (OSError, T3Error, httpx.HTTPError, WebSocketException):
             if websocket:
                 with contextlib.suppress(RuntimeError, OSError):
                     await send({"type": "websocket.close", "code": 1011})

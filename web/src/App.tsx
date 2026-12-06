@@ -432,7 +432,7 @@ function PhoneConversation({ privatePhone = false }: { privatePhone?: boolean })
   }, [])
   const gateApi = useMemo(() => createHostPluginApi(RACK_MANIFESTS.gate, null), [])
   if (privatePhone) return <main className="phone-conversation">
-    <T3Conversation onBound={setBound} onReady={setT3Ready} focused={null}
+    <T3Conversation privatePhone onBound={setBound} onReady={setT3Ready} focused={null}
       gate={memoryAvailable && <RackApiProvider api={gateApi}><GateModule /></RackApiProvider>} />
   </main>
   return <main className="phone-conversation">
