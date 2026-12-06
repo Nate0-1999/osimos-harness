@@ -6,8 +6,8 @@
   "diffs": [
     {
       "repo": "harness",
-      "base": "81b8f38464e70c9f2cd8cf74986ed9ec0d28e3f6",
-      "head": "eefe99cd2197b1d35f24cc7640f122b7f1847c6e"
+      "base": "de576026a6d476069b49db5634c2819fa7842a55",
+      "head": "1bf0f182184f91033f7daa00c4db9c84c5440a5e"
     }
   ],
   "unmapped": {
@@ -51,15 +51,16 @@
     "harness/tests/test_symphony_worker.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
     "harness/tests/test_t3_client.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
     "harness/tests/test_verification_identity.py": "Test coverage for the optional Memory dependency and the two supported installation forms.",
-    "harness/web/dist/assets/index-CUfCRcRD.js": "Generated Stage assets for the capability-based module and Settings lists.",
-    "harness/web/dist/assets/index-DMYk9Dkk.js": "Generated Stage assets for the capability-based module and Settings lists.",
-    "harness/web/dist/index.html": "Generated Stage assets for the capability-based module and Settings lists.",
-    "harness/verification/m8ms6/ledger-report.json": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
-    "harness/verification/m8ms6/SHA256SUMS": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
     "harness/verification/m8ms6/FL-017.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
     "harness/verification/m8ms6/FL-018.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
     "harness/verification/m8ms6/FL-031.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
-    "harness/verification/m8ms6/FL-154.png": "Packet report, board or evidence for the standalone and reconnected wheel walks."
+    "harness/verification/m8ms6/FL-154.png": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/SHA256SUMS": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/verification/m8ms6/ledger-report.json": "Packet report, board or evidence for the standalone and reconnected wheel walks.",
+    "harness/web/dist/assets/index-BXb0BkOK.js": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/web/dist/assets/index-dVWpl5sA.js": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/web/dist/index.html": "Generated Stage assets for the capability-based module and Settings lists.",
+    "harness/web/tests/standalone.test.mjs": "Test coverage for the optional Memory dependency and the two supported installation forms."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
