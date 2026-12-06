@@ -45,7 +45,7 @@ export type StageModuleId =
   | 'security'
   | 'profiler'
 
-export type ConversationMode = 'focused' | 'stack'
+export type ConversationMode = 't3' | 'focused' | 'stack'
 
 export const STAGE_MODULE_IDS: StageModuleId[] = [
   'threads', 'conversation', 'memory', 'vitals', 'context_bars', 'palace_state',
@@ -111,7 +111,7 @@ const DEFAULT_SCOPES: Record<string, RackScope> = {
 const DEFAULT_MODULES: Record<StageModuleId, StageModuleLayout> = {
   threads: expandLegacyModule({ instance_id: 'threads', module_id: 'threads', x: 1, y: 1, width: 4, height: 10 }),
   conversation: expandLegacyModule({
-    instance_id: 'conversation', module_id: 'conversation', conversation_mode: 'focused',
+    instance_id: 'conversation', module_id: 'conversation', conversation_mode: 't3',
     x: 5, y: 1, width: 10, height: 10,
   }),
   memory: expandLegacyModule({ instance_id: 'memory', module_id: 'memory', x: 15, y: 1, width: 4, height: 10 }),
@@ -398,7 +398,7 @@ export function addStageModuleInstance(
       ...fallback,
       instance_id: instanceId,
       source_thread_id: moduleId === 'conversation' ? sourceThreadId : undefined,
-      conversation_mode: moduleId === 'conversation' ? 'focused' : undefined,
+      conversation_mode: moduleId === 'conversation' ? 't3' : undefined,
       x: clamp(fallback.x + offset, 0, STAGE_COLUMNS - fallback.width),
       y: clamp(fallback.y + offset, 0, STAGE_ROWS - fallback.height),
     }, layer.modules)],
@@ -895,8 +895,9 @@ function parseModule(
       context.legacy_conversation_instances.set(rawInstanceId, instanceId)
     }
   } else if (moduleId === 'conversation') {
-    if (value.conversation_mode !== 'focused' && value.conversation_mode !== 'stack') return null
-    conversationMode = value.conversation_mode
+    const mode = value.conversation_mode
+    if (mode !== 't3' && mode !== 'focused' && mode !== 'stack') return null
+    conversationMode = mode
   }
   return {
     instance_id: instanceId,
@@ -1033,6 +1034,8 @@ function parseLegacyRackLayout(raw: string | null): StageLayoutSet | null {
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.modules)) return null
   const layout = cloneFactoryStageLayout()
   const work = layout.layers[0]
+  const chat = work.modules.find(module => module.module_id === 'conversation')
+  if (chat) chat.conversation_mode = 'focused'
   let x = STAGE_ORIGIN_X + STAGE_COORDINATE_SCALE
   for (const item of [...value.modules].sort(legacyOrder)) {
     if (!isRecord(item) || !isLegacyRackModuleId(item.module_id) || !Number.isInteger(item.width)) {

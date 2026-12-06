@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Protocol, cast
 from uuid import UUID
 
 from pydantic_ai.messages import BinaryContent
 
-from harness.citation import cited_memory_ids
+from harness import memory_installed
+
+if memory_installed():
+    from spine.contracts import InjectionAnswer, InjectionAnswerResult
+
 from harness.commands import browser_open_web_command, remember_command_text
+from harness.envelope import StopReason
 from harness.memory_outbox import MemoryOutbox
 from harness.memory_panel import ThreadMemoryContextRegistry, ThreadMemorySnapshot
 from harness.model_policy import ThreadModelResolution
 from harness.palace_mirror import PalaceMirror
 from harness.progressive_prompt import render_workspace_context, workspace_location_path
+from harness.prompt_run import wording
 from harness.run_protocol import (
     DynamicSystemInstructions,
     ImageSystemInstructionTurnRunner,
@@ -24,9 +31,6 @@ from harness.run_protocol import (
     TurnOutcome,
 )
 from harness.spine_client import (
-    FeedbackRequest,
-    FeedbackResponse,
-    FeedbackSignal,
     InjectCommitRequest,
     InjectCommitResponse,
     InjectPrepareRequest,
@@ -105,6 +109,7 @@ class _ProgressiveInstructions(DynamicSystemInstructions):
         snapshot = contexts.snapshot(thread_id)
         self._memory_block = snapshot.final_block if snapshot is not None else None
         self._workspace_block: str | None = None
+        self.delivered: ThreadMemorySnapshot | None = None
 
     @property
     def memory_block(self) -> str | None:
@@ -129,12 +134,9 @@ class _ProgressiveInstructions(DynamicSystemInstructions):
             render_workspace_context(toolset.location()) if toolset is not None else None
         )
         if self._workspace_block is not None and not self._context.toolset_enabled:
-            self._workspace_block += (
-                "\nThe workspace toolset is disabled in settings. File, shell, browser, "
-                "movement, skills, and delegation tools are unavailable. "
-                "Do not claim to read or change files."
-            )
+            self._workspace_block += wording("chat.disabled")
         snapshot = self._contexts.snapshot(self._thread_id)
+        self.delivered = snapshot
         self._memory_block = snapshot.final_block if snapshot is not None else None
         blocks = [
             block for block in (self._workspace_block, self._memory_block) if block is not None
@@ -198,7 +200,7 @@ class InjectionGateway(Protocol):
 
     async def commit_injection(self, request: InjectCommitRequest) -> InjectCommitResponse: ...
 
-    async def submit_feedback(self, request: FeedbackRequest) -> FeedbackResponse: ...
+    async def submit_answer(self, request: InjectionAnswer) -> InjectionAnswerResult: ...
 
     async def patch_memory(
         self, memory_id: UUID, request: PatchMemoryRequest
@@ -288,7 +290,18 @@ class MemoryGateTurnRunner:
     ) -> TurnOutcome:
         """Prepare, block for a valid decision, commit, then invoke the model."""
 
-        if remember_command_text(prompt) is not None or browser_open_web_command(prompt):
+        remember = remember_command_text(prompt) is not None
+        if self._spine is None and remember:
+            message = "Connect Memory to use /remember."
+            await emit.event({"event_kind": "remember_refused"})
+            await emit.text(message)
+            return TurnOutcome(
+                StopReason.END_TURN,
+                tuple(message_history),
+                assistant_text=message,
+                model_visible=False,
+            )
+        if self._spine is None or remember or browser_open_web_command(prompt):
             return await self._run_model(
                 thread_id=thread_id,
                 prompt=prompt,
@@ -637,8 +650,7 @@ class MemoryGateTurnRunner:
                     dynamic_instructions=progressive,
                     excluded_memory_ids=excluded_memory_ids,
                 )
-            await self._record_citations(self._contexts.snapshot(thread_id), outcome, emit)
-            return outcome
+            return await self._send_answer(progressive.delivered, outcome, emit)
 
     async def _run_autonomous(
         self,
@@ -728,8 +740,7 @@ class MemoryGateTurnRunner:
                     dynamic_instructions=progressive,
                     excluded_memory_ids=current.excluded_memory_ids,
                 )
-            await self._record_citations(self._contexts.snapshot(thread_id), outcome, emit)
-            return outcome
+            return await self._send_answer(progressive.delivered, outcome, emit)
 
     def _progressive_instructions(
         self,
@@ -755,35 +766,42 @@ class MemoryGateTurnRunner:
             on_context_changed=self._on_context_changed,
         )
 
-    async def _record_citations(
+    async def _send_answer(
         self,
         context: ThreadMemorySnapshot | None,
         outcome: TurnOutcome,
         emit: RunEmitter,
-    ) -> None:
-        """Persist each lexical reuse against this model call's event batch. [A-036]"""
+    ) -> TurnOutcome:
+        """Send the final answer against the block actually delivered. [A-036]"""
 
         if outcome.stop_reason.value != "end_turn" or outcome.assistant_text is None:
-            return
+            return outcome
         if context is None:
-            return
-        failed = False
-        for memory_id in cited_memory_ids(outcome.assistant_text, context.memory_bodies):
+            return outcome
+        by_source: dict[UUID, list[UUID]] = {}
+        for memory_id in sorted(context.member_ids):
             injection_id = context.event_sources.get(memory_id)
-            if injection_id is None:
-                continue
+            if injection_id is not None:
+                by_source.setdefault(injection_id, []).append(memory_id)
+        failed = False
+        for injection_id, memory_ids in by_source.items():
             try:
-                await self._spine.submit_feedback(
-                    FeedbackRequest(
+                await self._spine.submit_answer(
+                    InjectionAnswer(
                         injection_id=injection_id,
-                        memory_id=memory_id,
-                        signal=FeedbackSignal.CITED,
+                        memory_ids=memory_ids,
+                        assistant_text=outcome.assistant_text,
                     )
                 )
             except SpineClientError:
                 failed = True
         if failed:
             await self._memory_unavailable(emit, phase="citation")
+        if context.from_local_copy:
+            return outcome
+        sources = {str(context.injection_id): []}
+        sources.update({str(batch): [str(mid) for mid in ids] for batch, ids in by_source.items()})
+        return replace(outcome, injection_sources=sources)
 
     async def _local_copy_notice(
         self, emit: RunEmitter, *, phase: str, failure: SpineClientError

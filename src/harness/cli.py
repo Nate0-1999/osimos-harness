@@ -10,12 +10,12 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TextIO
 from urllib.parse import urlencode
 
-from spine.installation import installation_conflict
-
+from harness._shared.installation import installation_conflict
 from harness.deploy import DeployError
 from harness.lifecycle import LifecycleError
 from harness.onboarding import (
@@ -32,6 +32,7 @@ from harness.onboarding import (
     update_osimos,
 )
 from harness.seed_identity import seed_batch_uid
+from harness.t3_install import prepare as prepare_t3
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,7 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(commands)
     adoption = commands.add_parser("adopt", help="copy an existing Nocturne home into Osimos")
     adoption.add_argument("--source", type=Path, help="path to the original home")
-    init = commands.add_parser("init", help="initialize a local or remote Palace")
+    init = commands.add_parser("init", help="initialize Harness, optionally with a Palace")
+    mode = init.add_mutually_exclusive_group()
+    mode.add_argument("--no-memory", action="store_true", help="run Harness standalone")
+    mode.add_argument(
+        "--with-memory", action="store_true", help="connect local Memory to this home"
+    )
     init.add_argument(
         "--verification", action="store_true", help="create a disposable verification identity"
     )
@@ -56,11 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SPINE_URL",
         help="connect this daemon to an existing remote Palace",
     )
-    init.add_argument("--offline", action="store_true", help="use a local Palace and local models")
+    init.add_argument(
+        "--offline", action="store_true", help="use local models without a provider key"
+    )
     init.add_argument("--local-model", default="qwen3:1.7b")
     init.add_argument("--embedding-model", default="qwen3-embedding:4b")
     init.add_argument("--model-url", default="http://127.0.0.1:11434/v1")
-    up = commands.add_parser("up", help="start Osimos for the configured Palace")
+    up = commands.add_parser("up", help="start Harness and any configured Palace")
     up.add_argument(
         "--no-open",
         action="store_true",
@@ -227,6 +235,8 @@ def main(
         if args.command == "init":
             init_osimos(
                 remote=args.remote,
+                with_memory=args.with_memory,
+                no_memory=args.no_memory,
                 verification=args.verification,
                 offline=args.offline,
                 local_model=args.local_model,
@@ -234,12 +244,16 @@ def main(
                 model_url=args.model_url,
                 stdout=stdout,
             )
+            prepare_t3(osimos_home(), stdout=stdout)
         elif args.command == "adopt":
             from harness.adoption import adopt
 
             config = adopt(args.source)
             print(f"Adopted {osimos_home()}. Selected Palace: {config.palace_name}.", file=stdout)
         elif args.command == "up":
+            from harness.onboarding import check_profile_package
+
+            check_profile_package(osimos_home())
             if update_osimos(stdout=stdout):
                 os.execv(
                     sys.executable,
@@ -251,7 +265,10 @@ def main(
                         *(["--no-open"] if args.no_open else []),
                     ],
                 )
-            up_osimos(open_browser=not args.no_open, stdout=stdout)
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                preparation = worker.submit(prepare_t3, osimos_home(), stdout=stdout)
+                up_osimos(open_browser=not args.no_open, stdout=stdout)
+                preparation.result()
         elif args.command == "update":
             update_osimos(stdout=stdout, announce_current=True)
         elif args.command == "open":

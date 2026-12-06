@@ -712,9 +712,11 @@ export function InjectionConsole() {
       <section aria-label="Injection back-test history">
         <h3>Injection back-test history</h3>
         <table aria-label="Injection back-test history"><thead><tr><th>Time</th><th>Memory</th><th>Decision</th><th>Score</th></tr></thead>
-          <tbody>{(data?.candidates ?? []).flatMap((candidate) => candidate.points.filter((point) => point.outcome !== null).map((point) => ({ ...point, label: candidate.label })))
+          <tbody>{(data?.candidates ?? []).flatMap((candidate) => candidate.points.filter((point) =>
+            point.outcome !== null || rack.attunement?.source_instance_id === 'memory_conversations'
+          ).map((point) => ({ ...point, label: candidate.label })))
             .sort((left, right) => left.ts.localeCompare(right.ts) || left.event_uid.localeCompare(right.event_uid)).map((point) =>
-              <tr key={point.event_uid}><td>{point.ts}</td><th>{point.label}</th><td>{point.outcome?.replaceAll('_', ' ').replace(':', ' · ')}</td><td>{formatHumanScore(point.score)}</td></tr>)}</tbody>
+              <tr key={point.event_uid}><td>{point.ts}</td><th>{point.label}</th><td>{(point.outcome ?? point.shown_as).replaceAll('_', ' ').replace(':', ' · ')}</td><td>{formatHumanScore(point.score)}</td></tr>)}</tbody>
         </table>
       </section>
       {data && <CreationScoreboard data={data.creation?.sources ? data.creation : undefined}

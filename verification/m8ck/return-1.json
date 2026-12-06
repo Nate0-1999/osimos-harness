@@ -1,0 +1,197 @@
+{
+  "harness_source": "a8ef9725",
+  "wheel_version": "0.1.998",
+  "model": "local recorded runner",
+  "input": {
+    "many": {
+      "directories": 100,
+      "files": 100000,
+      "bytes": 100000
+    },
+    "big": {
+      "directories": 16,
+      "files": 256,
+      "bytes": 268435456
+    }
+  },
+  "gate_on_returned_build": {
+    "source": "gate return 1, 2026-12-05",
+    "files": 300,
+    "bytes_per_file": 1048576,
+    "model": "live",
+    "main_store": "301 MB",
+    "returned_store": "80 KB",
+    "one_named_notice_then_generic": true,
+    "journal_event_separate_from_answer": true
+  },
+  "many_files": {
+    "returned_wheel": {
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 2.059,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the 2-second time limit expired.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the 2-second time limit expired."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 2.06,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the 2-second time limit expired.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the 2-second time limit expired."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.107,
+          "checkpoint": "40d280413f807a8877b58aa29aafbc20c36a0144",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_bytes": 27322,
+      "git_objects": [
+        "count: 1",
+        "size: 4",
+        "in-pack: 0",
+        "packs: 0",
+        "size-pack: 0",
+        "prune-packable: 0",
+        "garbage: 0",
+        "size-garbage: 0"
+      ]
+    },
+    "revised_wheel": {
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.583,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because /private/tmp/m8ck-r1.w8Z53Q/many exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because /private/tmp/m8ck-r1.w8Z53Q/many exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.279,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.117,
+          "checkpoint": "920595f75e8d8c0673809fd4b74170d5c063e388",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_bytes": 27306,
+      "git_objects": [
+        "count: 0",
+        "size: 0",
+        "in-pack: 0",
+        "packs: 0",
+        "size-pack: 0",
+        "prune-packable: 0",
+        "garbage: 0",
+        "size-garbage: 0"
+      ]
+    }
+  },
+  "large_bytes": {
+    "main_wheel": {
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 5.836,
+          "checkpoint": "16e4b8e608a83d5b9df0ccd8c543283b014f6859",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_bytes": 268579504,
+      "git_objects": [
+        "count: 274",
+        "size: 263240",
+        "in-pack: 0",
+        "packs: 0",
+        "size-pack: 0",
+        "prune-packable: 0",
+        "garbage: 0",
+        "size-garbage: 0"
+      ]
+    },
+    "revised_wheel": {
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.146,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because /private/tmp/m8ck-r1.w8Z53Q/big exceeds the checkpoint size limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because /private/tmp/m8ck-r1.w8Z53Q/big exceeds the checkpoint size limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.091,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint size limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint size limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.126,
+          "checkpoint": "5a7a930c083a916294a36e9f3a017b99b76ca170",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_bytes": 27305,
+      "git_objects": [
+        "count: 0",
+        "size: 0",
+        "in-pack: 0",
+        "packs: 0",
+        "size-pack: 0",
+        "prune-packable: 0",
+        "garbage: 0",
+        "size-garbage: 0"
+      ]
+    }
+  },
+  "browser_after_reload": [
+    "['OSIMOS\\n\\nThis turn has no rewind point because /private/tmp/m8ck-r1.w8Z53Q/many exceeds the checkpoint file-count limit.\\n\\nRecorded answer.\\n\\nREAD ALOUD', 'OSIMOS\\n\\nThis turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\\n\\nRecorded answer.\\n\\nREAD ALOUD\\nTOOLS · 0 CALLS']",
+    "Confirmed Chat + files at turn two. Later edit restored to Second version. Second prompt returned to composer."
+  ],
+  "linux_non_utf8": [
+    "notice 1 '/tmp/tmpjy4dnudr/project-\\\\xff exceeds the checkpoint size limit.'",
+    "notice 2 'the workspace exceeds the checkpoint size limit.'"
+  ],
+  "unchanged_settings_on_returned_wheel": [
+    "checkpoint_max_bytes 0 rejected",
+    "checkpoint_timeout_seconds -1 rejected",
+    "checkpoint_timeout_seconds inf rejected",
+    "daemon wired 151 0.75"
+  ]
+}

@@ -1,6 +1,8 @@
 # Osimos
 
-Install `osimos-harness` to get the `osimos` command and its matching Memory Palace.
+For standalone chat, run `pipx install osimos-harness`, then `osimos init` and `osimos up`. Standalone Harness keeps conversations in its local journal.
+
+To add Memory later, stop Harness and inject the matching Memory version into the same environment with `pipx inject osimos-harness 'osimos-memory==VERSION'` (use the Harness version from `pipx list`). Run `osimos init --with-memory` for a local Palace or `osimos init --remote URL` for an existing one, then `osimos up`. Your conversations and settings stay in the same home.
 
 ## Local quickstart
 
@@ -8,7 +10,7 @@ Prerequisites: Python 3.12, [pipx](https://pipx.pypa.io/), and Docker Desktop
 or Colima. You do not need Git, a repository checkout, or Node.
 
 ```sh
-pipx install osimos-harness
+pipx install 'osimos-harness[memory]'
 osimos init
 osimos up
 ```
@@ -50,7 +52,11 @@ osimos init --remote https://YOUR-SPINE-SERVICE
 osimos up
 ```
 
-`init` uses an exported OpenRouter key or asks for it. Palace access is
+`init --remote` can open the memory screens without a model key. Use the
+same Palace and principal as your session hook. In Memory Palace, use
+Conversation to inspect a session or Follow Threads to resume the local view.
+To use chat, set `OPENROUTER_API_KEY` in the profile's private `env` file
+and restart Harness. Palace access is
 discovered through your signed-in Google Cloud account or supplied through
 the existing `SPINE_URL`/`SPINE_TOKEN` environment; it never asks for a third
 secret. `up` starts only the local daemon for a remote Palace. The private

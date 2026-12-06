@@ -1,0 +1,361 @@
+{
+  "harness_source": "e8a32b0922f8bf7eeea547e8fc792c0a82323672",
+  "memory_source": "fb48a0ac5ea142fc435bdd0cc8b8dc4e985d0399",
+  "walk": "Installed 0.1.998 wheels, isolated macOS home, local recorded model. Times cover submit through answer. Each final fixture includes a separate chat-and-file rewind control. Store size sums logical file lengths for the tested workspace only.",
+  "fixtures": {
+    "many": "100,000 one-byte files across 100 projects",
+    "empty": "100,000 empty directories across 100 projects",
+    "ignored": "100,000 small files matching *.cache",
+    "big": "256 random 1 MiB files across 16 directories",
+    "protected": "one chmod 000 subtree",
+    "protected-large": "one chmod 000 subtree and 5,000 readable files"
+  },
+  "gate_prior_build": {
+    "source": "Gate return 2, real model, 100,000 small files",
+    "main": {
+      "first_turn_s": 31,
+      "store": "7.7 MB"
+    },
+    "return_1": {
+      "first_turn_s": 6,
+      "store": "80 KB",
+      "folder_named_once": true
+    }
+  },
+  "main": {
+    "workspace": "big",
+    "turns": [
+      {
+        "thread": "large",
+        "seconds": 10.847,
+        "checkpoint": "0235c7c955216e7261094bec615489dbaf14d405",
+        "live": "Recorded answer.",
+        "saved": "Recorded answer.",
+        "notices": []
+      }
+    ],
+    "shadow_file_bytes": 268579501,
+    "git_object_files": 274
+  },
+  "return_1": {
+    "many": {
+      "workspace": "many",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.399,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/many exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/many exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.298,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.174,
+          "checkpoint": "1bdc31956d75ab810d635b66cef81d482794d11a",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27306,
+      "git_object_files": 0
+    },
+    "empty": {
+      "workspace": "empty",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 2.064,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the 2-second time limit expired.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the 2-second time limit expired."
+          ]
+        }
+      ],
+      "shadow_file_bytes": 27307,
+      "git_object_files": 0
+    },
+    "ignored": {
+      "workspace": "ignored",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 2.06,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the 2-second time limit expired.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the 2-second time limit expired."
+          ]
+        }
+      ],
+      "shadow_file_bytes": 27309,
+      "git_object_files": 0
+    },
+    "protected": {
+      "workspace": "protected",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.223,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because Git could not save the workspace.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because Git could not save the workspace."
+          ]
+        }
+      ],
+      "shadow_file_bytes": 27311,
+      "git_object_files": 0
+    },
+    "protected-large": {
+      "workspace": "protected-large",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.165,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because Git could not save the workspace.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because Git could not save the workspace."
+          ]
+        }
+      ],
+      "shadow_file_bytes": 27317,
+      "git_object_files": 0
+    }
+  },
+  "return_2": {
+    "many": {
+      "workspace": "many",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.443,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/many exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/many exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.251,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.134,
+          "checkpoint": "c8aeb38e274beee8f074c210a5387a496be5d4d7",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27306,
+      "git_object_files": 0
+    },
+    "big": {
+      "workspace": "big",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.159,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/big exceeds the checkpoint size limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/big exceeds the checkpoint size limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.095,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint size limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint size limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.132,
+          "checkpoint": "9e66a28c4289d64f0083d096ac5f537c6a5f705f",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27305,
+      "git_object_files": 0
+    },
+    "empty": {
+      "workspace": "empty",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.557,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/empty exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/empty exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.437,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.18,
+          "checkpoint": "a05027ce8edcbdbfde0953e0f70d9ce7c18a8b7f",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27307,
+      "git_object_files": 0
+    },
+    "ignored": {
+      "workspace": "ignored",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.505,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/ignored exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/ignored exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.326,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.151,
+          "checkpoint": "7b6202327b5bb41ecbb522d5f51b89d4890feac3",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27309,
+      "git_object_files": 0
+    },
+    "protected": {
+      "workspace": "protected",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.171,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/protected contains 1 unreadable entry.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/protected contains 1 unreadable entry."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.102,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace contains 1 unreadable entry.\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace contains 1 unreadable entry."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.138,
+          "checkpoint": "6459c01a05d2df4579f9bdf4b98e0d4b319976d5",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27311,
+      "git_object_files": 0
+    },
+    "protected-large": {
+      "workspace": "protected-large",
+      "turns": [
+        {
+          "thread": "large",
+          "seconds": 0.418,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because <scratch>/protected-large exceeds the checkpoint file-count limit (1 unreadable entry skipped).\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because <scratch>/protected-large exceeds the checkpoint file-count limit (1 unreadable entry skipped)."
+          ]
+        },
+        {
+          "thread": "large",
+          "seconds": 0.292,
+          "checkpoint": null,
+          "live": "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit (1 unreadable entry skipped).\n\nRecorded answer.",
+          "saved": "Recorded answer.",
+          "notices": [
+            "This turn has no rewind point because the workspace exceeds the checkpoint file-count limit (1 unreadable entry skipped)."
+          ]
+        },
+        {
+          "thread": "normal",
+          "seconds": 0.138,
+          "checkpoint": "87c6414fa188e627706c16a707eb59bd9c16bb50",
+          "live": "Recorded answer.",
+          "saved": "Recorded answer.",
+          "notices": []
+        }
+      ],
+      "shadow_file_bytes": 27317,
+      "git_object_files": 0
+    }
+  },
+  "tracked_100_MiB": {
+    "plain_new_ignore": "Returned code refused the oversized tracked file on Apple Git 2.54.0 and Linux Git 2.43.0. At 128 MiB it staged exactly 104857600 bytes and excluded an untracked sibling.",
+    "also_new_nested_git_repository": "Returned code accepted and stored the 104857600-byte blob at 64 MiB. The final installed wheel refused it, then staged exactly 104857600 bytes at 128 MiB and excluded the ignored sibling."
+  }
+}

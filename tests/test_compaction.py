@@ -18,8 +18,9 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.tools import Tool
 from pydantic_ai_harness.compaction import pin
-from spine.tokens import cl100k_token_count
 
+from harness import memory_installed
+from harness._shared.tokens import cl100k_token_count
 from harness.agent import HarnessAgent
 from harness.agent_runtime import PydanticAITurnRunner, _configure_compaction
 from harness.context_window import (
@@ -31,110 +32,21 @@ from harness.context_window import (
 from harness.extraction import ExtractionService
 from harness.model_policy import ThreadModelResolution
 from harness.pydantic_harness_adapter import CompactionPolicy
-from harness.spine_client import ExtractionResponse
 from harness.transcript import TranscriptJournal
 from tests.test_agent_runtime import RecordingEmitter, context, settings
 
-
-@pytest.mark.asyncio
-async def test_extraction_retries_a_label_that_exceeds_the_palace_limit():
-    """SPEC C.4 / F130: structured-output retry repairs the label before admission."""
-    calls = []
-
-    def extract(messages, info):
-        calls.append(messages)
-        return ModelResponse(
-            [
-                TextPart(
-                    json.dumps(
-                        {
-                            "working_summary": "Finish the notebook.",
-                            "open_loops": [],
-                            "candidates": [
-                                {
-                                    "label": "x" * 74 if len(calls) == 1 else "Notebook",
-                                    "body": "The notebook is copper.",
-                                    "kind": "fact",
-                                    "keywords": ["notebook", "copper"],
-                                }
-                            ],
-                        }
-                    )
-                )
-            ]
-        )
-
-    agent = HarnessAgent(settings(), model=FunctionModel(function=extract))
-    draft = await agent.extract_thread("One notebook fact.")
-    assert draft.candidates[0].label == "Notebook"
-    assert len(calls) == 2
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("corrected", [True, False])
-async def test_over_cap_fact_is_repaired_or_saved_within_the_cap(corrected):
-    """SPEC C.6 / v2.133 / SD-083: an over-cap fact goes back through the same prompt with the
-    owner's words, up to three rounds; then its shortest valid form is kept, never dropped."""
-    calls = []
-    receipts = []
-
-    def extract(messages, info):
-        calls.append(messages)
-        assert info.model_settings["temperature"] == 0
-        assert info.model_settings["openrouter_usage"] == {"include": True}
-        fact = {"label": "Notebook", "kind": "fact", "keywords": ["notebook", "copper"]}
-        if len(calls) == 1:
-            output = {
-                "working_summary": "Finish the notebook.",
-                "open_loops": [],
-                "candidates": [{**fact, "body": "copper " * 200}],
-            }
-        else:
-            prompt = messages[-1].parts[-1].content
-            assert prompt.startswith(
-                "This memory is too long; shorten one claim, split only independent claims."
-            )
-            body = "The notebook is copper." if corrected else "copper " * 200
-            output = {"candidates": [{**fact, "body": body}]}
-        return ModelResponse([TextPart(json.dumps(output))])
-
-    async def receipt(messages):
-        receipts.append(messages)
-
-    agent = HarnessAgent(settings(), model=FunctionModel(function=extract))
-    draft = await agent.extract_thread("One notebook fact.", on_result=receipt)
-    [candidate] = draft.candidates
-    if corrected:
-        assert candidate.body == "The notebook is copper."
-    else:
-        assert cl100k_token_count(candidate.body) <= 128
-        assert candidate.body.startswith("copper copper")
-    assert len(calls) == len(receipts) == (2 if corrected else 4)
+if memory_installed():
+    from spine.extraction.contracts import ConversationResult
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("strategy", ["truncate", "memories-then-drop", "human-and-final-only"])
+@pytest.mark.usefixtures("memory_package")
 async def test_real_runner_compacts_once_and_keeps_resumable_history(tmp_path, strategy):
     """SPEC D.2 153 / v2.133: triage removes old content without losing the next response; the
     default keeps the last share word for word and records the span beside its facts."""
     summaries = []
     requests = []
-
-    def summarize(messages, info):
-        summaries.append(messages)
-        return ModelResponse(
-            parts=[
-                TextPart(
-                    json.dumps(
-                        {
-                            "working_summary": "## Intent\nFinish the copper notebook.",
-                            "open_loops": ["Check the final page."],
-                            "candidates": [],
-                        }
-                    )
-                )
-            ]
-        )
 
     async def answer(messages, info):
         requests.append(messages)
@@ -144,10 +56,18 @@ async def test_real_runner_compacts_once_and_keeps_resumable_history(tmp_path, s
         async def notify_compaction(self, event_uid, thread_id, *, record=None):
             pass
 
-        async def create_extraction(self, request):
-            return ExtractionResponse(cards=[], duplicate_count=0)
+        async def conversation_extraction(self, segment):
+            summaries.append(segment)
+            return ConversationResult(
+                thread=segment.thread,
+                tail=segment.tail,
+                cards=[],
+                duplicate_count=0,
+                working_summary="## Intent\nFinish the copper notebook.",
+                open_loops=["Check the final page."],
+            )
 
-    model = FunctionModel(function=summarize, stream_function=answer)
+    model = FunctionModel(stream_function=answer)
     agent = HarnessAgent(settings(), model=model)
     deps = context()
     journal = TranscriptJournal(tmp_path / "journal")
@@ -319,7 +239,7 @@ async def test_a_sent_back_worker_cannot_write(tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_sub_agent_announces_its_start_and_each_tool_step_before_it_returns(tmp_path):
-    """SD-098 / A-093: nothing was announced while a sub-agent worked, so a run's profile could
+    """P2 / SD-098 / A-093: nothing was announced while a sub-agent worked, so a run's profile could
     not show it until it had returned. Its start, with the task, instructions and tools its
     first request carries, and each tool step reach the run's events before its return."""
     from harness.toolset import open_standard_toolset
@@ -616,6 +536,7 @@ async def test_query_result_over_its_share_is_refused_with_a_brief_head():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_admission", [False, True])
+@pytest.mark.usefixtures("memory_package")
 async def test_failure_keeps_the_correct_history_before_or_after_admission(
     tmp_path, fail_admission
 ):
@@ -641,10 +562,16 @@ async def test_failure_keeps_the_correct_history_before_or_after_admission(
         raise RuntimeError("provider stopped")
 
     class Palace:
-        async def create_extraction(self, request):
+        async def conversation_extraction(self, request):
             if fail_admission:
                 raise RuntimeError("queue unavailable")
-            return ExtractionResponse(cards=[], duplicate_count=0)
+            return ConversationResult(
+                thread=request.thread,
+                tail=request.tail,
+                cards=[],
+                duplicate_count=0,
+                working_summary="The notebook is nearly done.",
+            )
 
         async def notify_compaction(self, event_uid, thread_id, *, record=None):
             pass
@@ -693,6 +620,7 @@ async def test_failure_keeps_the_correct_history_before_or_after_admission(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fill(tmp_path):
     """SPEC D.2 153: manual controls are per-thread durable and work below the automatic line."""
 
@@ -721,8 +649,14 @@ async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fi
         )
 
     class Palace:
-        async def create_extraction(self, request):
-            return ExtractionResponse(cards=[], duplicate_count=0)
+        async def conversation_extraction(self, request):
+            return ConversationResult(
+                thread=request.thread,
+                tail=request.tail,
+                cards=[],
+                duplicate_count=0,
+                working_summary="The notebook is nearly done.",
+            )
 
         async def notify_compaction(self, event_uid, thread_id, *, record=None):
             pass
@@ -783,6 +717,7 @@ async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fi
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path):
     """SPEC D.2 177 / PLAN M6CP: model clarification cannot drop a plan before its answer."""
     from harness.pydantic_harness_adapter import MemoryCompaction, PlanCompactionQuestions
@@ -795,18 +730,27 @@ async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path
         async def notify_compaction(self, *args, **kwargs):
             pass
 
-    class Service:
-        _agent, _spine, _machine_id = Agent(), Palace(), "studio"
-
-        async def triage(self, thread_id, transcript, **kwargs):
-            assert "Keep the copper notebook" in transcript
-            from harness.extraction import ThreadEndResult
-
-            return ThreadEndResult(thread_id, "", "Keep the copper notebook.", [], [], 0, False)
+    class Service(ExtractionService):
+        async def submit(self, segment):
+            assert "Keep the copper notebook" in segment.clarification
+            return ConversationResult(
+                thread=segment.thread,
+                tail=segment.tail,
+                working_summary="Keep the copper notebook.",
+                cards=[],
+                duplicate_count=0,
+            )
 
     deps = context()
-    service = Service()
-    service._journal = TranscriptJournal(tmp_path)
+    agent = Agent()
+    agent.memory_max_tokens = 128
+    service = Service(
+        journal=TranscriptJournal(tmp_path),
+        agent=agent,
+        spine=Palace(),
+        machine_id="studio",
+        principal_id="owner",
+    )
     history = [
         ModelRequest([UserPromptPart("Plan the notebook.")]),
         ModelResponse([TextPart("copper " * 1000)]),
@@ -841,14 +785,13 @@ async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_compaction_memories_are_born_in_the_folders_their_facts_were_worked(tmp_path):
     """ADR-010 (SD-072): at compaction each memory carries the folder the agent stood in for
     the messages it came from — read from each request's workspace context, or a restored
     turn's stamp — never the one folder the thread happens to be in at compaction time."""
-    import re
 
     from harness.progressive_prompt import render_workspace_context
-    from harness.spine_client import SearchResponse
     from harness.toolset import AgentLocation
 
     root = tmp_path / "repo"
@@ -861,28 +804,6 @@ async def test_compaction_memories_are_born_in_the_folders_their_facts_were_work
             AgentLocation("agent-1", "machine-1", "session-1", root, folder, False)
         )
 
-    def summarize(messages, info):
-        prompt = messages[-1].parts[-1].content
-        if prompt.startswith("Candidate:"):
-            return ModelResponse(parts=[TextPart('{"verdict": "new", "target_ids": []}')])
-
-        def fact(label, said):
-            source = re.search(r"\[(m\d+)\]\nUser: " + said, prompt).group(1)
-            keywords = ["build", label.lower()]
-            return {"label": label, "body": said, "kind": "fact", "keywords": keywords,
-                    "source_message_ids": [source]}  # fmt: skip
-
-        draft = {
-            "working_summary": "## Intent\nFinish the notebook.",
-            "open_loops": [],
-            "candidates": [
-                fact("Lib", "The lib uses cffi."),
-                fact("Web", "The web build uses Vite."),
-                fact("Docs", "The docs build uses mkdocs."),
-            ],
-        }
-        return ModelResponse(parts=[TextPart(json.dumps(draft))])
-
     async def answer(messages, info):
         yield "Noted."
 
@@ -893,21 +814,13 @@ async def test_compaction_memories_are_born_in_the_folders_their_facts_were_work
         async def notify_compaction(self, event_uid, thread_id, *, record=None):
             pass
 
-        async def search(self, request):
-            return SearchResponse(results=[])
-
-        async def create_extraction(self, request):
+        async def conversation_extraction(self, request):
             self.requests.append(request)
-            return ExtractionResponse(
-                cards=[],
-                duplicate_count=0,
-                outcomes=[
-                    {"candidate_id": key, "status": "refused", "reason": "fixture refusal"}
-                    for key in request.candidate_ids
-                ],
+            return ConversationResult(
+                thread=request.thread, tail=request.tail, cards=[], duplicate_count=0
             )
 
-    model = FunctionModel(function=summarize, stream_function=answer)
+    model = FunctionModel(stream_function=answer)
     agent = HarnessAgent(settings(), model=model)
     deps = context()
     journal = TranscriptJournal(tmp_path / "journal")
@@ -954,7 +867,374 @@ async def test_compaction_memories_are_born_in_the_folders_their_facts_were_work
     )
 
     assert outcome.stop_reason.value == "end_turn", outcome.error_message
-    assert [
-        (request.origin_location, [candidate.label for candidate in request.candidates])
-        for request in palace.requests
-    ] == [(str(lib), ["Lib"]), (str(web), ["Web"]), (str(docs), ["Docs"])]
+    [request] = palace.requests
+    assert [(m.id, m.location) for m in request.messages if m.id in {"m0", "m2", "m4"}] == [
+        ("m0", str(lib)),
+        ("m2", str(web)),
+        ("m4", str(docs)),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
+async def test_timed_out_memory_still_cuts_and_queues_dropped_messages(tmp_path):
+    """A-079 preserves the dropped messages for later review while the turn continues."""
+    from harness.envelope import EnvelopeFactory
+    from harness.memory_outbox import MemoryOutbox
+    from harness.spine_client import SpineTimeoutError
+
+    class Offline:
+        async def conversation_extraction(self, request):
+            raise SpineTimeoutError
+
+        async def notify_compaction(self, *args, **kwargs):
+            raise SpineTimeoutError
+
+    async def answer(messages, info):
+        yield "Still working."
+
+    agent = HarnessAgent(settings(), model=FunctionModel(stream_function=answer))
+    deps = context()
+    journal = TranscriptJournal(tmp_path / "journal")
+    journal.append_thread_context(str(deps.thread_id), "project-1")
+    outbox = MemoryOutbox(tmp_path / "outbox", ids=EnvelopeFactory(machine_id="mac"))
+    service = ExtractionService(
+        agent=agent,
+        journal=journal,
+        spine=Offline(),
+        principal_id="owner",
+        machine_id="mac",
+        outbox=outbox,
+    )
+    runner = PydanticAITurnRunner(agent, lambda _: deps, extraction=service)
+    history = tuple(
+        message
+        for i in range(10)
+        for message in (
+            ModelRequest([UserPromptPart(f"Page {i}: " + "detail " * 150)]),
+            ModelResponse([TextPart("Checked.")]),
+        )
+    )
+    emit = RecordingEmitter()
+    outcome = await runner.run(
+        thread_id=str(deps.thread_id),
+        prompt="Continue.",
+        message_history=history,
+        emit=emit,
+        model_resolution=ThreadModelResolution(
+            model=settings().chat_model, context_tokens=1000, policy="pinned"
+        ),
+    )
+    assert outcome.assistant_text == "Still working.", outcome.error_message
+    assert len(outcome.message_history) < len(history)
+    [record] = journal.compaction_records(str(deps.thread_id))
+    [queued] = outbox.waiting()
+    segment = queued.payload["segment"]
+    assert segment["reason"] == "compaction"
+    assert {m["id"] for m in segment["messages"]} == {
+        r["id"] for r in record["span"] if not r["kept"]
+    }
+    assert record["extraction_deferred"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["all_kept", "equal_messages", "key", "replay", "old_adapter"])
+@pytest.mark.usefixtures("memory_package")
+async def test_offline_cut_tracks_positions_configuration_and_replay(tmp_path, monkeypatch, case):
+    """A-079 and A-033 preserve the exact dropped span and resolve its review after reconnection."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+
+    import httpx
+    from pydantic_ai.usage import RunUsage
+
+    import harness.spine_client as client_module
+    from harness.envelope import EnvelopeFactory
+    from harness.memory_outbox import MemoryOutbox
+    from harness.pydantic_harness_adapter import MemoryCompaction, SlidingWindowCompaction
+    from harness.spine_client import SpineClient
+
+    monkeypatch.setattr(client_module, "_RETRY_DELAYS", ())
+
+    def unavailable(req):
+        if case == "key":
+            return httpx.Response(
+                503,
+                json=dict(
+                    type="about:blank",
+                    status=503,
+                    title="Service Unavailable",
+                    detail="Memory extraction needs SPINE_OPENAI_API_KEY.",
+                ),
+            )
+        raise httpx.ReadTimeout("timeout", request=req)
+
+    journal = TranscriptJournal(tmp_path / "journal")
+    deps = context()
+    thread = str(deps.thread_id)
+    journal.append_thread_context(thread, "project")
+    outbox = MemoryOutbox(tmp_path / "outbox", ids=EnvelopeFactory(machine_id="mac"))
+    emitter = RecordingEmitter()
+    args = dict(
+        agent=HarnessAgent(settings(), model=FunctionModel(lambda *_: None)),
+        journal=journal,
+        principal_id="owner",
+        machine_id="mac",
+        outbox=None if case == "all_kept" else outbox,
+    )
+    first = ModelRequest([UserPromptPart("An old passage. " * 100)])
+    history = [
+        first,
+        ModelResponse([TextPart("Checked.")]),
+        deepcopy(first),
+        ModelResponse([TextPart("Done.")]),
+    ]
+
+    async def fallback(self, messages, ctx):
+        return messages if case == "all_kept" else messages[2:]
+
+    monkeypatch.setattr(SlidingWindowCompaction, "compact", fallback)
+    async with SpineClient(
+        "http://fixture", "test", transport=httpx.MockTransport(unavailable)
+    ) as client:
+        service = ExtractionService(spine=client, **args)
+        if case == "key":
+            journal.append_message(
+                thread, dict(message_id="u", role="user", content="Archive me."), parent_id=None
+            )
+            from harness.spine_client import SpineClientError
+
+            with pytest.raises(SpineClientError, match="Memory's model key is not set"):
+                await service.archive(deps.thread_id)
+            assert journal.extracted_tail(thread) is None
+        cut = MemoryCompaction(service, emitter)
+        result = await cut.manual(
+            history, model=FunctionModel(lambda *_: None), deps=deps, usage=RunUsage()
+        )
+    if case == "all_kept":
+        assert result == history and not outbox.waiting() and not journal.compaction_records(thread)
+        assert not any(e["event_kind"].startswith("compaction_") for e in emitter.events)
+        return
+    [record] = journal.compaction_records(thread)
+    if case == "key":
+        assert result == history[2:] and not outbox.waiting() and not record["extraction_deferred"]
+        assert "Memory's model key is not set" in record["extraction_error"]
+        return
+    [item] = outbox.waiting()
+    if case == "equal_messages":
+        assert [m["id"] for m in item.payload["segment"]["messages"]] == ["m0", "m1"]
+        assert [r["kept"] for r in record["span"]] == [False, False, True, True]
+        return
+    from unittest.mock import AsyncMock
+
+    facts = [
+        dict(
+            label="Paper",
+            body="The book uses paper.",
+            source_message_ids=["m0"],
+            outcome=dict(status="admitted"),
+        )
+    ]
+
+    if case == "old_adapter":
+        facts[0]["outcome"]["memory_id"] = str(deps.thread_id)
+
+    async def submit(segment):
+        assert segment.reason == "compaction"
+        return ConversationResult(
+            thread=thread, tail=segment.tail, cards=[], duplicate_count=0, facts=facts
+        )
+
+    notices = []
+
+    async def old_notice(event_uid, thread_id):
+        notices.append((event_uid, thread_id))
+
+    async def notice(event_uid, thread_id, *, record):
+        notices.append((event_uid, thread_id))
+        assert record["facts"] == []
+
+    online = SimpleNamespace(
+        conversation_extraction=submit,
+        notify_compaction=old_notice if case == "old_adapter" else notice,
+    )
+    if case != "old_adapter":
+        online.compaction_policy = AsyncMock()
+    replay = ExtractionService(spine=online, **args)
+
+    async def deliver(entry):
+        await replay.replay(entry.payload)
+
+    assert await outbox.flush(deliver) == 1
+    assert await outbox.flush(deliver) == 0
+    assert notices == [(item.payload["event_uid"], deps.thread_id)]
+    [record] = journal.compaction_records(thread)
+    assert record["facts"] == facts and not record["extraction_deferred"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replay_failure", ["refused", "key", "notice", "empty"])
+@pytest.mark.usefixtures("memory_package")
+async def test_compaction_waits_for_changed_settings_and_finishes_the_turn(
+    tmp_path, monkeypatch, replay_failure
+):
+    """A-079 and A-033 keep a successful cut usable while deferred review waits for settings."""
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    import harness.pydantic_harness_adapter as adapter
+    import harness.spine_client as client_module
+    from harness.envelope import EnvelopeFactory
+    from harness.memory_outbox import MemoryOutbox
+    from harness.spine_client import SpineClient
+
+    monkeypatch.setattr(client_module, "_RETRY_DELAYS", ())
+    deps = context()
+    thread = str(deps.thread_id)
+    journal = TranscriptJournal(tmp_path / "journal")
+    journal.append_thread_context(thread, "project")
+    box = MemoryOutbox(tmp_path / "box", ids=EnvelopeFactory(machine_id="mac"))
+    history = tuple(
+        msg
+        for i in range(10)
+        for msg in (
+            ModelRequest([UserPromptPart(f"Grid {i}. " + "detail " * 100)]),
+            ModelResponse([TextPart("Ready.")]),
+        )
+    )
+    if replay_failure == "empty":
+        monkeypatch.setattr(
+            adapter,
+            "_format_messages",
+            lambda messages: "Ready." if messages[-1] is history[-1] else "",
+        )
+    attempts = []
+    notifications = []
+    version = "v1"
+    reason = "Memory's extractor model was refused by the provider."
+
+    def respond(req):
+        if req.url.path.endswith("/configuration"):
+            return httpx.Response(200, json={"version": version})
+        if req.url.path.endswith("/compactions"):
+            notifications.append(req)
+            assert not journal.compaction_records(thread)[0]["extraction_deferred"]
+            return httpx.Response(
+                403, json=dict(status=403, title="Forbidden", detail="Only the owner can notify.")
+            )
+        attempts.append(req)
+        if len(attempts) == 1 and replay_failure != "refused":
+            raise httpx.ReadTimeout("offline", request=req)
+        if version == "v1" and replay_failure in ("refused", "key"):
+            return httpx.Response(
+                503,
+                json=dict(
+                    status=503,
+                    title="Unavailable",
+                    detail=reason
+                    if replay_failure == "refused"
+                    else "Memory extraction needs SPINE_OPENAI_API_KEY.",
+                ),
+                headers={"X-Extractor-Configuration": version},
+            )
+        return httpx.Response(
+            200,
+            json=dict(
+                thread=thread,
+                tail=RecordingEmitter().run_id,
+                cards=[],
+                duplicate_count=0,
+                model="configured",
+                fallback_from="selected",
+                facts=[dict(body="Grid paper.", outcome={"status": "admitted"})],
+            ),
+        )
+
+    async with SpineClient(
+        "http://fixture", "test", transport=httpx.MockTransport(respond)
+    ) as client:
+        client.on_busy = AsyncMock()
+        agent = HarnessAgent(settings(), model=FunctionModel(lambda *_: None))
+        service = ExtractionService(
+            journal=journal,
+            outbox=box,
+            agent=agent,
+            spine=client,
+            principal_id="owner",
+            machine_id="mac",
+        )
+        runner = PydanticAITurnRunner(agent, lambda _: deps, extraction=service)
+        outcome = await runner.run(
+            thread_id=thread, prompt="/compact", message_history=history, emit=RecordingEmitter()
+        )
+        assert outcome.stop_reason.value == "end_turn" and not outcome.error_message
+        client.on_busy.assert_not_awaited()
+        if replay_failure == "empty":
+            assert not notifications and not box.waiting()
+            return
+        if replay_failure == "refused":
+            assert reason in journal.compaction_records(thread)[0]["extraction_error"]
+
+        async def deliver(item):
+            await service.replay(item.payload)
+
+        if replay_failure in ("key", "refused"):
+            assert await box.flush(deliver) == 0
+            n = len(attempts)
+            assert await box.flush(deliver) == 0 and len(attempts) == n
+            [record] = journal.compaction_records(thread)
+            assert (
+                record["extraction_deferred"]
+                and ("key" if replay_failure == "key" else "refused") in record["extraction_error"]
+            )
+            version = "v2"
+        assert await box.flush(deliver) == 1 and len(notifications) == 1
+        [done] = journal.compaction_records(thread)
+        assert (done["model"], done["fallback_from"]) == ("configured", "selected")
+        assert (
+            done["facts"] and not done["extraction_deferred"] and not done.get("extraction_error")
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
+async def test_direct_manual_compaction_sends_the_home_summary_to_memory(tmp_path):
+    """P2 / SD-177: standalone compaction uses the selected home’s prompt."""
+    from pydantic_ai.usage import RunUsage
+
+    from harness.agent_prompts import PROMPTS, HomePrompts
+    from harness.pydantic_harness_adapter import MemoryCompaction
+
+    observed = []
+
+    class Palace:
+        async def conversation_extraction(self, request):
+            observed.append(request.fallback_instructions)
+            return ConversationResult(
+                thread=request.thread, tail=request.tail, cards=[], duplicate_count=0
+            )
+
+        async def notify_compaction(self, *args, **kwargs):
+            pass
+
+    deps = context()
+    model = FunctionModel(lambda *_: ModelResponse([TextPart("fixture")]))
+    service = ExtractionService(
+        journal=TranscriptJournal(tmp_path / "journal"),
+        agent=HarnessAgent(settings(osimos_home=tmp_path), model=model),
+        spine=Palace(),
+        principal_id="local",
+        machine_id="walk",
+    )
+    service._journal.append_thread_context(str(deps.thread_id), "test-project")
+    compactor = MemoryCompaction(service, RecordingEmitter(), window=2048)
+    prompt = PROMPTS["compaction.summary"]
+    HomePrompts(tmp_path).save(prompt, "Extract dates from {messages}.", prompt.digest)
+    history = [
+        ModelRequest([UserPromptPart("Notes " * 100)]),
+        ModelResponse([TextPart("Done " * 60)]),
+        ModelRequest([UserPromptPart("Next")]),
+    ]
+    await compactor.manual(history, model=model, deps=deps, usage=RunUsage())
+    assert observed == ["Extract dates from {messages}."]

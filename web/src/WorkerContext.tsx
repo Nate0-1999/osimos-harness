@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { useEffect, useState } from 'react'
 import { ContextBars } from './ContextBars'
 import type { JsonValue, MemoryFeatures } from './protocol'
@@ -30,7 +31,7 @@ export function WorkerContext({ symphonyId, attemptId }: { symphonyId: string; a
         const data = value as unknown as { workers: Worker[] }
         setWorkers(data.workers.filter((worker) => worker.attempt_id === attemptId))
         setStatus((current) => current === 'Waiting for worker context…'
-          ? 'Memory changes apply at the next model request.' : current)
+          ? (memoryAvailable ? 'Memory changes apply at the next model request.' : '') : current)
       }).catch((error: unknown) => { if (active) setStatus(failureMessage(error, 'Worker context could not be loaded. Wait for the next refresh or reload.')) })
     void refresh()
     const timer = globalThis.setInterval(() => void refresh(), 2000)
@@ -51,7 +52,7 @@ export function WorkerContext({ symphonyId, attemptId }: { symphonyId: string; a
     {workers.map((worker) => <details key={worker.worker_id} open={worker.stage === 'completion'}>
       <summary>{worker.stage} · {worker.state} · {worker.agent_id}</summary>
       <ContextBars workerSnapshot={worker.observation} />
-      <h4>Injected memories</h4>
+      {memoryAvailable && <><h4>Injected memories</h4>
       {worker.injection?.injected.map((card) => <MemoryCard key={card.memory_id} memoryId={card.memory_id} label={card.label}
         body={card.body} score={card.score} pin={card.pin} features={card.features} tone="injected"
         actions={<Button action="remove" iconOnly className="memory-card__remove" type="button" aria-label={`Pop off ${card.label}`}
@@ -63,6 +64,7 @@ export function WorkerContext({ symphonyId, attemptId }: { symphonyId: string; a
         actions={<Button action="add" iconOnly variant="primary" className="memory-card__add" type="button" aria-label={`Add ${card.label}`}
           data-tooltip="Add" data-tooltip-detail="Bring this memory into the worker's next request."
           disabled={worker.state !== 'running'} onClick={() => void select(worker, card, true)} />} />)}
+      </>}
     </details>)}
   </section>
 }

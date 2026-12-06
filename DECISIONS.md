@@ -4683,6 +4683,33 @@ until the ban is lifted. Established conversations retain their model. The setti
 when the pick changed separately from the catalog date used for a saved pick. In the six
 retained observations the elbow picked six different models. Report 336 records the walk.
 
+## M8CK — Bound the checkpoint before a turn [P2, ADR-016]
+
+Allow 64 MiB of Git-visible file data, 4,096 inspected directory entries and two seconds for capture,
+including Git filters. Empty directories and ignored names consume the inspection budget.
+If accessible entries fit but part of the workspace cannot be read, skip the incomplete rewind point.
+Only a complete operation publishes its shadow index. An explicit rewind still saves the abandoned work in full.
+
+## M8MS4 — Inspect another conversation's memory [P2]
+
+SD-175 and SD-177. The memory screens share a conversation pick. Follow Threads restores spatial selection. A remote viewer keeps its model key optional and its local transcript restore accepts Harness conversations. A completed Harness answer carries the source batches of its delivered memory block in the ordinary transcript backup.
+
+The conversation graph includes memories delivered, cited or added back across its turns. Where delivery is unknown, a selected card counts as context only while its outcome supports selection. A confirmed delivery remains visible after a historical correction. Selecting an empty conversation sends an empty graph filter. [A-035]
+
+## M8MS5 — Keep the words a person chose [P2]
+
+SD-176–178. A run reads the home prompt edits once. Structured agents keep their instructions in the original position ahead of the generated schema. Settings compares an edit with the shipped wording and confirms before restoring it.
+
+## M8MS6 — Run Harness on its own [P4.1]
+
+The bare wheel starts chat with a local journal. The `memory` extra pins the matching Memory release. An existing Palace profile requires that wheel before startup can migrate or write the home. The daemon owns the capability that selects Memory workers, prompts and screens. [SD-178]
+
+When the Memory package is installed, Harness uses Memory’s portable modules directly so exceptions and typed values cross the package boundary intact. Standalone Harness uses byte-identical private copies of those six modules. [P4.1]
+
+## M8MS7 — Deliver the person's original text [P2]
+
+The command sends its text, origin and save-anyway choice to Memory. A failed connection can queue that request. The outbox records when delivery starts so a lost reply or a restart cannot reinforce the same fact twice. Settings offers an existing home prompt edit to Memory before first display or use.
+
 ## M8FC — No tool reads the owner's keys or sign-ins, on either host [P4.2]
 
 SD-157, ADR-015, F217, Decisions 078 and 079. One list feeds Seatbelt and bubblewrap: the env

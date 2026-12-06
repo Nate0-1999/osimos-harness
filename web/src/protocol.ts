@@ -1214,6 +1214,9 @@ function parseRunDelta(value: unknown): RunDeltaPayload | null {
     (value.kind === 'text' || value.kind === 'thinking') &&
     typeof value.text === 'string'
   ) {
+    if (value.kind === 'text' && isJsonObject(value.event) && value.event.event_kind === 'checkpoint_skipped') {
+      return { run_id: value.run_id, kind: 'event', event: value.event }
+    }
     return { run_id: value.run_id, kind: value.kind, text: value.text }
   }
   if (

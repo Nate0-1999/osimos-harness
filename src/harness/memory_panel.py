@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
-from spine.tokens import cl100k_token_count
-
+from harness._shared.tokens import cl100k_token_count
 from harness.envelope import (
     Envelope,
     EnvelopeFactory,
@@ -91,7 +90,6 @@ class ThreadMemorySnapshot:
     confirmed_memory_ids: frozenset[UUID]
     near_miss_ids: frozenset[UUID]
     event_sources: Mapping[UUID, UUID]
-    memory_bodies: Mapping[UUID, str]
     memory_allocation: MemoryAllocation
     from_local_copy: bool = False
 
@@ -119,7 +117,6 @@ class _ThreadMemoryState:
             confirmed_memory_ids=frozenset(self.confirmed_memory_ids),
             near_miss_ids=frozenset(self.near_miss_ids),
             event_sources=dict(self.event_sources),
-            memory_bodies=dict(self.memory_bodies),
             memory_allocation=self._allocation(),
             from_local_copy=self.from_local_copy,
         )
@@ -512,6 +509,7 @@ class MemoryPanelController:
                     else:
                         response = await self._spine.submit_feedback(
                             FeedbackRequest(
+                                principal_id=self._principal_id,
                                 injection_id=source,
                                 memory_id=payload.memory_id,
                                 signal=FeedbackSignal.MID_THREAD_ADDED,
@@ -569,6 +567,7 @@ class MemoryPanelController:
                         raise ValueError("context member has no injection event source")
                     response = await self._spine.submit_feedback(
                         FeedbackRequest(
+                            principal_id=self._principal_id,
                             injection_id=source,
                             memory_id=payload.memory_id,
                             signal=FeedbackSignal.MID_THREAD_REMOVED,

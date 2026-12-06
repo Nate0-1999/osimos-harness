@@ -21,6 +21,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.settings import ModelSettings
 
+from harness._shared.model_policy import filter_supported_parameters
 from harness.config import HarnessSettings
 from harness.model_policy import (
     ModelCatalog,
@@ -535,11 +536,7 @@ def _common_request_settings(resolution: ThreadModelResolution) -> ModelSettings
         settings["top_k"] = parameters.top_k
     if parameters.max_tokens is not None:
         settings["max_tokens"] = parameters.max_tokens
-    if resolution.supported_parameters is not None:
-        settings = {
-            key: value for key, value in settings.items() if key in resolution.supported_parameters
-        }
-    return settings
+    return filter_supported_parameters(settings, resolution.supported_parameters)
 
 
 def _required_key(value: str | None, name: str) -> str:

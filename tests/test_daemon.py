@@ -1429,7 +1429,6 @@ def test_restore_preview_discards_candidate_and_refuses_cloud(
         spine_token="fixture-token",
         principal_id="fixture",
         machine_id="fixture",
-        extraction_idle_hours=None,
     )
     prepared = PreparedRestore(
         "restore-fixture",
@@ -2056,6 +2055,7 @@ def test_dev_panel_remove_updates_shared_context_for_the_next_model_call(
 
     assert spine.feedback_requests == [
         FeedbackRequest(
+            principal_id="principal-test",
             injection_id=UUID(INJECTION_ID),
             memory_id=spine.first_id,
             signal=FeedbackSignal.MID_THREAD_REMOVED,

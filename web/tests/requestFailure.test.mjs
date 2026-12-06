@@ -37,3 +37,14 @@ test('the local-copy clock and a joined authored notice retain their wording', (
     'Damaged conversation. Restore its journal from a verified backup.',
   ]) assert.equal(serverMessage(sentence, 'The request failed. Try again.'), sentence)
 })
+
+/** A-021 and A-033 preserve the specific remedy in settings and archive. */
+test('unreadable Memory roles and a missing model key retain their authored messages', async () => {
+  for (const role of ['Curator', 'Extractor']) {
+    const message = role + ' settings are unavailable from this Palace.'
+    assert.equal(serverMessage(message, 'A model policy could not be loaded.'), message)
+  }
+  const detail = "Memory's model key is not set. Set SPINE_OPENAI_API_KEY in Memory."
+  const error = await responseFailure(new Response(JSON.stringify({detail}), {status: 503}))
+  assert.equal(failureMessage(error, 'Archive failed.'), detail)
+})

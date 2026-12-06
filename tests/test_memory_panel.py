@@ -298,6 +298,7 @@ async def test_trace_adds_only_unused_near_misses_and_locks_the_next_context(vet
     added = await handle(panel, MemoryPanelAddPayload(action="add", memory_id=MEMORY_A))
     assert added.payload.result == "added"
     assert spine.feedback_requests[0].signal == FeedbackSignal.MID_THREAD_ADDED
+    assert spine.feedback_requests[0].principal_id == "principal-1"
     snapshot = contexts.snapshot(THREAD_ID)
     assert snapshot.confirmed_memory_ids == frozenset({MEMORY_A})
     assert snapshot.near_miss_ids == frozenset()
@@ -373,6 +374,7 @@ async def test_remove_uses_server_injection_then_rebinds_exact_block_and_exclusi
 
     assert spine.feedback_requests == [
         FeedbackRequest(
+            principal_id="principal-1",
             injection_id=INJECTION_ID,
             memory_id=MEMORY_A,
             signal=FeedbackSignal.MID_THREAD_REMOVED,
@@ -394,6 +396,7 @@ async def test_remove_uses_server_injection_then_rebinds_exact_block_and_exclusi
         MemoryPanelAddPayload(action="add", memory_id=MEMORY_A),
     )
     assert spine.feedback_requests[-1] == FeedbackRequest(
+        principal_id="principal-1",
         injection_id=INJECTION_ID,
         memory_id=MEMORY_A,
         signal=FeedbackSignal.MID_THREAD_ADDED,

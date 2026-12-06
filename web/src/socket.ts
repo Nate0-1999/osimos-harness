@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { failureMessage } from './requestFailure'
 import {
   createBrowserEnvelope,
@@ -430,6 +431,7 @@ export class HarnessSocketClient {
   }
 
   refreshMemoryPanelIfIdle(): void {
+    if (!memoryAvailable) return
     const runtime = selectedRuntime(useHarnessStore.getState())
     // WALL Palace writes / C.6: a refresh must not replace a pending decision's response.
     if (

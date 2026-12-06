@@ -27,6 +27,9 @@ async def test_supervisor_passes_only_native_session_and_private_runtime_setting
             "T3CODE_LAN",
             "T3CODE_TAILSCALE_SERVE",
             "T3CODE_TELEMETRY_ENABLED",
+            "T3CODE_OTEL_SDK_DISABLED",
+            "T3CODE_POSTHOG_HOST",
+            "DO_NOT_TRACK",
             "T3CODE_LOG_WS_EVENTS",
             "T3CODE_CODEX_PROBE_TIMEOUT_MS",
             "T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD",
@@ -113,7 +116,11 @@ async def test_terminal_archives_only_the_bound_codex_thread(
                     for pid, nid in (("other-provider", "unrelated"), ("provider", "bound-native"))
                 ],
                 "runs": runs,
-                "messages": [],
+                "messages": [
+                    {"role": "assistant", "id": "a1", "runId": "later-run", "text": "Native answer"}
+                ]
+                if len(messages) == 2
+                else [],
                 "runtimeRequests": [],
             }
         assert method == "orchestration.dispatchCommand"
@@ -179,6 +186,7 @@ async def test_terminal_archives_only_the_bound_codex_thread(
     assert (await runner.run(**args)).stop_reason.value == "cancelled"
     outcome = await runner.run(**args)
     assert outcome.stop_reason.value == reason
+    assert outcome.assistant_text == ("Native answer" if later_status == "completed" else None)
     assert outcome.error_message == (
         "The native turn failed." if later_status == "failed" else None
     )
@@ -258,12 +266,24 @@ async def test_native_stream_emits_partial_words_and_declines_once():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_subscription_answer_preserves_owner_text_in_stream_and_journal(tmp_path):
     """A-095: source identity stays private while code and user-supplied addresses round-trip."""
     from unittest.mock import AsyncMock
 
-    from test_run_loop import Ids, RecordingResolver, Sink, _wait_for_done_count, factory, ulid
+    from test_memory_gate import THREAD_ID, RecordingSpine, context_factory, final_block
+    from test_run_loop import (
+        Ids,
+        RecordingResolver,
+        Sink,
+        _wait_for_done_count,
+        _wait_for_type_count,
+        factory,
+        ulid,
+    )
 
+    from harness.envelope import GateCommitPayload, MessageType
+    from harness.memory_gate import MemoryGateTurnRunner
     from harness.model_policy import ThreadModelResolution
     from harness.run_loop import RunLoop
     from harness.t3_turn import SubscriptionTurns
@@ -314,15 +334,37 @@ async def test_subscription_answer_preserves_owner_text_in_stream_and_journal(tm
         context_tokens=8192,
     )
     journal = TranscriptJournal(tmp_path / "transcripts")
+    spine = RecordingSpine()
+    card = spine.prepare_response.near_misses[0]
+    spine.prepare_response = spine.prepare_response.model_copy(
+        update={"injected": [card], "near_misses": []}
+    )
+    spine.commit_response = spine.commit_response.model_copy(
+        update={"final_block": final_block(card)}
+    )
     loop = RunLoop(
-        SubscriptionTurns(None, server, journal),
+        MemoryGateTurnRunner(
+            SubscriptionTurns(None, server, journal),
+            spine,
+            context_factory(spine),
+            model_context_tokens=8192,
+        ),
         factory(Ids()),
-        model_resolver=RecordingResolver({"thread-1": resolution}),
+        model_resolver=RecordingResolver({THREAD_ID: resolution}),
         transcript_journal=journal,
     )
     sink = Sink()
     try:
-        await loop.submit(thread_id="thread-1", prompt_id=ulid(1), prompt=answer, sink=sink)
+        await loop.submit(thread_id=THREAD_ID, prompt_id=ulid(1), prompt=answer, sink=sink)
+        await _wait_for_type_count(sink, MessageType.GATE_OPEN, 1)
+        gate = next(m.payload for m in sink.messages if m.type == MessageType.GATE_OPEN)
+        await loop.commit_gate(
+            thread_id=THREAD_ID,
+            decision=GateCommitPayload(
+                run_id=gate.run_id, injection_id=gate.injection_id, removed=[], added_back=[]
+            ),
+            sink=sink,
+        )
         await _wait_for_done_count(sink, 1)
     finally:
         await loop.close()
@@ -330,8 +372,10 @@ async def test_subscription_answer_preserves_owner_text_in_stream_and_journal(tm
         m.payload.text for m in sink.messages if getattr(m.payload, "kind", None) == "text"
     )
     assert text == "Codex controls its own actions outside Osimos’s fence.\n\n" + answer
-    assert journal.read_messages("thread-1")[-1]["content"] == text
-    binding = journal.subscription_binding("thread-1")
+    assert card.body in client.launch.await_args.args[3]
+    assert spine.answer_requests == [(gate.injection_id, [card.memory_id], answer)]
+    assert journal.read_messages(THREAD_ID)[-1]["content"] == text
+    binding = journal.subscription_binding(THREAD_ID)
     assert binding and binding["source"].endswith("/test-model")
     project = next(
         args.args[1] for args in client.call.await_args_list if args.args[0] == "projects.mutate"

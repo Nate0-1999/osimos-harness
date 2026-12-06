@@ -7,7 +7,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
@@ -15,7 +15,8 @@ import httpx
 from harness.envelope import StopReason
 from harness.t3_client import TERMINAL, T3Client, T3Error, new_id
 from harness.t3_front_session import FrontSession
-from harness.t3_server import T3Server
+from harness.t3_passthrough import T3PassThrough
+from harness.t3_server import T3Preparing, T3Server
 
 BROWSER_SCOPES = (
     "orchestration:read orchestration:operate terminal:read terminal:operate "
@@ -39,6 +40,9 @@ class FrontServer(T3Server):
         self.directory = None
         self.connections = set()
         self.sync = None
+        self.syncing = asyncio.Lock()
+        self.through = T3PassThrough()
+        self.last_prompt = None
 
     def _settings(self):
         # The entire inventory at the pin. No native binary discovery on this server.
@@ -68,6 +72,10 @@ class FrontServer(T3Server):
         }
 
     async def _start(self):
+        if self.sync is not None:
+            self.sync.cancel()
+            await asyncio.gather(self.sync, return_exceptions=True)
+            self.sync = None
         if self.listener is None:
             self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
             # macOS sockaddr_un has a 104-byte path, including the terminator.
@@ -94,7 +102,7 @@ class FrontServer(T3Server):
         await client.authenticate(code, scopes=" ".join([*BROWSER_SCOPES, "access:write"]))
         return client
 
-    async def browser_url(self):
+    async def browser_url(self, origin=None, route="/"):
         client = await self.client()
         config = await client.call("server.getConfig", {})
         enabled = [row["instanceId"] for row in config["providers"] if row["enabled"]]
@@ -111,7 +119,61 @@ class FrontServer(T3Server):
             )
         if response.status_code != 200:
             raise T3Error("T3 could not pair the conversation window.")
-        return client.origin + "/#" + urlencode({"token": response.json()["credential"]})
+        return (
+            (origin or client.origin)
+            + route
+            + "#"
+            + urlencode({"token": response.json()["credential"]})
+        )
+
+    async def frame(self, page, thread, paired, picked=False, generation=None):
+        cursor = self.last_prompt
+        try:
+            client = await self.client()
+        except T3Preparing:
+            return {"preparing": True}
+        paired = paired and generation == client.generation
+        async with self.syncing:
+            await self.through.start(urlsplit(client.origin).port, page, self.root / "frame-port")
+            row = next(
+                (
+                    r
+                    for r in self.journal.catalog()
+                    if r.thread_id == thread and not r.archived and not r.damage
+                ),
+                None,
+            )
+            if row:
+                await self.sync_thread(client, row, opened=picked)
+            native = self.journal.front_thread(thread, client.environment_id) if row else None
+        route = f"/{client.environment_id}/{quote(native, safe='')}" if native else "/"
+        # Keep native T3's session cookie on the same site as its embedding page.
+        origin = f"http://{urlsplit(page).hostname}:{self.through.port}"
+        url = origin + route if paired and native else None
+        if not paired:
+            url = await self.browser_url(origin, route)
+        return {
+            "url": url,
+            "bound": bool(native),
+            "prompt": cursor,
+            "generation": client.generation,
+        }
+
+    async def dictate(self, thread, message_id, text):
+        row = next((r for r in self.journal.catalog() if r.thread_id == thread), None)
+        if not row or row.archived or row.damage:
+            raise T3Error("Send a message in T3 or pick a thread in Threads first.")
+        client = await self.client()
+        native = self.journal.front_thread(thread, client.environment_id)
+        if not native:
+            raise T3Error("Send a message in T3 or pick a thread in Threads first.")
+        projection = await client.call("orchestration.getThreadProjection", {"threadId": native})
+        prior = next((m for m in projection["messages"] if m["id"] == message_id), None)
+        if prior is not None:
+            if prior["role"] == "user" and prior["text"] == text:
+                return
+            raise T3Error("The voice message could not be confirmed.")
+        await client.message(native, message_id, text, {"instanceId": "osimos", "model": "default"})
 
     async def follow_catalog(self, client):
         """Use T3's published project and session imports while its window is available."""
@@ -121,7 +183,9 @@ class FrontServer(T3Server):
                 if row.damage or row.archived or seen.get(row.thread_id) == row.updated_at:
                     continue
                 try:
-                    if await self.sync_thread(client, row):
+                    async with self.syncing:
+                        settled = await self.sync_thread(client, row)
+                    if settled:
                         seen[row.thread_id] = row.updated_at
                 except (OSError, T3Error, httpx.HTTPError, TimeoutError) as exc:
                     logging.getLogger(__name__).warning(
@@ -129,13 +193,13 @@ class FrontServer(T3Server):
                     )
             await asyncio.sleep(3)
 
-    async def sync_thread(self, client, row):
+    async def sync_thread(self, client, row, opened=False):
         history = self.journal.current_thread(row.thread_id)
         if not history:
             return True
         native = self.journal.front_thread(row.thread_id, client.environment_id)
         users = [m for m in history.messages if m["role"] == "user"]
-        if not users and native is None:
+        if not users and native is None and not opened:
             return True
         if users and (
             users[-1].get("state") not in StopReason or history.messages[-1]["role"] != "assistant"
@@ -217,6 +281,7 @@ class FrontServer(T3Server):
         return True
 
     async def close(self):
+        await self.through.close()
         if self.sync is not None:
             self.sync.cancel()
             await asyncio.gather(self.sync, return_exceptions=True)

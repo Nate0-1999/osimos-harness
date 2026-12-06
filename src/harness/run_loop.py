@@ -16,7 +16,7 @@ from typing import Any, Literal, cast
 
 from pydantic_ai.messages import BinaryContent
 
-from harness.checkpoints import WorkspaceCheckpoints
+from harness.checkpoints import CheckpointSkipped, WorkspaceCheckpoints
 from harness.commands import model_command_text, remember_command_text
 from harness.envelope import (
     ActiveRunSnapshot,
@@ -261,7 +261,7 @@ class RunLoop:
         self._threads = self._hydrate_threads(transcript_journal)
         self._subscriptions: list[_Subscription] = []
         self._selected_thread_id: str | None = None
-        self._terminal_tasks: set[asyncio.Task[None]] = set()
+        self._transition_tasks: set[asyncio.Task[None]] = set()
         self._closing = False
         self._capture_failure: Exception | None = None
 
@@ -546,6 +546,13 @@ class RunLoop:
             self._transcript_journal.append_thread_location(thread_id, canonical)
         state.current_location = canonical
 
+    async def thread_snapshot(self, thread_id: str) -> Envelope | None:
+        """Read a module's journal without changing the active browser subscription."""
+        async with self._lock:
+            if thread_id not in self._threads:
+                return None
+            return self._snapshot_envelope(thread_id, self._state_for_locked(thread_id))
+
     async def publish_thread_snapshot(self, thread_id: str) -> None:
         """Publish current durable thread context after an out-of-band tool move."""
 
@@ -587,7 +594,7 @@ class RunLoop:
             assert workspace is not None
             # WALL ADR-016: shared files cannot be restored under another live writer.
             if scope in {"files", "both"} and any(
-                other.active and other.workspace_root == workspace
+                (other.active or other.queued) and other.workspace_root == workspace
                 for other in self._threads.values()
             ):
                 raise ValueError("Stop other runs in this workspace before restoring files.")
@@ -782,6 +789,7 @@ class RunLoop:
                 self._capture_message(thread_id, user_message, parent_id=turn.parent_id)
                 self._pending_captured.setdefault(thread_id, deque()).append(turn)
 
+        start_now = False
         try:
             async with submission_lock:
                 async with self._lock:
@@ -792,7 +800,10 @@ class RunLoop:
                     or self._symphony_experience.is_trigger(prompt)
                 )
                 model_resolution = (
-                    None if local_symphony else await self._resolution_for_thread(thread_id)
+                    None
+                    if local_symphony
+                    or (turn.image is None and remember_command_text(prompt) is not None)
+                    else await self._resolution_for_thread(thread_id)
                 )
 
                 async with self._lock:
@@ -813,10 +824,15 @@ class RunLoop:
                     if self._transcript_journal is None:
                         turn.parent_id = self._parent_for_new_turn_locked(state)
                     state.messages.append(user_message)
-                    if state.active is None:
-                        await self._start_locked(thread_id, state, turn)
+                    start_now = state.active is None and not state.queued
+                    state.queued.append(turn)
+                    if start_now:
+                        start = asyncio.create_task(
+                            self._start_turn(thread_id, state, turn, submitting=True)
+                        )
+                        self._transition_tasks.add(start)
+                        start.add_done_callback(self._transition_tasks.discard)
                     else:
-                        state.queued.append(turn)
                         await self._publish_locked(
                             thread_id,
                             self._factory.create(
@@ -829,8 +845,12 @@ class RunLoop:
                                 thread_id=thread_id,
                             ),
                         )
+                if start_now:
+                    await start
         except BaseException:
             async with self._lock:
+                if start_now and turn in state.queued:
+                    state.queued.remove(turn)
                 self._discard_pending_capture_locked(thread_id, turn)
                 self._withdraw_unstarted_turn_locked(thread_id, turn)
             raise
@@ -973,8 +993,6 @@ class RunLoop:
         """Cancel daemon-owned tasks during app shutdown and reject new work."""
 
         async with self._lock:
-            if self._closing:
-                return
             self._closing = True
             tasks: list[asyncio.Task[None]] = []
             for state in self._threads.values():
@@ -994,24 +1012,53 @@ class RunLoop:
         # A task cancelled before its coroutine's first step terminalizes from
         # its done callback; let that callback run and await its state cleanup.
         await asyncio.sleep(0)
-        while self._terminal_tasks:
-            await asyncio.gather(*tuple(self._terminal_tasks), return_exceptions=True)
+        while self._transition_tasks:
+            await asyncio.gather(*tuple(self._transition_tasks), return_exceptions=True)
+
+    async def _start_turn(
+        self, thread_id: str, state: _ThreadState, turn: _Turn, *, submitting: bool = False
+    ) -> None:
+        commit = head = None
+        notice = None
+        if self._checkpoints is not None and state.workspace_root is not None:
+            try:
+                commit, head = await self._checkpoints.capture(
+                    state.workspace_root, f"Before {turn.prompt_id}"
+                )
+            except Exception as exc:
+                if isinstance(exc, CheckpointSkipped):
+                    reason = str(exc)
+                else:
+                    logger.exception("Checkpoint failed for thread %s", thread_id)
+                    reason = "the workspace checkpoint could not be saved."
+                notice = {
+                    "event_kind": "checkpoint_skipped",
+                    "message": f"This turn has no rewind point because {reason}",
+                }
+        async with self._lock:
+            if submitting:
+                self._require_open()
+            if self._closing or self._capture_failure is not None:
+                return
+            if state.active is not None or not state.queued or state.queued[0] is not turn:
+                return
+            if commit is not None:
+                turn.user_message["checkpoint"] = {
+                    "commit": commit,
+                    "parent_id": turn.parent_id,
+                    "location": state.current_location,
+                    "head": head,
+                }
+            await self._start_locked(thread_id, state, turn, notice)
 
     async def _start_locked(
         self,
         thread_id: str,
         state: _ThreadState,
         turn: _Turn,
+        checkpoint_notice: dict[str, str] | None,
     ) -> None:
-        if self._checkpoints is not None and state.workspace_root is not None:
-            turn.user_message["checkpoint"] = {
-                "commit": self._checkpoints.capture(
-                    state.workspace_root, f"Before {turn.prompt_id}"
-                ),
-                "parent_id": turn.parent_id,
-                "location": state.current_location,
-                "head": self._checkpoints.repository_head(state.workspace_root),
-            }
+        state.queued.popleft()
         turn.user_message["state"] = "running"
         self._capture_message(
             thread_id,
@@ -1025,7 +1072,7 @@ class RunLoop:
             "role": "assistant",
             "content": "",
             "thinking": "",
-            "events": [],
+            "events": [checkpoint_notice] if checkpoint_notice else [],
             "partial": True,
             "location": state.current_location,
         }
@@ -1069,6 +1116,21 @@ class RunLoop:
                 thread_id=thread_id,
             ),
         )
+        if checkpoint_notice:
+            # Text-only clients show the fallback. The Rack reads the event separately from speech.
+            await self._publish_locked(
+                thread_id,
+                self._factory.create(
+                    MessageType.RUN_DELTA,
+                    RunDeltaTextPayload(
+                        run_id=turn.run_id,
+                        kind="text",
+                        text=checkpoint_notice["message"] + "\n\n",
+                        event=checkpoint_notice,
+                    ),
+                    thread_id=thread_id,
+                ),
+            )
         context = copy_context()
         context.run(swarm_request.set, turn.swarm)
         active.task = asyncio.create_task(
@@ -1091,8 +1153,8 @@ class RunLoop:
         if not task.cancelled():
             return
         terminal = asyncio.create_task(self._finish(thread_id, active, None, StopReason.CANCELLED))
-        self._terminal_tasks.add(terminal)
-        terminal.add_done_callback(self._terminal_tasks.discard)
+        self._transition_tasks.add(terminal)
+        terminal.add_done_callback(self._transition_tasks.discard)
 
     async def _drive(
         self,
@@ -1110,6 +1172,10 @@ class RunLoop:
         )
         spend_scope.__enter__()
         try:
+            if self._spend_walls is not None:
+                await self._spend_walls.check_current()
+            if active.turn.image is None and remember_command_text(active.turn.prompt) is not None:
+                model_resolution = None
             if (
                 model_resolution is not None
                 and model_resolution.model.startswith("subscription:")
@@ -1227,6 +1293,8 @@ class RunLoop:
             self._finish(thread_id, active, outcome, stop_reason),
             name=f"harness-finish-{active.turn.run_id}",
         )
+        self._transition_tasks.add(terminal)
+        terminal.add_done_callback(self._transition_tasks.discard)
         while True:
             try:
                 await asyncio.shield(terminal)
@@ -1354,6 +1422,8 @@ class RunLoop:
                 stop_reason = StopReason.CANCELLED
             if outcome is not None:
                 state.message_history = outcome.message_history
+                if outcome.injection_sources is not None:
+                    active.assistant_message["injection_sources"] = outcome.injection_sources
                 if not outcome.model_visible:
                     active.turn.user_message["model_visible"] = outcome.model_visible
                 if not active.usage_emitted or outcome.usage != active.usage:
@@ -1437,9 +1507,10 @@ class RunLoop:
                 ),
             )
             state.active = None
-
-            if not self._closing and self._capture_failure is None and state.queued:
-                await self._start_locked(thread_id, state, state.queued.popleft())
+            if self._closing or self._capture_failure is not None or not state.queued:
+                return
+            next_turn = state.queued[0]
+        await self._start_turn(thread_id, state, next_turn)
 
     async def _resolve_model_command(
         self,

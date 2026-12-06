@@ -19,7 +19,7 @@ test('The Deck exposes all three conductor interventions and an owner demand lin
   assert.match(deck, /The signed parent is append-only/u)
   assert.match(deck, /memories not admitted/u)
   assert.match(rack, /id: 'conversation'[\s\S]*?law_bound: true,[\s\S]*?default_scope: 'ATTUNED'/u)
-  assert.match(stage, /conversation_mode: 'focused'/u)
+  assert.match(stage, /conversation_mode: 't3'/u)
   assert.match(daemon, /"conversation"/u)
 })
 

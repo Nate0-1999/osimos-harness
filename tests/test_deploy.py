@@ -506,6 +506,7 @@ def breaker_state(fixture: dict[str, object]) -> BreakerState:
     )
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_doctor_breaker_observation_establishes_owner_and_reuses_d2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1022,6 +1023,7 @@ def test_partial_breaker_blocks_without_source_or_mutation() -> None:
     assert backend.armed == []
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_exact_canonical_d2_evidence_is_armed() -> None:
     """ADR-019 is defended by verifying that exact canonical d2 evidence is armed; this
     prevents drift in the fixed-project deploy and drift-safety contract.
@@ -1319,6 +1321,7 @@ def test_exact_canonical_d2_evidence_is_armed() -> None:
         pytest.param(("run_services",), [], id="function-run-service"),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 def test_every_canonical_d2_deviation_is_partial_or_drifted(
     path: tuple[str | int, ...], value: object
 ) -> None:
@@ -1328,6 +1331,7 @@ def test_every_canonical_d2_deviation_is_partial_or_drifted(
     assert breaker_state(mutate_fixture(path, value)) is BreakerState.PARTIAL_OR_DRIFTED
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_untrusted_billing_account_controller_blocks_armed_state() -> None:
     """ADR-019 is defended by verifying that untrusted billing account controller blocks armed
     state; this prevents drift in the fixed-project deploy and drift-safety contract.
@@ -1519,6 +1523,7 @@ def test_released_image_requires_the_matching_packaged_source_tag() -> None:
     assert step.detail == "this version is already released; bump the spine version to ship changes"
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_startup_release_guard_reads_exact_tags_with_one_shared_deadline() -> None:
     """M2LC2, SPEC D.2 112, and B.6 rule 12 limit startup to the one
     immutable-image fact needed after the Palace health probe; it must not enter the
@@ -1568,6 +1573,7 @@ def test_release_tag_lookup_distinguishes_absence_from_access_failure(
             backend.release_guard_preflight()
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_startup_release_guard_timeout_is_a_plain_read_failure() -> None:
     """M2LC2, SPEC D.2 112, and B.6 rule 12 bound the only gcloud probe so
     startup cannot fall back into the multi-minute silent wait this packet exists to remove.
@@ -1674,6 +1680,7 @@ def sql_user_state(users: list[dict[str, object]]) -> ResourceState:
         ([], ResourceState.ABSENT),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 def test_sql_user_identity_accepts_postgres_builtin_shape_and_rejects_iam_or_duplicates(
     users: list[dict[str, object]], expected: ResourceState
 ) -> None:
@@ -1838,6 +1845,7 @@ def _deploy_resource_fixture(tmp_path: Path) -> tuple[Path, Path]:
     return resources, unshipped_doc
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_packaged_source_materializes_separate_complete_trees(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1879,6 +1887,7 @@ def test_deploy_source_digest_tracks_paths_modes_and_bytes(tmp_path: Path) -> No
     assert deploy_source_digest(source) != baseline
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_deploy_source_digest_ignores_unshipped_docs_outside_materialized_app(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2443,6 +2452,7 @@ def test_cloud_backup_verification_failure_stops_before_migration(tmp_path: Path
     assert all(command[:3] != (sys.executable, "-m", "spine.db.migrate") for command in calls)
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_owner_cloud_backup_reuses_verified_receipt_without_deploy_or_grants(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -689,6 +689,7 @@ async def test_all_routes_send_exact_http_contract() -> None:
         )
         feedback = await client.submit_feedback(
             FeedbackRequest(
+                principal_id="principal-1",
                 injection_id=INJECTION_ID,
                 memory_id=MEMORY_ID,
                 signal="cited",
@@ -805,6 +806,9 @@ async def test_all_routes_send_exact_http_contract() -> None:
 
     requests = {(item.method, item.url.path): item for item in seen}
     create_body = json.loads(requests[("POST", "/prefix/v1/memories")].content)
+    feedback_body = json.loads(requests[("POST", "/prefix/v1/feedback")].content)
+    assert feedback_body["principal_id"] == "principal-1"
+    assert feedback_body["historical"] is False
     assert create_body["origin_path"] == "src/editor.py"
     assert create_body["force"] is False
     assert "project_key" not in create_body

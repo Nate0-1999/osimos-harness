@@ -1,29 +1,29 @@
 """M2H archive extraction over M2D durable transcripts."""
 
 import asyncio
-import json
+import inspect
 import logging
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
-from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from harness.agent import ExtractionCandidateDraft, ExtractionDraft, HarnessAgent, _within_cap
-from harness.memory_outbox import MemoryOutbox, never_reached_palace, palace_refused
+from harness import memory_installed
+
+if memory_installed():
+    from spine.extraction.contracts import ConversationExtraction, SegmentMessage
+
+from harness.agent import HarnessAgent
+from harness.memory_outbox import MemoryOutbox, palace_refused
 from harness.spine_client import (
-    ExtractionCandidate,
     ExtractionRequest,
     ExtractionResponse,
+    ExtractorSettingsError,
+    ExtractorSettingsUnchanged,
     ProjectBackfillRequest,
     QueueCard,
-    SearchRequest,
-    SpineBusyError,
     SpineClient,
     SpineClientError,
     SpineProblemError,
-    SpineTransportError,
     ThreadProject,
 )
 from harness.transcript import TranscriptJournal
@@ -42,6 +42,8 @@ class ThreadEndResult:
     already_extracted: bool
     # v2.133: every fact drawn, with its source messages, for the compaction record.
     facts: list[dict[str, object]] = field(default_factory=list)
+    model: str | None = None
+    fallback_from: str | None = None
 
 
 class ExtractionService:
@@ -64,6 +66,31 @@ class ExtractionService:
 
     async def replay(self, payload: Mapping[str, object]) -> None:
         """M4BW: a queued compaction batch reaches the Palace's queue now, through its law."""
+        if "segment" in payload:
+            segment = ConversationExtraction.model_validate(payload["segment"])
+            blocked = payload.get("blocked_configuration")
+            if blocked and blocked == await self._spine.extractor_configuration(
+                segment.principal_id
+            ):
+                raise ExtractorSettingsUnchanged()
+            try:
+                result = await self._spine.conversation_extraction(segment)
+            except ExtractorSettingsError as exc:
+                self._journal.append_deferred_extraction(
+                    segment.thread, segment.tail, waiting_reason=exc.public_message
+                )
+                raise
+            source = "\n".join(f"[{m.id}]\n{m.text}" for m in segment.messages)
+            self._journal.append_deferred_extraction(segment.thread, segment.tail, result)
+            try:
+                await self.notify_compaction(
+                    payload["event_uid"], segment.thread_id, source, result
+                )
+            except SpineClientError:
+                logger.warning(
+                    "Deferred facts recorded; Memory could not start compaction optimization."
+                )
+            return
         request = ExtractionRequest.model_validate(payload["request"])
         try:
             response = await self._create_extraction(request)
@@ -79,6 +106,26 @@ class ExtractionService:
             self._journal.append_admission_outcomes(
                 str(request.thread_id), self._outcomes(request, response)
             )
+
+    async def notify_compaction(self, event_uid, thread_id, source, result):
+        record = {
+            "policy": result.policy,
+            "machine_id": self._machine_id,
+            "source": source,
+            "facts": [
+                {**fact, "memory_id": outcome["memory_id"]}
+                for fact in result.facts
+                if (outcome := fact.get("outcome", {})).get("status") == "admitted"
+                and outcome.get("memory_id")
+            ],
+        }
+        notify = self._spine.notify_compaction
+        try:
+            inspect.signature(notify).bind(event_uid, thread_id, record=record)
+        except TypeError:
+            await notify(event_uid, thread_id)
+        else:
+            await notify(event_uid, thread_id, record=record)
 
     @staticmethod
     def _delivery_refusals(request: ExtractionRequest, exc: SpineProblemError) -> dict[str, dict]:
@@ -102,14 +149,15 @@ class ExtractionService:
             for item in outcomes
         }
 
-    async def archive(self, thread_id: UUID) -> ThreadEndResult:
+    async def archive(self, thread_id: UUID, *, reason="close", cutoff=None) -> ThreadEndResult:
         text_id = str(thread_id)
-        messages = list(
-            {
-                message["message_id"]: message for message in self._journal.read_messages(text_id)
-            }.values()
-        )
-        tail = self._journal.transcript_tail(text_id)
+        # Capture a stable tail even when a background turn appends during the read.
+        while True:
+            tail = self._journal.transcript_tail(text_id)
+            current = self._journal.current_thread(text_id)
+            messages = current.messages if current else ()
+            if tail == self._journal.transcript_tail(text_id):
+                break
         if not messages or tail is None:
             return ThreadEndResult(thread_id, "", "", [], [], 0, False)
         final_post = _final_assistant_post(messages)
@@ -120,233 +168,54 @@ class ExtractionService:
                 birthplace="thread",
             )
             return ThreadEndResult(thread_id, final_post, "", [], pending.cards, 0, True)
-        transcript = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
-        return await self.triage(
-            thread_id,
-            transcript,
+        if cutoff is not None and not self._journal.idle_thread_ids(cutoff, only=text_id):
+            return ThreadEndResult(thread_id, final_post, "", [], [], 0, False)
+        project, location = self._journal.thread_feet(text_id)
+        segment = ConversationExtraction(
+            principal_id=self._principal_id,
+            machine_id=self._machine_id,
+            thread=text_id,
+            host="harness",
+            reason=reason,
             tail=tail,
-            final_post=final_post,
-            locations={message["message_id"]: message.get("location") for message in messages},
-            verifying_ids={m["message_id"] for m in messages if m["role"] == "user"},
-        )
-
-    async def triage(
-        self,
-        thread_id,
-        transcript,
-        *,
-        tail,
-        final_post="",
-        origin="extraction",
-        model=None,
-        usage=None,
-        on_result=None,
-        model_settings=None,
-        summary_prompt=None,
-        memory_size=None,
-        locations=None,
-        verifying_ids=None,
-    ):
-        """D.2 153: compaction and close run the same summarizer and admission path."""
-        options = (
-            {}
-            if model is None
-            else {
-                "model": model,
-                "usage": usage,
-                "on_result": on_result,
-                "model_settings": model_settings,
-            }
-        )
-        if summary_prompt is not None:
-            options["summary_prompt"] = summary_prompt
-        if memory_size is not None:
-            options["memory_size"] = memory_size
-        draft = await self._agent.extract_thread(transcript, **options)
-        return await self.admit(
-            thread_id,
-            draft,
-            tail=tail,
-            final_post=final_post,
-            origin=origin,
-            model=model,
-            usage=usage,
-            on_result=on_result,
-            model_settings=model_settings,
-            locations=locations,
-            verifying_ids=verifying_ids,
-        )
-
-    async def admit(
-        self,
-        thread_id: UUID,
-        draft: ExtractionDraft,
-        *,
-        tail: str,
-        final_post: str = "",
-        origin: str = "extraction",
-        model=None,
-        usage=None,
-        on_result=None,
-        model_settings=None,
-        locations=None,
-        verifying_ids=None,
-    ) -> ThreadEndResult:
-        """The shared compaction/close queue door; the summarizer already did triage."""
-        text_id = str(thread_id)
-        project_key, fallback = self._journal.thread_feet(text_id)
-        groups: dict[str | None, list[ExtractionCandidate]] = {}
-        duplicate_count = 0
-        facts: list[dict[str, object]] = []
-        offline = False  # A-079: once the Palace is unreached, verdicts wait for it
-        account = origin == "compaction"
-        group_ids: dict[str | None, list[UUID]] = {}
-        outcomes = {}
-        for item in draft.candidates:
-            # Owner 2026-10-07 (v2.133): a fact no user message or tool result verified says so.
-            if (
-                verifying_ids is not None
-                and not verifying_ids.intersection(item.source_message_ids)
-                and not item.body.lower().startswith("unverified")
-            ):
-                item = item.model_copy(
-                    update={
-                        "body": _within_cap(
-                            f"Unverified: {item.body}", self._agent.memory_max_tokens
-                        )
-                    }
+            project_key=project,
+            location=location,
+            messages=[
+                SegmentMessage(
+                    id=m["message_id"],
+                    role=m["role"],
+                    text=m.get("content") or "",
+                    location=m.get("location"),
+                    image=m.get("image"),
+                    events=m.get("events"),
                 )
-            verdict, target_ids = "new", []
-            if not offline:
-                try:
-                    neighbors = await self._spine.search(
-                        SearchRequest(
-                            principal_id=self._principal_id,
-                            query=item.body,
-                            k=5,
-                            project_key=None,
-                        )
-                    )
-                except SpineClientError as exc:
-                    if self._outbox is None or not never_reached_palace(exc):
-                        raise
-                    offline = True
-            if not offline:
-                neighbor_payload = [
-                    {
-                        "memory_id": str(neighbor.memory_id),
-                        "label": neighbor.label,
-                        "body": neighbor.body,
-                    }
-                    for neighbor in neighbors.results
-                ]
-                options = (
-                    {}
-                    if model is None
-                    else {
-                        "model": model,
-                        "usage": usage,
-                        "on_result": on_result,
-                        "model_settings": model_settings,
-                    }
-                )
-                proposed = await self._agent.propose_extraction_verdict(
-                    item,
-                    neighbor_payload,
-                    **options,
-                )
-                verdict, target_ids = proposed.verdict, proposed.target_ids
-            facts.append(
-                {
-                    "label": item.label,
-                    "body": item.body,
-                    "source_message_ids": list(item.source_message_ids),
-                    "verdict": verdict,
-                }
-            )
-            if account:
-                candidate_id = uuid4()
-                facts[-1]["candidate_id"] = str(candidate_id)
-                facts[-1]["proposal"] = (
-                    None
-                    if offline
-                    else {"verdict": verdict, "target_ids": [str(uid) for uid in target_ids]}
-                )
-                facts[-1]["outcome"] = {"status": "waiting"}
-                if verdict == "already_known":
-                    known = next(n for n in neighbors.results if n.memory_id in target_ids)
-                    facts[-1]["outcome"] = {
-                        "status": "already_known",
-                        "memory_id": str(known.memory_id),
-                        "label": known.label,
-                        "source": "model",
-                    }
-            if verdict == "already_known":
-                duplicate_count += 1
-                continue
-            location, folders = _origin_location(item.source_message_ids, locations or {}, fallback)
-            if account:
-                group_ids.setdefault(location, []).append(candidate_id)
-            groups.setdefault(location, []).append(
-                _candidate(item, verdict, target_ids, project_key, folders)
-            )
-        cards: list[QueueCard] = []
-        # SD-072: the Palace stamps one location per request, so each birth folder sends its own.
-        for location, candidates in (groups or {fallback: []}).items():
-            request = ExtractionRequest(
-                principal_id=self._principal_id,
-                thread_id=thread_id,
-                machine_id=self._machine_id,
-                editor=origin,
-                origin_location=location,
-                candidates=candidates,
-                candidate_ids=group_ids.get(location, []) if account else None,
-            )
-            response = None
-            if not offline:
-                try:
-                    response = await self._create_extraction(request)
-                except SpineClientError as exc:
-                    if request.candidate_ids and palace_refused(exc) and exc.status_code != 402:
-                        outcomes.update(self._delivery_refusals(request, exc))
-                        continue
-                    replay_safe = account and isinstance(exc, (SpineTransportError, SpineBusyError))
-                    if self._outbox is None or not (replay_safe or never_reached_palace(exc)):
-                        raise
-            if response is not None and request.candidate_ids:
-                outcomes.update(self._outcomes(request, response))
-            if response is None:
-                # A-079: the batch waits in the outbox; its cards arrive on reconnect.
-                if candidates:
-                    count = len(candidates)
-                    self._outbox.enqueue(
-                        "extraction",
-                        f"{count} fact{'s' if count != 1 else ''} from a compaction",
-                        {"request": request.model_dump(mode="json")},
-                    )
-                response = ExtractionResponse(cards=[], duplicate_count=0)
-            cards.extend(response.cards)
-            duplicate_count += response.duplicate_count
-        for fact in facts:
-            if fact.get("candidate_id") in outcomes:
-                fact["outcome"] = outcomes[fact["candidate_id"]]
-        self._journal.append_extraction(
-            text_id,
-            tail_message_id=tail,
-            working_summary=draft.working_summary,
-            open_loops=list(draft.open_loops),
-            item_uids=[card.item_uid for card in cards],
+                for m in messages
+            ],
         )
+        result = await self.submit(segment)
         return ThreadEndResult(
             thread_id,
             final_post,
-            draft.working_summary,
-            list(draft.open_loops),
-            cards,
-            duplicate_count,
-            False,
-            facts,
+            result.working_summary,
+            result.open_loops,
+            [QueueCard.model_validate(c.model_dump()) for c in result.cards],
+            result.duplicate_count,
+            result.already_extracted,
+            result.facts,
+            result.model,
+            result.fallback_from,
         )
+
+    async def submit(self, segment):
+        result = await self._spine.conversation_extraction(segment)
+        self._journal.append_extraction(
+            segment.thread,
+            tail_message_id=segment.tail,
+            working_summary=result.working_summary,
+            open_loops=result.open_loops,
+            item_uids=[card.item_uid for card in result.cards],
+        )
+        return result
 
     async def backfill_projects(self) -> None:
         """F147: memories born before their thread's project was recorded take it now."""
@@ -414,20 +283,20 @@ class ExtractionIdleScheduler:
         service: ExtractionService,
         journal: TranscriptJournal,
         *,
-        idle_hours: float,
         interval_seconds: float = 300,
     ) -> None:
         self._service = service
         self._journal = journal
-        self._idle_hours = idle_hours
         self._interval_seconds = interval_seconds
         self._task: asyncio.Task[None] | None = None
 
     async def run_once(self) -> None:
-        cutoff = datetime.now(UTC) - timedelta(hours=self._idle_hours)
+        cutoff = await self._service._spine.extraction_idle_cutoff()
+        if cutoff is None:
+            return
         for thread_id in self._journal.idle_thread_ids(cutoff):
             try:
-                await self._service.archive(UUID(thread_id))
+                await self._service.archive(UUID(thread_id), reason="idle", cutoff=cutoff)
             except Exception:
                 logger.warning(
                     "idle extraction failed thread=%s; will retry", thread_id, exc_info=True
@@ -449,40 +318,11 @@ class ExtractionIdleScheduler:
 
     async def _run(self) -> None:
         while True:
-            await self.run_once()
+            try:
+                await self.run_once()
+            except SpineClientError:
+                logger.debug("Memory idle clock unavailable", exc_info=True)
             await asyncio.sleep(self._interval_seconds)
-
-
-def _candidate(
-    item: ExtractionCandidateDraft,
-    verdict: Literal["new", "merge", "supersede", "contradict"],
-    target_ids: list[UUID],
-    project_key: str | None,
-    origin_locations: list[str],
-) -> ExtractionCandidate:
-    return ExtractionCandidate(
-        label=item.label.strip(),
-        body=item.body.strip(),
-        kind=item.kind,
-        keywords=[word.strip().lower() for word in item.keywords],
-        # F147: a memory belongs to its thread's project, exactly as /remember records it.
-        project_key=project_key,
-        origin_locations=origin_locations,
-        verdict=verdict,
-        target_ids=target_ids,
-    )
-
-
-def _origin_location(
-    source_ids: list[str], locations: dict[str, str | None], fallback: str | None
-) -> tuple[str | None, list[str]]:
-    """SD-072: where the fact was worked; several folders meet at their common ancestor.
-
-    F146: the folders themselves are kept only when there are several."""
-    folders = sorted({location for source in source_ids if (location := locations.get(source))})
-    if not folders:
-        return fallback, []
-    return os.path.commonpath(folders), folders if len(folders) > 1 else []
 
 
 def _matching_thread_cards(cards: list[QueueCard], request: ExtractionRequest) -> list[QueueCard]:

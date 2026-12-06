@@ -13,6 +13,7 @@ from harness.model_policy import ModelPolicyResolver
 from verification.fixture_isolation import install_fixture_isolation
 from verification.m2h.scenario_app import _model
 from verification.m2st3.scenario_app import HonestDisplaySpine
+from verification.t3_surface import install_t3_surface
 
 FIXTURE = "M2ST4 REGRESSION"
 
@@ -40,6 +41,7 @@ def create_scenario_app() -> FastAPI:
     )
     app = FastAPI(title="M2ST4 standing UI canon")
     install_fixture_isolation(app, FIXTURE)
+    install_t3_surface(app)
 
     @app.post("/__scenario__/palace/{state}")
     async def set_palace_state(state: str) -> dict[str, bool]:

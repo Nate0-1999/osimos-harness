@@ -16,7 +16,7 @@ test('the finished Deck keeps proposed replies same-turn, editable, ordered, and
     readFile(new URL('../src/assets/symphonyDeck.css', import.meta.url), 'utf8'),
   ])
 
-  assert.match(runtime, /PROPOSED_RESPONSE_INSTRUCTION/u)
+  assert.match(runtime, /wording\(["']chat\.reply["']\)/u)
   assert.match(runtime, /await bridge\.finalize\([\s\S]*result\.new_messages\(\)/u)
   assert.match(provenance, /<osimos-proposed-response>/u)
   assert.match(provenance, /"provenance": "owner_authored_with_assist"/u)

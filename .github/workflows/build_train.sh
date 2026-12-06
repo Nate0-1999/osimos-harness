@@ -32,7 +32,7 @@ def unique(pairs):
     return fields
 
 path = Path("harness/pyproject.toml")
-pin, = [dep for dep in tomllib.loads(path.read_text())["project"]["dependencies"] if dep.startswith("osimos-memory==")]
+pin, = [dep for dep in tomllib.loads(path.read_text())["project"]["optional-dependencies"]["memory"] if dep.startswith("osimos-memory==")]
 if not re.fullmatch(r"osimos-memory==[0-9]+\.[0-9]+\.[0-9]+", pin):
     raise ValueError(f"expected an unqualified osimos-memory==X.Y.Z dependency, found {pin!r}")
 for project in ("spine", "harness"):
@@ -51,6 +51,7 @@ path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 print(f"Stamped both packages, dependency and OpenAPI {version}; API contract {contract['API_CONTRACT_VERSION']} {digest}")
 PY
 
+diff -ru --exclude=__pycache__ --exclude=__init__.py spine/src/spine/_shared harness/src/harness/_shared
 python -m pip install build twine
 for project in spine harness; do
   (cd "$project" && python -m build --sdist --wheel)
@@ -62,6 +63,8 @@ done
 python -m venv "$tmp/smoke"
 "$tmp/smoke/bin/python" -m pip install --find-links "$tmp/spine" "$tmp/harness"/osimos_harness-*.whl
 "$tmp/smoke/bin/osimos" --help > /dev/null
+(cd "$tmp" && "$tmp/smoke/bin/python" "$root/harness/scripts/verify_wheel.py" --standalone)
+"$tmp/smoke/bin/python" -m pip install --find-links "$tmp/spine" --find-links "$tmp/harness" "osimos-harness[memory]==$VERSION"
 for project in spine harness; do
   (cd "$tmp" && "$tmp/smoke/bin/python" "$root/$project/scripts/verify_wheel.py")
 done

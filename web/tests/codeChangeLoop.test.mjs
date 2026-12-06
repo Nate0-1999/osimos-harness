@@ -11,7 +11,7 @@ test('the first-turn gate frame is always mounted and only its visibility follow
   const [app, css] = await Promise.all([source('App.tsx'), source('assets/rack.css')])
 
   assert.doesNotMatch(app, /\{openGate !== null && \(\s*<div className="rack-overlay-module" data-rack-module="gate"/u)
-  assert.match(app, /data-rack-module="gate"\s*data-open=\{openGate !== null \|\| undefined\}/u)
+  assert.match(app, /data-rack-module="gate"\s*data-open=\{\(openGate !== null && !reviewModule\) \|\| undefined\}/u)
   assert.match(css, /\.rack-overlay-module\[data-rack-module="gate"\]:not\(\[data-open\]\)\s*\{\s*visibility:\s*hidden;/u)
 })
 

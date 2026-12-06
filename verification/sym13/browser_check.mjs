@@ -48,6 +48,7 @@ try {
 
   const frame = page.frameLocator('iframe[data-testid="rack-plugin-frame-recipe"]')
   await frame.getByRole('heading', { name: 'Recipe' }).waitFor()
+  await frame.locator('.recipe-grid__heading').first().waitFor()
   const headings = await frame.locator('.recipe-grid__heading').allTextContents()
   assertJsonEqual(headings, [
     'Packet / input', 'Own prep',

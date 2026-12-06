@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expectPhoneConversation, expectT3Screen, selectConversationStyle } from '../conversation_style.mjs'
 import { auditLayout, LAYOUT_SWEEP_WIDTHS } from '../../web/src/layoutAudit.ts'
 
 const requireFromWeb = createRequire(new URL('../../web/package.json', import.meta.url))
@@ -38,23 +39,38 @@ try {
   await mkdir(evidenceDir, { recursive: true })
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await waitForRack(page)
+  await expectT3Screen(page)
   evidence.data_bearing = await assertDataBearingState(page)
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
+    if (width < 600) {
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expectPhoneConversation(page)
+      evidence.states.push(await assertCleanState(page, width, 'phone-first-screen'))
+      const voice = page.getByRole('button', { name: 'Out Loud controls' })
+      await voice.click()
+      await page.frameLocator('#phone-voice iframe').getByRole('button', { name: 'Out Loud', exact: true }).waitFor()
+      evidence.states.push(await assertCleanState(page, width, 'phone-voice-controls'))
+      await page.screenshot({ path: join(evidenceDir, `phone-${width}x844.png`) })
+      await voice.click()
+      continue
+    }
     await waitForSavedFrame(page)
     await resetRack(page)
+    await expectT3Screen(page)
     evidence.states.push(await assertCleanState(page, width, 'factory'))
+    await selectConversationStyle(page, 'Focused')
     await openModule(page, 'model_device')
     evidence.states.push(await assertCleanState(page, width, 'model_device'))
     await resetRack(page)
 
-    if (width === 390) {
+    if (width === 600) {
       await headerFrame(page).getByRole('button', { name: 'Threads' })
         .evaluate((element) => element.click())
       evidence.states.push(await assertCleanState(page, width, 'threads-drawer'))
       await page.screenshot({
-        path: join(evidenceDir, '02-thread-title-mobile-390x844.png'),
+        path: join(evidenceDir, '02-thread-title-narrow-stage-600x844.png'),
       })
       await resetRack(page)
     }
@@ -74,6 +90,7 @@ try {
       evidence.states.push(await assertCleanState(page, width, moduleId))
       await resetRack(page)
     }
+    await selectConversationStyle(page, 'T3')
   }
 
   if (consoleProblems.length !== 0 || pageErrors.length !== 0) {
@@ -138,11 +155,13 @@ async function openModule(targetPage, moduleId) {
   } else if (moduleId === 'injection_console') {
     await targetPage.getByRole('tab', { name: 'Injection' }).click()
   } else if (moduleId === 'model_device') {
-    const modelControl = frame(targetPage, 'conversation').locator('button[aria-label^="Active model:"]')
+    await targetPage.getByTestId('rack-settings-conversation').press('Enter')
+    const settings = frame(targetPage, 'conversation-settings')
+    const modelControl = settings.locator('button[aria-label^="Active model:"]')
     await modelControl.waitFor()
     await modelControl.evaluate((element) => element.click())
     // SD-101: the box opens the pinned-model list; its last row opens the device.
-    const deviceRow = frame(targetPage, 'conversation').getByTestId('model-switch-device')
+    const deviceRow = settings.getByTestId('model-switch-device')
     await deviceRow.waitFor()
     await deviceRow.evaluate((element) => element.click())
   } else if (moduleId === 'thread_end') {
@@ -406,7 +425,7 @@ function parseBaseUrl(args) {
 
 function parseWidths(args) {
   const index = args.indexOf('--width')
-  if (index === -1) return [...LAYOUT_SWEEP_WIDTHS]
+  if (index === -1) return [...LAYOUT_SWEEP_WIDTHS, 600, 640].sort((a, b) => a - b)
   const width = Number(args[index + 1])
   if (!LAYOUT_SWEEP_WIDTHS.includes(width)) {
     throw new Error(`--width must be one of ${LAYOUT_SWEEP_WIDTHS.join(', ')}`)

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from harness.project_path import project_environment, repository_state
+from harness.prompt_run import wording
 from harness.toolset import AgentLocation
 
 _INSTRUCTION_NAMES = (
@@ -45,10 +46,7 @@ def render_workspace_context(location: AgentLocation) -> str:
         f"Current location: {cwd}",
         f"Workspace-relative location: {relative}",
         "Treat the workspace root as the hard file-operation boundary for this thread.",
-        "To edit or write a file, first move to its exact directory. "
-        "Shell commands write only within the current location's subtree, except git "
-        "commands on this repository, which work from any folder inside it; reads are free. "
-        "If a write is refused, move to the folder it needs instead of probing the sandbox.",
+        wording("chat.location"),
         # M3W5B-02/03: run the project's tools where you stand instead of moving to run them.
         *(
             ()

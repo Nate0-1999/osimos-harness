@@ -25,6 +25,7 @@ from harness.spine_client import QueueDecisionRequest, SpineClient, SpineClientE
 def initialize(home, monkeypatch, *, verification=True):
     monkeypatch.setattr(onboarding, "ensure_browser_runtime", lambda home: home / "tools")
     monkeypatch.setattr(onboarding, "browser_runtime_is_ready", lambda home: True)
+    pytest.importorskip("spine", reason="Initializes a remote Palace")
     onboarding.init_osimos(
         home=home,
         verification=verification,
@@ -52,6 +53,9 @@ def test_verification_daemon_cannot_list_owner_memories(tmp_path, monkeypatch):
     thread_id = str(uuid4())
 
     def palace(request):
+        if request.url.path == "/v1/conversation-extractions/idle-cutoff":
+            assert request.method == "GET"
+            return httpx.Response(200, json={"cutoff": None})
         assert request.url.path in {"/v1/memory-graph/query", "/v1/memories/scores"}, (
             "unscoped Palace read"
         )
@@ -161,6 +165,7 @@ def test_nondefault_home_env_keeps_all_daemon_files_out_of_owner_home(tmp_path, 
     with TestClient(app) as client:
         identity = client.get("/v1/identity").json()
         assert identity["home"] == str(config.home)
+        assert "chat_key_file" not in identity
         with client.websocket_connect("/ws") as socket:
             socket.send_json(frame("prompt.submit", {"prompt": "/model openrouter:test/model"}))
             receive_until(socket, "run.done")
@@ -183,6 +188,12 @@ def test_single_key_refuses_unavailable_pins_and_explains_saved_pin_fallback(tmp
     )
 
     class Palace(GateSpine):
+        async def restore_injection(self, thread_id, principal_id):
+            return None
+
+        async def extractor_model_policy(self, principal_id):
+            return "pinned:openrouter:extractor"
+
         async def curator_model_policy(self, principal_id):
             return "pinned:openai:gpt-4o-mini"
 
@@ -197,6 +208,7 @@ def test_single_key_refuses_unavailable_pins_and_explains_saved_pin_fallback(tmp
     )
     with TestClient(app) as client:
         policies = client.get("/v1/model-policies").json()
+        assert policies["policies"]["extractor"] == "pinned:openrouter:extractor"
         assert policies["policies"]["chat"] == "pinned:openai:gpt-4o-mini"
         assert "OPENROUTER_API_KEY" in policies["policy_errors"]["chat"]
         rejected = client.put("/v1/model-policies/chat", json={"policy": saved["chat"]})
@@ -330,6 +342,7 @@ async def test_bound_client_refuses_foreign_queue_decisions_and_retries_own(batc
 
 
 @pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.usefixtures("memory_package")
 def test_foreign_queue_http_decision_is_plain_ownership_refusal(tmp_path, monkeypatch, batch):
     """F076: the principal wall refuses item and batch writes with useful copy, never a 500. M3GD
     / SPEC B.6 r14: exercised refusal: "This queue decision does not belong to this identity.
@@ -371,3 +384,94 @@ def test_foreign_queue_http_decision_is_plain_ownership_refusal(tmp_path, monkey
     assert response.json() == {
         "detail": "This queue decision does not belong to this identity. Refresh the queue.",
     }
+
+
+def test_conversation_routes_keep_history_and_owner_scope(tmp_path):
+    """A-035 / A-036 require the selected conversation's evidence and principal on every route."""
+    thread, empty, member, added, missed, batch = (uuid4() for _ in range(6))
+    pending, delivered_then_removed = uuid4(), uuid4()
+    params = {"principal_id": "another-owner"}
+    owner = "viewer"
+    rows = [{"thread_id": str(thread)}]
+
+    def card(mid, band, outcome, delivered):
+        return dict(memory_id=str(mid), shown_as=band, outcome=outcome, delivered=delivered)
+
+    turns = [
+        {
+            "injections": [
+                {
+                    "cards": [
+                        card(member, "injected", "cited", True),
+                        card(missed, "near_miss", None, False),
+                    ]
+                }
+            ]
+        },
+        {
+            "injections": [
+                {
+                    "cards": [
+                        card(added, "near_miss", "mid_thread_added", False),
+                        card(pending, "pinned", None, None),
+                        card(delivered_then_removed, "injected", "mid_thread_removed", True),
+                        card(uuid4(), "injected", "removed:never", None),
+                        card(uuid4(), "pinned", "mid_thread_removed", None),
+                        card(uuid4(), "injected", "auto_exited", None),
+                    ]
+                }
+            ]
+        },
+        {"injections": []},
+    ]
+
+    class Palace(GateSpine):
+        async def conversations(self, principal_id, thread_id=None):
+            assert principal_id == owner
+            return rows if thread_id is None else turns if thread_id == thread else []
+
+        async def memory_graph(self, request):
+            assert request.principal_id == owner and request.memory_ids is not None
+            return [str(mid) for mid in request.memory_ids]
+
+        async def submit_feedback(self, request):
+            assert request.principal_id == owner and request.memory_id == member
+            assert request.injection_id == batch and request.signal == "mid_thread_removed"
+            assert request.historical is True
+            return {"ok": True}
+
+    settings = HarnessSettings(
+        _env_file=None,
+        osimos_home=tmp_path,
+        principal_id=owner,
+        osimos_palace_mode="remote",
+        openrouter_api_key=None,
+        model_context_tokens=32000,
+    )
+    with TestClient(
+        create_dev_app(
+            tmp_path,
+            settings=settings,
+            spine=Palace(),
+            model_resolver_override=fixture_resolver(settings),
+        )
+    ) as client:
+        assert client.get("/v1/identity").json()["chat_key_file"] == str(tmp_path / "env")
+        assert client.get("/v1/conversations", params=params).json() == rows
+        assert client.get(f"/v1/conversations/{thread}/turns", params=params).json() == turns
+        assert client.post(
+            "/v1/feedback",
+            json=dict(
+                **params,
+                memory_id=str(member),
+                injection_id=str(batch),
+                signal="mid_thread_removed",
+            ),
+        ).json() == {"ok": True}
+        assert client.get(f"/v1/conversations/{thread}/graph", params=params).json() == [
+            str(member),
+            str(added),
+            str(pending),
+            str(delivered_then_removed),
+        ]
+        assert client.get(f"/v1/conversations/{empty}/graph", params=params).json() == []

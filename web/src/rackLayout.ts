@@ -455,7 +455,7 @@ function parseStrips(value: unknown): StripModuleLayout[] | null {
 function parseScopes(value: unknown): Record<string, RackScope> {
   const scopes = { ...FACTORY_RACK_LAYOUT.scopes }
   if (!isRecord(value)) return scopes
-  for (const key of Object.keys(scopes)) {
+  for (const key of Object.keys(value)) {
     if (value[key] === 'GLOBAL') scopes[key] = 'GLOBAL'
     if (value[key] === 'ATTUNED' || value[key] === 'CURRENT') scopes[key] = 'ATTUNED'
   }

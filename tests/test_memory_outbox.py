@@ -96,3 +96,30 @@ def test_only_a_request_the_palace_never_processed_counts_as_unreached() -> None
     assert never_reached_palace(SpineResponseError(response(404, "text/html"), "front end"))
     assert not never_reached_palace(problem(422, "refused"))
     assert palace_refused(problem(422, "refused")) and not palace_refused(problem(429, "busy"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsaved", [True, False])
+async def test_provider_reply_only_retries_proven_unsaved_remember(tmp_path, unsaved):
+    """A-079: a provider outage can wait unless a reinforcement may have committed."""
+    from unittest.mock import AsyncMock
+
+    queue = outbox(tmp_path)
+    queue.enqueue(
+        "remember", "Dock", {"shape": "text", "request": {"text": "The dock closes at noon."}}
+    )
+    failure = SpineProblemError(
+        response(503, "application/problem+json"),
+        ProblemDetail(
+            status=503,
+            endpoint="POST /v1/remember",
+            detail="Provider unavailable",
+            **({"remember_saved": False} if unsaved else {}),
+        ),
+    )
+    push = AsyncMock(side_effect=[failure, None])
+    assert await queue.flush(push) == int(not unsaved)
+    assert len(queue.waiting()) == int(unsaved)
+    assert await outbox(tmp_path).flush(push) == int(unsaved)
+    assert push.await_count == 1 + int(unsaved)
+    assert len(queue.returned()) == int(not unsaved)

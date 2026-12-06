@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -10,12 +9,11 @@ from uuid import uuid4
 from fastapi import FastAPI
 from pydantic_ai.messages import (
     ModelRequest,
-    ModelResponse,
-    TextPart,
     ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from spine.extraction.contracts import ConversationResult
 
 from harness.agent import HarnessAgent
 from harness.config import HarnessSettings
@@ -24,7 +22,6 @@ from harness.model_policy import ModelPolicyResolver
 from harness.onboarding import osimos_home
 from harness.packaged import _runtime_web_assets
 from harness.spine_client import (
-    ExtractionResponse,
     InjectCommitRequest,
     InjectCommitResponse,
     InjectPrepareRequest,
@@ -39,6 +36,7 @@ from harness.spine_client import (
 from harness.transcript import TranscriptJournal
 from verification.fixture_isolation import install_fixture_isolation
 from verification.m2st3.scenario_app import HonestDisplaySpine
+from verification.t3_surface import install_t3_surface
 
 FIXTURE = "M3FP REGRESSION"
 PROMPT = "Open the memory gate, then answer the heartbeat check."
@@ -53,21 +51,6 @@ ERROR_PROMPT = "Show the heartbeat failure reason."
 
 
 def _model() -> FunctionModel:
-    def extract(messages, info):
-        return ModelResponse(
-            [
-                TextPart(
-                    json.dumps(
-                        {
-                            "working_summary": "The heartbeat gate and tool round trip succeeded.",
-                            "open_loops": [],
-                            "candidates": [],
-                        }
-                    )
-                )
-            ]
-        )
-
     async def stream(messages, _info):
         prompt = next(
             part.content
@@ -97,7 +80,7 @@ def _model() -> FunctionModel:
                 )
             }
 
-    return FunctionModel(function=extract, stream_function=stream)
+    return FunctionModel(stream_function=stream)
 
 
 class HeartbeatSpine(HonestDisplaySpine):
@@ -110,8 +93,14 @@ class HeartbeatSpine(HonestDisplaySpine):
         self.receipt_lines = 0
         self.compactions = 0
 
-    async def create_extraction(self, request) -> ExtractionResponse:
-        return ExtractionResponse(cards=[], duplicate_count=0)
+    async def conversation_extraction(self, segment) -> ConversationResult:
+        return ConversationResult(
+            thread=segment.thread,
+            tail=segment.tail,
+            cards=[],
+            duplicate_count=0,
+            working_summary="The heartbeat gate and tool round trip succeeded.",
+        )
 
     async def notify_compaction(self, event_uid, thread_id) -> None:
         self.compactions += 1
@@ -194,6 +183,7 @@ def create_scenario_app() -> FastAPI:
     )
     app = FastAPI(title="M3FP packaged core-loop heartbeat")
     install_fixture_isolation(app, FIXTURE)
+    install_t3_surface(app)
 
     @app.get("/__scenario__/heartbeat")
     async def heartbeat() -> dict[str, Any]:

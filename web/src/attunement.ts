@@ -201,7 +201,7 @@ function sourceTarget(
   threadIds: string[],
   selectedThreadId: string | null,
 ): AttunementTarget | null {
-  if (module.module_id === 'conversation' && module.conversation_mode === 'focused') {
+  if (module.module_id === 'conversation' && module.conversation_mode !== 'stack') {
     const threadId = module.source_thread_id ?? selectedThreadId
     const thread = threadId === null ? undefined : threadById.get(threadId)
     return thread === undefined ? null : {

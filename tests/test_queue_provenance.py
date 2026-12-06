@@ -115,7 +115,6 @@ def _app(
         principal_id="principal-test",
         machine_id=machine_id,
         agent_id="agent-test",
-        extraction_idle_hours=None,
         anthropic_api_key=None,
         openai_api_key=None,
         openrouter_api_key=None,
@@ -254,3 +253,29 @@ def test_jump_start_route_only_offers_workspace_agent_files(
     ]
     assert response.json()["truncated"] is False
     assert spine.requests == []
+
+
+@pytest.mark.usefixtures("memory_package")
+def test_seed_route_returns_omitted_parameters(tmp_path, monkeypatch):
+    """ADR-022: the HTTP caller receives the retry detail alongside the seed review result."""
+    from unittest.mock import AsyncMock
+
+    spine = DecisionSpine()
+    result = dict(
+        batch_uid=str(BATCH_UID), cards=[], duplicate_count=1, omitted_parameters=["temperature"]
+    )
+    spine.seed_document = AsyncMock(return_value=result)
+    app = _app(tmp_path, monkeypatch, machine_id="fixture", spine=spine)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/seeds",
+            json={
+                "batch_uid": str(BATCH_UID),
+                "source_name": "AGENTS.md",
+                "markdown": "Keep this.",
+            },
+        )
+    assert response.status_code == 200
+    assert response.json()["omitted_parameters"] == ["temperature"]
+    assert spine.seed_document.await_args.args[0]["markdown"] == "Keep this."
+    assert "thread_id" not in spine.seed_document.await_args.args[0]

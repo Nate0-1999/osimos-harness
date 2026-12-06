@@ -1,0 +1,53 @@
+{
+  "run_id": "01M92Y6NEH2VQJ890ANYPH0XTX",
+  "original_span": 20,
+  "dropped_ids": [
+    "m0",
+    "m1",
+    "m2",
+    "m3",
+    "m4",
+    "m5",
+    "m6",
+    "m7",
+    "m8",
+    "m9",
+    "m10",
+    "m11",
+    "m12",
+    "m13",
+    "m14",
+    "m15"
+  ],
+  "extraction_deferred_at_cut": true,
+  "deferred_records": [
+    {
+      "waiting_reason": "Memory's extractor model was refused by the provider.",
+      "facts": []
+    },
+    {
+      "facts": [
+        {
+          "body": "The notebook uses grid paper.",
+          "candidate_id": "bc338c1f-7b56-420c-9363-61cd243e1d71",
+          "label": "Grid paper",
+          "outcome": {
+            "candidate_id": "bc338c1f-7b56-420c-9363-61cd243e1d71",
+            "item_uid": "01M92Y6NJKEAZPQT59VA8X9HZZ",
+            "label": "Grid paper",
+            "memory_id": "5baee3f7-52ef-42ef-b752-59f5ce9979e0",
+            "status": "admitted"
+          },
+          "proposal": {
+            "target_ids": [],
+            "verdict": "new"
+          },
+          "source_message_ids": [
+            "m0"
+          ],
+          "verdict": "new"
+        }
+      ]
+    }
+  ]
+}

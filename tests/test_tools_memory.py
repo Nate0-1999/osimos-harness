@@ -16,9 +16,7 @@ from harness.spine_client import (
     LabelConflict,
     ListMemoriesParams,
     MemoryKind,
-    MemorySplitChild,
     MemorySplitRequest,
-    MemorySplitResponse,
     MemoryStatus,
     MemoryUnit,
     PagedMemoryListResponse,
@@ -34,7 +32,6 @@ from harness.spine_client import (
 )
 from harness.tools_memory import (
     MemoryToolContext,
-    create_remembered_memory_split,
     edit_memory,
     save_memory,
     search_memory,
@@ -198,46 +195,6 @@ def create_conflict(
 
 def patch_conflict(conflict: RevisionConflict | LabelConflict) -> PatchMemoryConflictError:
     return PatchMemoryConflictError(conflict_response("PATCH"), conflict)
-
-
-@pytest.mark.asyncio
-async def test_remember_split_maps_exact_source_and_trusted_project_provenance() -> None:
-    """A-049, ADR-022, and SPEC B.6 rule 12 are defended here.
-    The split mapper sends exact source and trusted user/project lineage through one operation.
-    """
-    spine = FakeSpineGateway()
-    source = memory_unit(
-        label="Split source", body="Fact one. Fact two.", status=MemoryStatus.TOMBSTONED
-    )
-    child_one = memory_unit(label="First", body="Fact one.", kind=MemoryKind.FACT)
-    child_two = memory_unit(
-        memory_id=OTHER_MEMORY_ID, label="Second", body="Fact two.", kind=MemoryKind.FACT
-    )
-    spine.split_outcomes.append(MemorySplitResponse(source=source, created=[child_one, child_two]))
-    children = [
-        MemorySplitChild(label="First", body="Fact one.", keywords=["fact", "one"]),
-        MemorySplitChild(label="Second", body="Fact two.", keywords=["fact", "two"]),
-    ]
-
-    response = await create_remembered_memory_split(
-        context(spine),
-        source_body="Fact one. Fact two.",
-        children=children,
-    )
-
-    assert isinstance(response, MemorySplitResponse)
-    assert len(spine.split_requests) == 1
-    assert spine.split_requests[0].model_dump(mode="json", exclude_none=True) == {
-        "principal_id": "principal-1",
-        "source_body": "Fact one. Fact two.",
-        "project_key": "garden",
-        "children": [child.model_dump() for child in children],
-        "thread_origin": str(THREAD_ID),
-        "origin_thread_id": str(THREAD_ID),
-        "origin_path": "/workspace/PLAN.md",
-        "editor": "user",
-        "machine_id": "machine-1",
-    }
 
 
 @pytest.mark.asyncio

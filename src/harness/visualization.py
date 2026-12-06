@@ -1025,7 +1025,12 @@ def mount_visualization_routes(
             last_spend_revision = spend_revision()
             due.pop("spend", None)
         for field, reader in feeds:
-            if field in wanted and field not in reads and now >= due.get(field, 0):
+            if (
+                reader is not None
+                and field in wanted
+                and field not in reads
+                and now >= due.get(field, 0)
+            ):
                 interval = 5 if field == "progress" else 15
                 due[field] = now + interval
                 reads[field] = asyncio.create_task(refresh(field, reader, due[field] + 5))

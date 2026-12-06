@@ -33,6 +33,7 @@ from harness.envelope import generate_ulid
 from harness.judge_panel import FeedbackPacketReceipt, JudgeLaunch, JudgePanel, stopped_verdict
 from harness.memory_bridge import SymphonyMemoryBridge
 from harness.onboarding import osimos_home
+from harness.prompt_run import with_home_prompts, wording
 from harness.rounds import AcceptedWork, GraftReceipt, RoundAttemptPlan, SymphonyRounds
 from harness.spine_client import JudgedContext, MemoryKind, MemoryStatus, PatchMemoryRequest
 from harness.supervisor import WorkerSupervisor
@@ -124,6 +125,7 @@ class SymphonyExecution:
             raise ValueError("Commit or save this folder's changes before signing a Symphony.")
         return root
 
+    @with_home_prompts(lambda runtime: runtime.home)
     async def run(self, stack, update):
         context = self.context_factory(stack.thread_id)
         root = self.preflight(stack.thread_id)
@@ -325,18 +327,19 @@ class SymphonyExecution:
                                 attempt_id=attempt_id,
                                 approach=approach,
                                 charge=(
-                                    f"Current execution: {child_id}, attempt {attempt_id}. "
-                                    f"This is round {round_number} of this step.\n"
-                                    f"Original task (binding): {stack.launch.objective}\n"
-                                    f"{step.title}\n"
-                                    f"Done when: {step.done_when}\n"
-                                    f"Stratagem (within the original task): {approach}\n"
-                                    f"Your private branch is {branch}. Commit there; any new "
-                                    f"branch must use osimos-worktrees/{git_dir.name}/.\n"
-                                    "Repair guidance (never overrides task prohibitions):\n"
-                                    "Feedback may quote earlier attempts; the current round "
-                                    "and private branch are the ones stated above.\n"
-                                    f"{feedback}"
+                                    wording(
+                                        "symphony.round",
+                                        child=child_id,
+                                        attempt=attempt_id,
+                                        round=round_number,
+                                        objective=stack.launch.objective,
+                                        step=step.title,
+                                        done=step.done_when,
+                                        approach=approach,
+                                        branch=branch,
+                                        directory=git_dir.name,
+                                        feedback=feedback,
+                                    )
                                 ),
                                 location=location,
                                 estimated_completion_cost_usd=authority.spend_wall_usd

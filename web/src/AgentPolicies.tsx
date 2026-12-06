@@ -6,10 +6,10 @@ import { failureMessage, serverMessage } from './requestFailure'
 
 const hostPolicies = createHostPluginApi(RACK_MANIFESTS.conversation)
 
-const ROLES = { chat: 'Agent', subagent: 'Sub-agent', judge: 'Judge', curator: 'Curator' } as const
+const ROLES = { chat: 'Agent', subagent: 'Sub-agent', judge: 'Judge', curator: 'Curator', extractor: 'Extractor' } as const
 
 /** A-021 / FL-154: the same token-cost policy type, independently bound to each role. */
-export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony', browser?: ModelBrowser | null }) {
+export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: string, level?: 'Duet' | 'Symphony', browser?: ModelBrowser | null }) {
   const plugin = useOptionalRackPlugin()
   const events = plugin?.events ?? hostPolicies.events
   const [policies, setPolicies] = useState<Record<string, string>>({})
@@ -19,8 +19,10 @@ export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony',
     events.dispatch({ type: 'policies.load' }).then((value) => {
       setPolicies((value as { policies: Record<string, string> }).policies)
       const errors = value as { curator_error?: string; policy_errors?: Record<string, string> }
-      setStatus([...Object.values(errors.policy_errors ?? {}), errors.curator_error].filter(Boolean)
-        .map((message) => serverMessage(message, 'A model policy could not be loaded. Reload to try again.')).join(' '))
+      const byRole = { ...errors.policy_errors }
+      if (errors.curator_error) byRole.curator = errors.curator_error
+      setStatus(Object.entries(byRole).map(([role, message]) => serverMessage(message,
+        `${ROLES[role as keyof typeof ROLES] ?? 'Model'} policy could not be loaded. Reload to try again.`)).join(' '))
     }).catch((error: unknown) => setStatus(failureMessage(error, 'Model policies could not be loaded. Reload to try again.')))
   }, [events])
   async function save(role: string) {
@@ -32,11 +34,13 @@ export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony',
     } catch (error) { setStatus(failureMessage(error, 'The model policy was not saved. Check its value and try again.')) }
   }
   return <section className="agent-policy-settings" onChangeCapture={() => setStatus('')}>
-    <h2>{level ? `${level} configuration` : 'Agent model policies'}</h2>
+    {!roleFilter && <h2>{level ? `${level} configuration` : 'Agent model policies'}</h2>}
     {statusRole === null && <p role="status">{status}</p>}
     {Object.entries(ROLES).map(([role, label]) => {
+      const memoryRole = role === 'curator' || role === 'extractor'
+      if (roleFilter && role !== roleFilter) return null
       if (level === 'Duet' && role !== 'chat') return null
-      if (level === 'Symphony' && (role === 'chat' || role === 'curator')) return null
+      if (level === 'Symphony' && (role === 'chat' || memoryRole)) return null
       const value = policies[role]
       if (value === undefined) return null
       const separator = value.indexOf(':')
@@ -49,20 +53,20 @@ export function AgentPolicies({ level, browser }: { level?: 'Duet' | 'Symphony',
       return <fieldset key={role}>
         <legend>{label}{pick !== null && <span className="agent-policy__pick"> · {pick}</span>}</legend>
         <label className="theme-control">Token-cost policy
-          <Select aria-label={`${label} token-cost policy`} data-tooltip-detail={role === 'curator' ? 'How the Palace chooses its curator model. Applies to future passes.' : 'How this role\'s model is chosen. Applies to new threads and future rounds; existing choices stay fixed.'} value={kind} onChange={(event) => {
+          <Select aria-label={`${label} token-cost policy`} data-tooltip-detail={memoryRole ? `How Memory chooses its ${role} model for future passes.` : 'How this role\'s model is chosen. Applies to new threads and future rounds; existing choices stay fixed.'} value={kind} onChange={(event) => {
             const next = event.target.value
             setPolicies({ ...policies, [role]: next === 'pinned' ? 'pinned:' : next === 'floor' || next === 'slope' || next === 'budget' ? `${next}:1` : next })
           }}>
             <option value="pinned">Pinned</option><option value="max">Max</option>
             <option value="elbow">Elbow</option><option value="floor">Floor</option><option value="slope">Slope</option>
             {/* FL-152: priced at the agents' measured burn, which the Palace's curator does not have. */}
-            {role !== 'curator' && <option value="budget">Budget</option>}
+            {!memoryRole && <option value="budget">Budget</option>}
           </Select>
         </label>
         {separator >= 0 && <label>{kind === 'pinned' ? 'Model' : kind === 'floor' ? 'Intelligence floor' : kind === 'budget' ? 'Dollars per hour' : 'Price slope'}
           <TextArea rows={2} aria-label={`${label} policy value`} data-tooltip-detail="The model id, intelligence floor, dollars per hour or price slope this policy uses. Floor: the cheapest model at or above that score. Budget: the most intelligent model the agents' measured hourly token burn can buy for that much." value={argument} onChange={(event) => setPolicies({ ...policies, [role]: `${kind}:${event.target.value}` })} />
         </label>}
-        <div className="app-settings-actions"><Button action="save" variant="primary" type="button" data-tooltip-detail={role === 'curator' ? 'Save the curator policy in the Palace for future passes.' : 'Save this role\'s policy for new threads.'} onClick={() => void save(role)}>Save {label.toLowerCase()} policy</Button></div>
+        <div className="app-settings-actions"><Button action="save" variant="primary" type="button" data-tooltip-detail={memoryRole ? `Save the ${role} policy in Memory for future passes.` : 'Save this role\'s policy for new threads.'} onClick={() => void save(role)}>Save {label.toLowerCase()} policy</Button></div>
         {statusRole === role && <p role="status">{status}</p>}
       </fieldset>
     })}

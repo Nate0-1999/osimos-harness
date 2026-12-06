@@ -117,7 +117,7 @@ export interface HarnessStoreState extends PersistedHarnessState {
   createThread: (binding?: string | null | ThreadWorkspaceBinding) => string
   hydrateCatalog: (catalog: ThreadCatalogEntry[], running?: string[]) => void
   /** FL-206: the selected thread's model mark is daemon truth too, though the poll leaves the rest of its entry alone. */
-  markThread: (threadId: string, mark: Pick<ThreadCatalogEntry, 'model' | 'effort' | 'policy'>) => void
+  markThread: (threadId: string, mark: Pick<ThreadCatalogEntry, 'model' | 'effort' | 'policy' | 'title'>) => void
   removeFixtureThreads: () => number
   selectThread: (threadId: string) => void
   beginPrompt: (
@@ -139,6 +139,7 @@ export interface HarnessStoreState extends PersistedHarnessState {
   clearTransportError: (source: string) => void
   clearError: (threadId?: string) => void
   receiveEnvelope: (envelope: Envelope) => boolean
+  receiveBackgroundSnapshot: (envelope: Envelope) => void
 }
 
 function emptyThreadState(): ThreadState {
@@ -798,10 +799,14 @@ export const useHarnessStore = create<HarnessStoreState>()(
 
       markThread: (threadId, mark) => {
         set((state) => ({
-          catalog: state.catalog.map((entry) => entry.thread_id === threadId
-            && (entry.model !== mark.model || entry.effort !== mark.effort || entry.policy !== mark.policy)
-            ? { ...entry, model: mark.model ?? null, effort: mark.effort ?? null, policy: mark.policy ?? null }
-            : entry),
+          catalog: state.catalog.map((entry) => {
+            // M8TS: a first prompt typed in T3 names the open thread, as one typed here does.
+            const title = entry.title === 'New thread' ? mark.title : entry.title
+            return entry.thread_id === threadId
+              && (entry.model !== mark.model || entry.effort !== mark.effort || entry.policy !== mark.policy || entry.title !== title)
+              ? { ...entry, title, model: mark.model ?? null, effort: mark.effort ?? null, policy: mark.policy ?? null }
+              : entry
+          }),
         }))
       },
 
@@ -966,6 +971,15 @@ export const useHarnessStore = create<HarnessStoreState>()(
             projectConflictAwaitingSnapshot: false,
           })),
         }))
+      },
+
+      receiveBackgroundSnapshot: (envelope) => {
+        const id = envelope.thread_id
+        const state = get()
+        if (!id || id === state.selectedThreadId || !state.threads[id]) return
+        const event = decodeServerEnvelope(envelope)
+        if (event?.type !== 'thread.snapshot') return
+        set({ threads: { ...state.threads, [id]: replaceFromSnapshot(event.payload, state.threads[id]) } })
       },
 
       receiveEnvelope: (envelope) => {

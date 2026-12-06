@@ -1,11 +1,14 @@
+import { memoryAvailable, moduleAvailable } from './memoryAvailable.ts'
 import {
   Fragment,
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
+  type SetStateAction,
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
@@ -16,15 +19,19 @@ import {
 } from 'react'
 
 import { AssistantMarkdown } from './AssistantMarkdown'
+import { ConversationMemory, ConversationPicker } from './ConversationMemory'
+import { conversationTarget, useMemoryCatalog } from './memoryConversations'
 import { ReplyReader } from './ReplyReader'
 import { failureMessage, RequestFailure, serverMessage } from './requestFailure'
 import { OutLoud } from './OutLoud'
+import { T3Conversation, T3Voice } from './T3Conversation'
 import { browserScreenshotDataUrl, elideBinaryPayload, toolCallLines } from './runEventDisplay'
 import { SymphonyDeliberationCard, SymphonyResultCard, SymphonyStatusCard } from './SymphonyCards'
 import { MemoryGate } from './MemoryGate'
 import { MemoryPanel } from './MemoryPanel'
 import { MemoryRestore } from './MemoryRestore'
 import { AgentPolicies } from './AgentPolicies'
+import { AgentPrompts } from './AgentPrompts'
 import { SpendWallSettings } from './SpendWallSettings'
 import { ToolInventory, ToolsetSettings } from './ToolControls'
 import { RewindControl } from './RewindControl'
@@ -122,6 +129,7 @@ import {
   type StageCamera,
   type ConversationMode,
   type StageLayoutSet,
+  type StageLayer,
   type StageModuleId,
   type StageModuleLayout,
 } from './stageLayout'
@@ -290,9 +298,20 @@ function reframeWork(layout: StageLayoutSet, size: { width: number, height: numb
   }
 }
 
+function layerAvailable(layer: StageLayer) {
+  return memoryAvailable || !['graph', 'injection'].includes(layer.layer_id) ||
+    layer.modules.some(m => moduleAvailable(m.module_id))
+}
+
+function selectAvailableLayer(layout: StageLayoutSet): StageLayoutSet {
+  if (layerAvailable(activeStageLayer(layout))) return layout
+  const first = layout.layers.find(layerAvailable)
+  return first ? selectStageLayer(layout, first.layer_id) : createStageLayer(layout)
+}
+
 function initialRackLayout(): StageLayoutSet {
   try {
-    return loadStageLayout(globalThis.localStorage)
+    return selectAvailableLayer(loadStageLayout(globalThis.localStorage))
   } catch {
     return cloneFactoryStageLayout()
   }
@@ -353,9 +372,26 @@ function initialStickyAttunements(): Record<string, StickyAttunementPick> {
 }
 
 function App() {
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 599px)').matches)
+  useEffect(() => {
+    const media = matchMedia('(max-width: 599px)')
+    const resize = () => setPhone(media.matches)
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const requestedModule = new URLSearchParams(globalThis.location.search).get('rack_module')
   const isRemoteModule = isRackModuleId(requestedModule)
+  const [keyFile, setKeyFile] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (isRemoteModule) return
+    let live = true
+    void fetch('/v1/identity').then(r => r.json()).then(identity => {
+      if (live) setKeyFile(typeof identity.chat_key_file === 'string' ? identity.chat_key_file : null)
+    }).catch(() => { if (live) setKeyFile(null) })
+    return () => { live = false }
+  }, [isRemoteModule])
   const isRegressionFixture = useVerifiedRegressionFixture(!isRemoteModule)
+  if (isRemoteModule && !moduleAvailable(requestedModule)) return null
   if (isRemoteModule) {
     return (
       <>
@@ -374,11 +410,40 @@ function App() {
   return (
     <>
       <RackRuntime>
-        <RackWorkspace isRegressionFixture={isRegressionFixture} />
+        {keyFile !== undefined && (phone && !keyFile ? <PhoneConversation /> : <RackWorkspace isRegressionFixture={isRegressionFixture} keyFile={keyFile} />)}
       </RackRuntime>
       <ControlTooltip />
     </>
   )
+}
+
+function PhoneConversation() {
+  const [t3Ready, setT3Ready] = useState(false)
+  const [agentsOpen, setAgentsOpen] = useState(false)
+  const [bound, setBound] = useState<string | null>(null)
+  const [voice, setVoice] = useState(false)
+  const [controlsOpen, setControlsOpen] = useState(() => new URLSearchParams(location.search).has('out_loud'))
+  const showVoice = controlsOpen || voice
+  const voiceChanged = useCallback((active: boolean) => {
+    setVoice(active)
+    if (active) setControlsOpen(false)
+  }, [])
+  return <main className="phone-conversation">
+    <T3Conversation onBound={setBound} onReady={setT3Ready}
+      focused={<RackPluginIframe manifest={RACK_MANIFESTS.conversation} conversationMode="focused" theme={initialTheme()} />}
+      gate={memoryAvailable && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
+    <Button className="phone-agents-toggle" action="settings" iconOnly aria-label="Agent settings"
+      aria-expanded={agentsOpen} onClick={() => setAgentsOpen(open => !open)} />
+    {agentsOpen && <aside className="app-settings-panel app-settings-agents" aria-label="Agent settings">
+      <header><strong>Settings · Agents</strong><Button action="close" iconOnly aria-label="Close agent settings" onClick={() => setAgentsOpen(false)} /></header>
+      <AgentPrompts />
+    </aside>}
+    <Button className="phone-voice-toggle" action="listen" iconOnly type="button"
+      aria-label="Out Loud controls" aria-controls="phone-voice" aria-expanded={showVoice} hidden={!t3Ready || voice}
+      onClick={() => setControlsOpen(open => !open)} />
+    <div id="phone-voice" className="phone-voice" hidden={!t3Ready || !showVoice}><RackPluginIframe manifest={RACK_MANIFESTS.conversation}
+      conversationMode="t3" voiceTarget={bound} onVoiceActive={voiceChanged} theme={initialTheme()} /></div>
+  </main>
 }
 
 function useVerifiedRegressionFixture(enabled: boolean): boolean | null {
@@ -432,16 +497,26 @@ function useVerifiedRegressionFixture(enabled: boolean): boolean | null {
   return isVerified
 }
 
-function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }) {
+function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: boolean; keyFile: string | null }) {
+  const {rows: memoryRows, selected: memoryId, setSelected: setMemoryId} = useMemoryCatalog()
+  const memoryTarget = useMemo(() => {
+    const row = memoryRows.find(r => r.thread_id === memoryId)
+    return row ? conversationTarget(row) : null
+  }, [memoryRows, memoryId])
   const snapshot = useRackHostSnapshot()
   const selection = useRackHostSelection()
-  const [layout, setLayout] = useState<StageLayoutSet>(initialRackLayout)
+  const [layout, setLayout] = useReducer(
+    (current: StageLayoutSet, change: SetStateAction<StageLayoutSet>) =>
+      selectAvailableLayer(typeof change === 'function' ? change(current) : change),
+    undefined, initialRackLayout,
+  )
   const [savedSet, setSavedSet] = useState<StageLayoutSet | null>(initialSavedRackSet)
   const [theme, setTheme] = useState<ThemeId>(initialTheme)
   const [colorways, setColorways] = useState<PressedColorway[]>(initialColorways)
   const [platePressStatus, setPlatePressStatus] = useState<string | null>(null)
   const [platePressBusy, setPlatePressBusy] = useState(false)
   const plateInputRef = useRef<HTMLInputElement>(null)
+  const [settingsTab, setSettingsTab] = useState<'General' | 'Agents'>('General')
   const [appSettingsOpen, setAppSettingsOpen] = useState(false)
   const [transcriptBackup, setTranscriptBackup] = useState<TranscriptBackupState | null>(null)
   const [transcriptBackupBusy, setTranscriptBackupBusy] = useState(false)
@@ -456,14 +531,15 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
     initialAttunementPicks,
   )
   const journaledAttunementPicks = useRef(new Set<string>())
-  const layer = activeStageLayer(layout)
-  const frameAddresses = useMemo(
-    () => spatialAddresses(layer.layer_id, layer.modules.map((module) => ({
-      ...module,
-      module_id: module.instance_id,
-    }))),
-    [layer.layer_id, layer.modules],
-  )
+  const visibleLayers = layout.layers.filter(layerAvailable)
+  const removedLayers = layout.removed_layers.filter(layerAvailable)
+  const active = activeStageLayer(layout)
+  const layer = memoryAvailable ? active : { ...active, modules: active.modules.filter(m => moduleAvailable(m.module_id)),
+    removed_modules: active.removed_modules.filter(m => moduleAvailable(m.module_id)) }
+  const frameAddresses = spatialAddresses(layer.layer_id, layer.modules.map((module) => ({
+    ...module,
+    module_id: module.instance_id,
+  })))
   const attunements = useMemo(() => resolveAttunements(
     layout,
     snapshot.catalog.map((thread) => ({
@@ -479,7 +555,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const drawerModule = rackDrawerModule(selection)
   const dismissibleOverlay = drawerModule !== null && drawerModule in DISMISSIBLE_OVERLAY_CLASSES
     ? drawerModule as DismissibleOverlayModuleId
@@ -490,6 +566,8 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
     viewportSize.width,
     viewportSize.height,
   ))
+  const reviewModule = layer.modules.find(module => module.conversation_mode === 't3' &&
+    (sheetMode || !offscreenModules.includes(module)))?.instance_id
   const selectedColorway = colorways.find((colorway) => colorway.id === theme) ?? null
   const stageCanvasStyle = {
     width: STAGE_COLUMNS * STAGE_UNIT_WIDTH,
@@ -522,7 +600,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
   }, [attunements])
 
   useEffect(() => {
-    if (!appSettingsOpen || transcriptBackup !== null) return
+    if (!memoryAvailable || !appSettingsOpen || transcriptBackup !== null) return
     void globalThis.fetch('/v1/transcripts/settings', { cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Transcript backup status is unavailable.')
@@ -608,6 +686,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
   useEffect(() => {
     if (
       selection?.kind !== 'module' ||
+      !moduleAvailable(selection.id) ||
       !STAGE_MODULE_IDS.includes(selection.id as StageModuleId)
     ) return
     const timeout = globalThis.setTimeout(() => {
@@ -889,11 +968,14 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
         />
       </div>
       {appSettingsOpen && (
-        <aside className="app-settings-panel" data-testid="app-settings-panel" aria-label="App settings" onClickCapture={() => setPlatePressStatus(null)} onChangeCapture={() => setPlatePressStatus(null)}>
+        <aside className={`app-settings-panel${settingsTab === 'Agents' ? ' app-settings-agents' : ''}`} data-testid="app-settings-panel" aria-label="App settings" onClickCapture={() => setPlatePressStatus(null)} onChangeCapture={() => setPlatePressStatus(null)}>
           <header>
             <strong>Settings</strong>
             <Button action="close" iconOnly type="button" aria-label="Close app settings" data-tooltip-detail="Hide the settings panel." onClick={() => setAppSettingsOpen(false)} />
           </header>
+          <div className="settings-tabs" aria-label="Settings pages">{(['General', 'Agents'] as const).map(tab =>
+            <Button key={tab} aria-pressed={settingsTab === tab} onClick={() => setSettingsTab(tab)}>{tab}</Button>)}</div>
+          {settingsTab === 'Agents' ? <AgentPrompts /> : <>
           <section>
             <h2>Appearance</h2>
             <label className="theme-control">
@@ -946,7 +1028,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
             </div>
             <output className="plate-press-status" role="status" data-testid="plate-press-status">{platePressStatus}</output>
           </section>
-          <section>
+          {memoryAvailable && <section>
             <h2>Conversation backup</h2>
             <label className="transcript-backup-control">
               <Toggle
@@ -968,7 +1050,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
                     : 'Off · transcripts stay on this machine'
                 )}
             </p>
-          </section>
+          </section>}
           <ToolsetSettings />
           <section>
             <h2>Stage layout</h2>
@@ -989,9 +1071,9 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
                 question="Reset the layout to factory?" lost="The layout on screen now is replaced; your saved set stays." onConfirm={resetFactorySet}>Reset</ConfirmButton>
             </div>
           </section>
-          <MemoryRestore />
-          <AgentPolicies />
+          {memoryAvailable && <MemoryRestore />}
           <SpendWallSettings />
+          </>}
         </aside>
       )}
       <div
@@ -1000,12 +1082,12 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
         inert={openGate !== null || dismissibleOverlay !== null || undefined}
       >
         <div className="stage-layers" role="tablist" aria-label="Stage layers">
-          {layout.layers.map((candidate) => (
+          {visibleLayers.map((candidate) => (
             <div className="stage-layer-tab" key={candidate.layer_id}>
               <Button variant="bare"
                 type="button"
                 role="tab"
-                aria-selected={candidate.layer_id === layout.active_layer_id}
+                aria-selected={candidate.layer_id === layer.layer_id}
                 onClick={() => setLayout((current) => selectStageLayer(current, candidate.layer_id))}
               >
                 {candidate.name}
@@ -1062,7 +1144,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
         className={`stage-viewport${sheetMode ? ' stage-viewport--sheet' : ''}`}
         data-testid="stage-viewport"
         data-pointer-active={pointerActive ? 'true' : undefined}
-        inert={openGate !== null || dismissibleOverlay !== null || undefined}
+        inert={(openGate !== null && !reviewModule) || dismissibleOverlay !== null || undefined}
         onPointerDown={sheetMode ? undefined : beginPan}
       >
         <div
@@ -1074,16 +1156,20 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
         >
           {layer.modules.map((module) => {
             const isDrawerOpen = drawerModule === module.module_id
-            const isInert = openGate !== null || dismissibleOverlay !== null
+            const isInert = (openGate !== null && reviewModule !== module.instance_id) || dismissibleOverlay !== null
             const scope = layout.scopes[module.instance_id]
               ?? layout.scopes[module.module_id]
               ?? RACK_MANIFESTS[module.module_id].default_scope
-            const attunement = attunements.targets.get(module.instance_id) ?? null
+            const memoryScreen = ['memory','memory_graph','palace_nebula','injection_console'].includes(module.module_id)
+            const attunement = (memoryScreen && scope === 'ATTUNED' ? memoryTarget : null) ?? attunements.targets.get(module.instance_id) ?? null
             return (
             <RackModuleFrame
               key={module.instance_id}
               instanceId={module.instance_id}
               manifest={RACK_MANIFESTS[module.module_id]}
+              keyFile={keyFile}
+              conversationPicker={memoryScreen && <ConversationPicker rows={memoryRows} selected={scope === 'ATTUNED' ? memoryId : ''}
+                choose={id => { setMemoryId(id); if (id && scope !== 'ATTUNED') changeModuleScope(module.instance_id, module.module_id, 'ATTUNED') }} />}
               sheetMode={sheetMode}
               x={module.x}
               y={module.y}
@@ -1098,7 +1184,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
               scope={scope}
               attunement={attunement}
               namedStackSelected={scope !== 'GLOBAL' && Boolean(module.attunement_source_id)}
-              attunementControl={!attunements.sources.some((source) => source.source_instance_id === module.instance_id) && (
+              attunementControl={(module.module_id === 'conversation' || !attunements.sources.some((source) => source.source_instance_id === module.instance_id)) && (
                 <label className="rack-stack-control"><span>Named stack</span>
                   <Select
                     aria-label={`${RACK_MANIFESTS[module.module_id].name} named stack`}
@@ -1112,13 +1198,14 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
                     {module.attunement_source_id && !attunements.sources.some((source) => source.source_instance_id === module.attunement_source_id) && (
                       <option value={module.attunement_source_id}>Unavailable stack</option>
                     )}
-                    {attunements.sources.filter((source) => source.kind === 'stack').map((source) => (
+                    {attunements.sources.filter((source) => source.kind === 'stack' && source.source_instance_id !== module.instance_id).map((source) => (
                       <option key={source.source_instance_id} value={source.source_instance_id}>{source.name}</option>
                     ))}
                   </Select>
                 </label>
               )}
               conversationMode={module.conversation_mode}
+              showReview={memoryAvailable && module.instance_id === reviewModule}
               onConversationModeChange={changeConversationMode}
               spatialContext={{
                 ...frameAddresses.get(module.instance_id)!,
@@ -1144,7 +1231,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
         )}
       </div>
 
-      <div className="rack-stage-strip" data-rack-module="spend_strip" data-open={spendStripOpen || undefined}>
+      {memoryAvailable && <div className="rack-stage-strip" data-rack-module="spend_strip" data-open={spendStripOpen || undefined}>
         <Button action={spendStripOpen ? 'collapse' : 'expand'} iconOnly variant="bare"
           className="rack-stage-strip__toggle"
           type="button"
@@ -1161,7 +1248,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
           theme={theme}
           isRegressionFixture={isRegressionFixture}
         />
-      </div>
+      </div>}
 
       {libraryOpen && (
         <aside className="stage-library" data-testid="stage-library" aria-label="Stage library">
@@ -1171,7 +1258,7 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
           </header>
           <RackPluginUpload onInstalled={(id) => setLayout((current) => restoreStageModule(current, id))} />
           <ul>
-            {STAGE_MODULE_IDS.map((moduleId) => {
+            {STAGE_MODULE_IDS.filter(moduleAvailable).map((moduleId) => {
               const present = layer.modules.some((module) => module.module_id === moduleId)
               const multiInstance = MULTI_INSTANCE_MODULE_IDS.includes(moduleId)
               // M3W5B-31: say which layer holds a module; adding a copyable one never takes it from there.
@@ -1219,11 +1306,11 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
               </ul>
             </>
           )}
-          {layout.removed_layers.length > 0 && (
+          {removedLayers.length > 0 && (
             <>
               <h2>Removed layers</h2>
               <ul>
-                {layout.removed_layers.map((removed) => (
+                {removedLayers.map((removed) => (
                   <li key={removed.layer_id}>
                     <span>{removed.name}</span>
                     <Button action="restore" iconOnly aria-label="Restore layer" variant="bare"
@@ -1253,11 +1340,11 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
       {/* M3W5B-18: a gate frame inserted mid-run was never painted by the desktop pane, an
           invisible layer over "Working…" that took every click; the frame stays mounted and
           rendered, and opening a gate only makes it visible. */}
-      <div
+      {memoryAvailable && <div
         className="rack-overlay-module"
         data-rack-module="gate"
-        data-open={openGate !== null || undefined}
-        aria-hidden={openGate === null || undefined}
+        data-open={(openGate !== null && !reviewModule) || undefined}
+        aria-hidden={openGate === null || Boolean(reviewModule) || undefined}
       >
         <RackSettingsControl
           manifest={RACK_MANIFESTS.gate}
@@ -1268,8 +1355,8 @@ function RackWorkspace({ isRegressionFixture }: { isRegressionFixture: boolean }
           theme={theme}
           isRegressionFixture={isRegressionFixture}
         />
-      </div>
-      {dismissibleOverlay !== null && openGate === null && (
+      </div>}
+      {dismissibleOverlay !== null && moduleAvailable(dismissibleOverlay) && openGate === null && (
         <DismissibleRackOverlay
           moduleId={dismissibleOverlay}
           scope={layout.scopes[dismissibleOverlay]
@@ -1329,6 +1416,8 @@ function DismissibleRackOverlay({
 }
 
 interface RackModuleFrameProps {
+  keyFile?: string | null
+  conversationPicker?: ReactNode
   sheetMode?: boolean
   instanceId: string
   manifest: RackModuleManifest
@@ -1353,6 +1442,7 @@ interface RackModuleFrameProps {
   attunementControl?: ReactNode
   namedStackSelected?: boolean
   conversationMode?: ConversationMode
+  showReview?: boolean
   onConversationModeChange?: (instanceId: string, mode: ConversationMode) => void
   spatialContext: SpatialSelectionContext
   onScopeChange?: (instanceId: string, moduleId: StageModuleId, scope: RackScope) => void
@@ -1363,6 +1453,7 @@ interface RackModuleFrameProps {
 }
 
 function RackModuleFrame({
+  keyFile, conversationPicker,
   sheetMode = false,
   instanceId,
   manifest,
@@ -1382,6 +1473,7 @@ function RackModuleFrame({
   attunementControl,
   namedStackSelected,
   conversationMode,
+  showReview,
   onConversationModeChange,
   spatialContext,
   onScopeChange,
@@ -1394,11 +1486,19 @@ function RackModuleFrame({
   const [resizeSequence, setResizeSequence] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [boundThread, setBoundThread] = useState<string | null>(null)
+  const [t3Ready, setT3Ready] = useState(false)
+  const displayedMode = conversationMode === 't3' && !t3Ready && !keyFile ? 'focused' : conversationMode
+  const conversationContext = { instanceId, spatialContext, attunement: scope === 'ATTUNED' ? attunement : null }
   const isDocked = manifest.slot === 'panel'
   const isStrip = manifest.slot === 'strip'
   const usesTemplate = isDocked || isStrip
   const moduleId = manifest.id as StageModuleId
   const resizeDirections = rackResizeDirections(manifest)
+  const conversationFrame = <RackPluginIframe
+    key={`${instanceId}:${scope}:${attunement?.source_instance_id ?? 'none'}`}
+    {...conversationContext} manifest={manifest} conversationMode={displayedMode}
+    sheetMode={sheetMode} theme={theme} isRegressionFixture={isRegressionFixture} />
 
   useEffect(() => {
     const frame = frameRef.current
@@ -1581,35 +1681,30 @@ function RackModuleFrame({
           >
             <ActionIcon action="move" />
             <strong>{manifest.name}</strong>
-            <span
+            {conversationMode === undefined && attunement?.source_instance_id !== 'memory_conversations' && <span
               className="rack-module__attunement"
               data-testid={`attunement-${instanceId}`}
             >
               {attunementBadge(scope, attunement)}
-            </span>
+            </span>}
           </div>
-          {manifest.id === 'conversation' && conversationMode !== undefined && (
-            <div className="conversation-mode" role="group" aria-label="Conversation mode">
-              {(['focused', 'stack'] as const).map((mode) => (
-                <Button variant="bare"
-                  key={mode}
-                  type="button"
-                  aria-pressed={conversationMode === mode}
-                  data-tooltip-detail={mode === 'focused' ? 'One conversation fills the module.' : 'The Deck: every live conversation as a stack of cards.'}
-                  onClick={() => onConversationModeChange?.(instanceId, mode)}
-                >
-                  {mode === 'focused' ? 'Focused' : 'Deck'}
-                </Button>
-              ))}
-            </div>
-          )}
+          {conversationPicker}
           <RackSettingsControl
+            key={conversationMode}
             manifest={manifest}
             scope={scope}
             onScopeChange={(value) => onScopeChange?.(instanceId, moduleId, value)}
             onOpenChange={setSettingsOpen}
             attunementControl={attunementControl}
             namedStackSelected={namedStackSelected}
+            conversationMode={displayedMode}
+            onMode={mode => onConversationModeChange?.(instanceId, mode)}
+            threadLabel={attunementBadge(scope, attunement)}
+            focusedSettings={displayedMode === 'focused' && <RackPluginIframe manifest={manifest} theme={theme}
+              instanceId={instanceId} attunement={scope === 'ATTUNED' ? attunement : null} conversationMode="focused" settingsOnly />}
+            voiceTarget={boundThread}
+            conversationContext={conversationContext}
+            theme={keyFile ? undefined : theme}
           />
           {onRemove !== undefined && (
             <Button action="remove" iconOnly variant="bare"
@@ -1674,17 +1769,9 @@ function RackModuleFrame({
         )
       })}
       <div className="rack-module__content">
-        <RackPluginIframe
-          key={`${instanceId}:${scope}:${attunement?.source_instance_id ?? 'none'}`}
-          instanceId={instanceId}
-          manifest={manifest}
-          conversationMode={conversationMode}
-          sheetMode={sheetMode}
-          spatialContext={spatialContext}
-          attunement={scope === 'ATTUNED' ? attunement : null}
-          theme={theme}
-          isRegressionFixture={isRegressionFixture}
-        />
+        {conversationMode && keyFile ? <p className="conversation-key-notice">To chat, add your model key as OPENROUTER_API_KEY in <code>{keyFile}</code>, then restart Harness.</p> : conversationMode === 't3' ? <T3Conversation {...conversationContext} onBound={setBoundThread}
+          onReady={setT3Ready} focused={conversationFrame}
+          gate={showReview && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={theme} isRegressionFixture={isRegressionFixture} />} /> : conversationFrame}
       </div>
     </div>
   )
@@ -1697,6 +1784,7 @@ function RackSettingsControl({
   onOpenChange,
   attunementControl,
   namedStackSelected = false,
+  conversationMode, onMode, threadLabel, focusedSettings, voiceTarget, conversationContext, theme,
 }: {
   manifest: RackModuleManifest
   scope: RackScope
@@ -1704,8 +1792,16 @@ function RackSettingsControl({
   onOpenChange?: (open: boolean) => void
   attunementControl?: ReactNode
   namedStackSelected?: boolean
+  conversationMode?: ConversationMode
+  onMode?: (mode: ConversationMode) => void
+  focusedSettings?: ReactNode
+  threadLabel?: string
+  voiceTarget?: string | null
+  conversationContext?: Pick<RackModuleFrameProps, 'instanceId' | 'spatialContext' | 'attunement'>
+  theme?: ThemeId
 }) {
   const [open, setOpen] = useState(false)
+  const [voiceActive, setVoiceActive] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const scopeAdjustable = (manifest.actions as readonly string[]).includes('rack.scope.set')
   const spatial = manifest.id === 'recipe'
@@ -1713,10 +1809,11 @@ function RackSettingsControl({
     ? 'This module always shows all accessible data.'
     : 'This module follows the nearest thread or stack.'
 
+  const visible = open || (conversationMode === 't3' && voiceActive)
+  useEffect(() => { onOpenChange?.(visible) }, [onOpenChange, visible])
+
   function toggle() {
-    const next = !open
-    setOpen(next)
-    onOpenChange?.(next)
+    setOpen(value => !value)
   }
 
   useEffect(() => {
@@ -1724,13 +1821,11 @@ function RackSettingsControl({
     const close = (event: PointerEvent) => {
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
         setOpen(false)
-        onOpenChange?.(false)
       }
     }
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setOpen(false)
-      onOpenChange?.(false)
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', escape)
@@ -1738,11 +1833,28 @@ function RackSettingsControl({
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', escape)
     }
-  }, [onOpenChange, open])
+  }, [open])
+
+  const scopeControls = scopeAdjustable && (<>
+    <p>Choose what this module {spatial ? 'watches' : 'follows'}.</p>
+    <div className="rack-module__scope" aria-label={`${manifest.name} view`}>
+      {(['GLOBAL', 'ATTUNED'] as const).map((value) => (
+        <Button
+          key={value}
+          type="button"
+          aria-pressed={scope === value && !namedStackSelected}
+          onClick={() => onScopeChange?.(value)}
+        >
+          {value === 'GLOBAL' ? 'Everything' : spatial ? 'Nearest frame' : 'Nearest source'}
+        </Button>
+      ))}
+    </div>
+    {attunementControl}
+  </>)
 
   return (
-    <div ref={rootRef} className="rack-module__settings" data-settings-open={open || undefined}>
-      <Button action="settings" iconOnly variant="bare"
+    <div ref={rootRef} className="rack-module__settings" data-settings-open={visible || undefined}>
+      <Button action="settings" iconOnly={!conversationMode} variant="bare"
         className="rack-module__settings-toggle"
         type="button"
         data-testid={`rack-settings-${manifest.id}`}
@@ -1751,8 +1863,24 @@ function RackSettingsControl({
         data-tooltip={`${manifest.name} settings`}
         data-tooltip-detail="Open its view and module options."
         onClick={toggle}
-      />
-      {open && (
+      >{conversationMode && styleName(conversationMode)}</Button>
+      {conversationMode ? (
+        <div className="rack-module__settings-dialog chat-settings" role="dialog" aria-label="Conversation settings"
+          hidden={!visible}>
+          {open && <>
+            <header><strong>Conversation settings</strong><Button action="close" iconOnly onClick={toggle} aria-label="Close Conversation settings" /></header>
+            <div>Chat style</div><div className="conversation-mode" role="group" aria-label="Chat style">
+              {(['t3', 'focused', 'stack'] as const).map(mode => <Button type="button" key={mode}
+                aria-pressed={conversationMode === mode} onClick={() => { onMode?.(mode); toggle() }}>{styleName(mode)}</Button>)}
+            </div>
+          </>}
+          {conversationMode === 't3' && theme && <RackPluginIframe manifest={manifest} theme={theme}
+            {...conversationContext} conversationMode="t3" voiceTarget={voiceTarget} onVoiceActive={setVoiceActive} />}
+          {open && scopeControls}
+          {focusedSettings}
+          {open && conversationMode !== 't3' && <div>Thread · {threadLabel}</div>}
+        </div>
+      ) : open && (
         <dialog open className="rack-module__settings-dialog" aria-label={`${manifest.name} settings`}>
           {scopeAdjustable ? (
             <>
@@ -1764,20 +1892,7 @@ function RackSettingsControl({
                   onClick={toggle}
                 />
               </header>
-              <p>Choose what this module {spatial ? 'watches' : 'follows'}.</p>
-              <div className="rack-module__scope" aria-label={`${manifest.name} view`}>
-                {(['GLOBAL', 'ATTUNED'] as const).map((value) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    aria-pressed={scope === value && !namedStackSelected}
-                    onClick={() => onScopeChange?.(value)}
-                  >
-                    {value === 'GLOBAL' ? 'Everything' : spatial ? 'Nearest frame' : 'Nearest source'}
-                  </Button>
-                ))}
-              </div>
-              {attunementControl}
+              {scopeControls}
             </>
           ) : (
             <p>{fixedCopy}</p>
@@ -1786,6 +1901,10 @@ function RackSettingsControl({
       )}
     </div>
   )
+}
+
+function styleName(mode: ConversationMode) {
+  return {t3: 'T3', focused: 'Focused', stack: 'Deck'}[mode]
 }
 
 function RackRemoteApp({ moduleId }: { moduleId: RackModuleManifest['id'] }) {
@@ -1818,9 +1937,7 @@ function RegressionFixtureMarker({ remote = false }: { remote?: boolean }) {
 function RackRemoteSurface({ moduleId }: { moduleId: RackModuleManifest['id'] }) {
   const selection = useRackSelection()
   const drawerOpen = rackModuleSelectionIsOpen(selection, moduleId)
-  const conversationMode = new URLSearchParams(globalThis.location.search).get('conversation_mode') === 'stack'
-    ? 'stack'
-    : 'focused'
+  const conversationMode = new URLSearchParams(globalThis.location.search).get('conversation_mode') ?? 't3'
   return (
     <div
       className={`rack-remote rack-remote--${moduleId}`}
@@ -1834,7 +1951,8 @@ function RackRemoteSurface({ moduleId }: { moduleId: RackModuleManifest['id'] })
       ) : moduleId === 'threads' ? (
         <ThreadsModule />
       ) : moduleId === 'conversation' ? (
-        conversationMode === 'stack' ? <SymphonyDeck /> : <ChatModuleSlot />
+        new URLSearchParams(location.search).has('settings_only') ? <FocusedSettingsSlot /> :
+        conversationMode === 't3' ? <T3Voice /> : conversationMode === 'stack' ? <SymphonyDeck /> : <ChatModuleSlot />
       ) : moduleId === 'memory' ? (
         <MemoryModule />
       ) : moduleId === 'vitals' ? (
@@ -1870,6 +1988,11 @@ function RackRemoteSurface({ moduleId }: { moduleId: RackModuleManifest['id'] })
       )}
     </div>
   )
+}
+
+function FocusedSettingsSlot() {
+  const { selectedThreadId } = useRackSnapshot()
+  return <FocusedSettings key={selectedThreadId} />
 }
 
 function ChatModuleSlot() {
@@ -1936,7 +2059,7 @@ function SlashCommandHint() {
       document.removeEventListener('focusout', read)
     }
   }, [read])
-  const matches = hint === null ? [] : SLASH_COMMANDS.filter(([command]) => command.startsWith(hint.typed))
+  const matches = hint === null ? [] : SLASH_COMMANDS.filter(([command]) => (memoryAvailable || command !== '/remember') && command.startsWith(hint.typed))
   if (hint === null || matches.length === 0) return null
   return <aside className="control-tooltip" data-placement="above" data-testid="slash-commands"
     aria-label="Commands" style={{ left: hint.x, top: hint.y }}>
@@ -1966,7 +2089,7 @@ function HeaderModule() {
   }, [localCopyNotice])
 
   useEffect(() => {
-    if (snapshot.connection !== 'connected') return
+    if (!memoryAvailable || snapshot.connection !== 'connected') return
     let active = true
     void query.query({ resource: 'palace' }).then(({ data }) => {
       if (active && typeof data === 'string') setPalaceName(data)
@@ -2027,7 +2150,7 @@ function HeaderModule() {
           <span className="mobile-navigation__label">Threads</span>
           <span>{snapshot.catalog.length.toString().padStart(2, '0')}</span>
         </Button>
-        <Button variant="bare"
+        {memoryAvailable && <Button variant="bare"
           className="mobile-memories"
           type="button"
           data-testid="mobile-memories"
@@ -2038,7 +2161,7 @@ function HeaderModule() {
         >
           <span className="mobile-navigation__label">Memory</span>
           <span>{memoryTotal}</span>
-        </Button>
+        </Button>}
       </div>
 
       <p
@@ -2048,7 +2171,7 @@ function HeaderModule() {
       >
         <span className="connection__signal" aria-hidden="true" />
         {palaceName && <span data-testid="palace-name">{palaceName} · </span>}
-        {ownerConnectionCopy(snapshot.connection, palaceStatus)}
+        {!memoryAvailable && snapshot.connection === 'connected' ? 'Connected' : ownerConnectionCopy(snapshot.connection, palaceStatus)}
       </p>
     </header>
   )
@@ -2077,6 +2200,7 @@ function ThreadsModule() {
   // TASTE-07 / M3W5B-34: a scheduled job's runs belong to the Jobs module, which opens them.
   const [jobThreadIds, setJobThreadIds] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
+    if (!memoryAvailable) return
     query.query({ resource: 'jobs', as_of: 'now' }).then((result) => {
       const runs = (result.data as { runs?: { thread_id?: unknown }[] } | null)?.runs ?? []
       setJobThreadIds(new Set(runs.flatMap((run) => typeof run.thread_id === 'string' ? [run.thread_id] : [])))
@@ -2324,15 +2448,15 @@ function ThreadsModule() {
                 type="button"
                 aria-label={`Archive ${title}`}
                 data-tooltip={`Archive ${title}`}
-                data-tooltip-detail="Extract its memories for review, then close the thread. Asks first."
+                data-tooltip-detail={memoryAvailable ? "Extract its memories for review, then close the thread. Asks first." : "Close this thread. Asks first."}
                 disabled={archiveDisabled}
                 question={`Archive “${title}”?`}
-                lost="The thread closes and leaves this list; its memories go to your review."
+                lost={memoryAvailable ? "The thread closes and leaves this list; its memories go to your review." : "The thread closes and leaves the list."}
                 onConfirm={() => {
                   setArchiveBusyThreadId(entry.thread_id)
                   setArchiveFailure(null)
                   void events.dispatch({ type: 'thread.archive', thread_id: entry.thread_id })
-                    .catch(() => setArchiveFailure('That thread could not be archived. Try again from the thread.'))
+                    .catch((error: unknown) => setArchiveFailure(failureMessage(error, 'That thread could not be archived. Try again from the thread.')))
                     .finally(() => setArchiveBusyThreadId(null))
                 }}
               >
@@ -2432,7 +2556,7 @@ function IncompleteSaveNotice({ incident, ready }: { incident: string; ready: bo
   )
 }
 
-function ChatModule() {
+function FocusedSettings() {
   const snapshot = useRackSnapshot()
   const rackSelection = useRackSelection()
   const { events, selection } = useRackPlugin()
@@ -2441,6 +2565,82 @@ function ChatModule() {
   const selectedMeta = snapshot.catalog.find((entry) => entry.thread_id === selectedThreadId)
   // FL-206: one read of the model list for the chip and the configuration disclosure.
   const browser = useModelBrowser(selectedThreadId, selectedThread?.resolvedModel ?? null)
+  const [orchestrationChoice, setOrchestration] = useState<'Duet' | 'Symphony' | null>(null)
+  const [error, setError] = useState('')
+  const messages = selectedThread?.messages ?? []
+  const activeRun = selectedThread?.activeRun ?? null
+  const awaitingSnapshot = selectedThread?.awaitingSnapshot ?? true
+  const projectSwitching = awaitingSnapshot && rackSelection?.kind === 'project'
+  const composerDisabled = snapshot.connection !== 'connected' || awaitingSnapshot ||
+    !!selectedThread?.openGate || !!selectedThread?.workspaceMissing
+  const orchestration = orchestrationChoice ?? (
+    messages.some((message) => message.role === 'assistant' && message.events.some((event) =>
+      String(event.event_kind).startsWith('symphony_'))) ? 'Symphony' : 'Duet'
+  )
+  return <section className="focused-settings">
+        <div className="chat-header__orchestration">
+          <label>Orchestration
+            <Select aria-label="Orchestration mode" value={orchestration} onChange={(event) => {
+              const next = event.target.value as 'Duet' | 'Symphony'
+              setOrchestration(next)
+            }}>
+              <option>Duet</option><option>Symphony</option>
+            </Select>
+          </label>
+          {orchestration === 'Symphony' && (
+            <Button type="button" disabled={composerDisabled /* WALL attention / C.6, H7: respect the current gate and snapshot. */} onClick={() => {
+              void events.dispatch({ type: 'prompt.submit', prompt: 'Take this to a Symphony.' })
+                .catch(() => setError('The deliberation could not be opened.'))
+            }}>Compose Symphony</Button>
+          )}
+        </div>
+        <details><summary>{orchestration} configuration</summary>
+          <AgentPolicies level={orchestration} browser={browser} />
+        </details>
+        <div className="chat-header__context">
+          {selectedMeta?.workspace_root !== null && selectedMeta !== undefined ? (
+            <ThreadWorkspaceContext
+              key={`${selectedMeta.thread_id}:${selectedMeta.project_label ?? ''}`}
+              entry={selectedMeta}
+              disabled={false}
+              onRename={(projectLabel) => events.dispatch({
+                type: 'thread.rename_project',
+                thread_id: selectedMeta.thread_id,
+                project_label: projectLabel,
+              })}
+            />
+          ) : (
+            <ProjectSelector
+              selectedThreadId={selectedThreadId}
+              currentProjectKey={snapshot.currentProjectKey}
+              projectPaths={snapshot.projectPaths}
+              awaitingSnapshot={awaitingSnapshot}
+              switching={projectSwitching}
+              onSelect={(projectKey) => events.dispatch({
+                type: 'project.select',
+                project_key: projectKey,
+              })}
+            />
+          )}
+          <ModelSwitch
+            browser={browser}
+            threadId={selectedThreadId}
+            model={selectedThread?.resolvedModel ?? null}
+            busy={activeRun !== null}
+            onOpenDevice={() => selection.select({ kind: 'module', id: 'model_device' })}
+          />
+          <ToolInventory key={selectedThreadId} threadId={selectedThreadId} />
+        </div>
+    {error && <p role="status">{error}</p>}
+  </section>
+}
+
+function ChatModule() {
+  const snapshot = useRackSnapshot()
+  const { events } = useRackPlugin()
+  const selectedThreadId = snapshot.selectedThreadId
+  const selectedThread = selectedThreadId === null ? null : snapshot.threads[selectedThreadId]
+  const selectedMeta = snapshot.catalog.find((entry) => entry.thread_id === selectedThreadId)
   const [draft, setDraft] = useState(() =>
     selectedThreadId === null ? '' : snapshot.drafts[selectedThreadId] ?? '')
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null)
@@ -2450,8 +2650,8 @@ function ChatModule() {
   const [promptBusy, setPromptBusy] = useState(false)
   const [hasUnread, setHasUnread] = useState(false)
   const [archiveBusy, setArchiveBusy] = useState(false)
+  const [archiveError, setArchiveError] = useState<{ thread: string; message: string } | null>(null)
   const [archiveAsking, setArchiveAsking] = useState<string | null>(null) // the thread the question is about
-  const [orchestrationChoice, setOrchestration] = useState<'Duet' | 'Symphony' | null>(null)
   const transcriptRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -2486,10 +2686,9 @@ function ChatModule() {
     message.role === 'assistant' &&
     message.events.some((event) => event.event_kind === 'compaction_completed')
   )?.message_id
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const queuedPrompts = selectedThread?.queuedPrompts ?? []
   const awaitingSnapshot = selectedThread?.awaitingSnapshot ?? true
-  const projectSwitching = awaitingSnapshot && rackSelection?.kind === 'project'
   // WALL attention: C.6 / H7 holds sends at the reviewed gate and snapshot boundary.
   const composerDisabled =
     snapshot.connection !== 'connected' || awaitingSnapshot || openGate !== null ||
@@ -2516,10 +2715,7 @@ function ChatModule() {
   const symphonyLaunches = useMemo(() => new Map(latestDeckStacks(
     messages.filter((message): message is AssistantTranscriptMessage => message.role === 'assistant'),
   ).reverse().map((stack) => [stack.launch.draft_id, stack])), [messages])
-  const orchestration = orchestrationChoice ?? (
-    messages.some((message) => message.role === 'assistant' && message.events.some((event) =>
-      String(event.event_kind).startsWith('symphony_'))) ? 'Symphony' : 'Duet'
-  )
+
 
   useEffect(() => {
     followOutputRef.current = true
@@ -2555,8 +2751,9 @@ function ChatModule() {
       return
     }
     setArchiveBusy(true)
+    setArchiveError(null)
     void events.dispatch({ type: 'thread.archive' })
-      .catch(() => undefined)
+      .catch((error: unknown) => setArchiveError({ thread: selectedThreadId, message: failureMessage(error, 'That thread could not be archived. Try again from the thread.') }))
       .finally(() => setArchiveBusy(false))
   }
 
@@ -2737,25 +2934,6 @@ function ChatModule() {
   return (
     <main className="chat-panel" aria-labelledby="thread-title">
       <header className="chat-header">
-        <div className="chat-header__orchestration">
-          <label>Orchestration
-            <Select aria-label="Orchestration mode" value={orchestration} onChange={(event) => {
-              const next = event.target.value as 'Duet' | 'Symphony'
-              setOrchestration(next)
-            }}>
-              <option>Duet</option><option>Symphony</option>
-            </Select>
-          </label>
-          {orchestration === 'Symphony' && (
-            <Button type="button" disabled={composerDisabled /* WALL attention / C.6, H7: respect the current gate and snapshot. */} onClick={() => {
-              void events.dispatch({ type: 'prompt.submit', prompt: 'Take this to a Symphony.' })
-                .catch(() => setImageStatus('The deliberation could not be opened.'))
-            }}>Compose Symphony</Button>
-          )}
-        </div>
-        <details><summary>{orchestration} configuration</summary>
-          <AgentPolicies level={orchestration} browser={browser} />
-        </details>
         <h1 id="thread-title">
           {selectedMeta === undefined ? 'Opening thread' : distinctThreadTitles(snapshot.catalog.filter((entry) => !entry.archived)).get(selectedMeta.thread_id) ?? visibleThreadTitle(selectedMeta.title)}
         </h1>
@@ -2780,40 +2958,6 @@ function ChatModule() {
             </span>
           )}
           {selectedThreadId !== null && <span>{shortId(selectedThreadId)}</span>}
-        </div>
-        <div className="chat-header__context">
-          {selectedMeta?.workspace_root !== null && selectedMeta !== undefined ? (
-            <ThreadWorkspaceContext
-              key={`${selectedMeta.thread_id}:${selectedMeta.project_label ?? ''}`}
-              entry={selectedMeta}
-              disabled={false}
-              onRename={(projectLabel) => events.dispatch({
-                type: 'thread.rename_project',
-                thread_id: selectedMeta.thread_id,
-                project_label: projectLabel,
-              })}
-            />
-          ) : (
-            <ProjectSelector
-              selectedThreadId={selectedThreadId}
-              currentProjectKey={snapshot.currentProjectKey}
-              projectPaths={snapshot.projectPaths}
-              awaitingSnapshot={awaitingSnapshot}
-              switching={projectSwitching}
-              onSelect={(projectKey) => events.dispatch({
-                type: 'project.select',
-                project_key: projectKey,
-              })}
-            />
-          )}
-          <ModelSwitch
-            browser={browser}
-            threadId={selectedThreadId}
-            model={selectedThread?.resolvedModel ?? null}
-            busy={activeRun !== null}
-            onOpenDevice={() => selection.select({ kind: 'module', id: 'model_device' })}
-          />
-          <ToolInventory key={selectedThreadId} threadId={selectedThreadId} />
         </div>
       </header>
 
@@ -2866,7 +3010,7 @@ function ChatModule() {
                     rewindDisabled={activeRun !== null || queuedPrompts.length > 0}
                     onRewound={onRewound}
                   />
-                  {message.message_id === compactionPostId && <ThreadEndModule inline />}
+                  {memoryAvailable && message.message_id === compactionPostId && <ThreadEndModule inline />}
                 </Fragment>
               ))}
             </>
@@ -2881,8 +3025,9 @@ function ChatModule() {
       )}
 
       <form className="composer" onSubmit={submitPrompt} aria-label="Prompt composer">
+        {archiveError && archiveError.thread === selectedThreadId && <p role="alert">{archiveError.message}</p>}
         {/* SD-096 (d): the question takes the composer's full width; the action column is too narrow for it. */}
-        {archiveAsking !== null && archiveAsking === selectedThreadId && <Confirm question="Archive this thread?" lost="The thread closes and leaves the list; its memories go to your review."
+        {archiveAsking !== null && archiveAsking === selectedThreadId && <Confirm question="Archive this thread?" lost={memoryAvailable ? "The thread closes and leaves the list; its memories go to your review." : "The thread closes and leaves the list."}
           onYes={() => { setArchiveAsking(null); archiveThread() }} onNo={() => setArchiveAsking(null)} />}
         <div className="composer__body">
           {pendingImage !== null && (
@@ -2939,10 +3084,8 @@ function ChatModule() {
           <div className="composer__utility">
             <OutLoud field={composerRef}
               onSend={transmitPrompt}
-              response={messages.filter((message) => message.role === 'assistant' && !message.partial).at(-1)?.content ?? ''}
-              responseId={messages.filter((message) => message.role === 'assistant' && !message.partial).at(-1)?.message_id ?? null}
+              journal={selectedThread}
               blocked={composerDisabled || promptBusy}
-              responding={activeRun !== null}
               onDraft={(value) => {
                 setDraft(value)
                 if (selectedThreadId !== null) {
@@ -3004,7 +3147,7 @@ function ChatModule() {
               data-testid="archive-thread"
               aria-label="Archive this thread"
               data-tooltip="Archive this thread"
-              data-tooltip-detail="Extract its memories for review, then close the thread. Asks first."
+              data-tooltip-detail={memoryAvailable ? "Extract its memories for review, then close the thread. Asks first." : "Close this thread. Asks first."}
               aria-haspopup="dialog"
               aria-expanded={archiveAsking === selectedThreadId}
               disabled={archiveBusy || openGate !== null /* WALL Palace writes / ADR-022: finish the reviewed gate before extraction. */}
@@ -3078,17 +3221,18 @@ interface AgentFileOffer {
   byte_count: number
 }
 
-function ThreadEndModule({ inline = false }: { inline?: boolean }) {
+function ThreadEndModule({ inline = false, conversation }: { inline?: boolean; conversation?: {id: string; finalPost: string} }) {
   const snapshot = useRackSnapshot()
   const { events } = useRackPlugin()
   const [scope, setScope] = useState<RackScope>(
     RACK_MANIFESTS.thread_end.default_scope,
   )
   const [cards, setCards] = useState<ThreadEndQueueCard[]>([])
+  const [queueUnavailable, setQueueUnavailable] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const selectedThreadId = snapshot.selectedThreadId
+  const selectedThreadId = conversation?.id ?? snapshot.selectedThreadId
   const selectedThread = selectedThreadId === null ? null : snapshot.threads[selectedThreadId]
-  const finalPost = finalAssistantPost(selectedThread?.messages ?? [])
+  const finalPost = conversation?.finalPost ?? finalAssistantPost(selectedThread?.messages ?? [])
 
   useEffect(() => events.subscribe((event) => {
     if (event.direction === 'inbound' && event.envelope.type === 'run.done') {
@@ -3097,22 +3241,27 @@ function ThreadEndModule({ inline = false }: { inline?: boolean }) {
   }), [events])
 
   useEffect(() => {
-    if (inline) return
+    if (inline || conversation) return
     void events.dispatch({ type: 'rack.scope.get', module_id: 'thread_end' }).then(setScope)
-  }, [events, inline])
+  }, [events, inline, conversation])
 
   useEffect(() => {
-    const threadId = scope === 'ATTUNED' ? selectedThreadId ?? undefined : undefined
+    const threadId = conversation?.id ?? (scope === 'ATTUNED' ? selectedThreadId ?? undefined : undefined)
+    let live = true
     void events.dispatch({ type: 'queue.load', thread_id: threadId, birthplace: 'thread' }).then((value) => {
-      setCards(queueCardsFrom(value))
-    }).catch(() => setCards([]))
-  }, [events, scope, selectedThreadId, refresh])
+      if (live) {
+        setCards(queueCardsFrom(value))
+        setQueueUnavailable(false)
+      }
+    }).catch(() => { if (live) setQueueUnavailable(true) })
+    return () => { live = false }
+  }, [events, scope, selectedThreadId, refresh, conversation?.id])
 
   return (
     <div className="thread-end-module">
-      {cards.length === 0 ? (inline ? null : (
+      {queueUnavailable ? <p role="alert">Could not read the review queue. <Button type="button" onClick={() => setRefresh(value => value + 1)}>Retry</Button></p> : cards.length === 0 ? (inline ? null : (
         <section className="thread-end-card thread-end-card--empty">
-          <p title="Duplicate lessons are folded out; only durable candidates need review.">Archive a thread to review the memories it suggests.</p>
+          <p title="Duplicate lessons are folded out; only durable candidates need review.">{conversation ? 'No memories waiting for review.' : 'Archive a thread to review the memories it suggests.'}</p>
         </section>
       )) : (
         <ThreadEndCard
@@ -3655,6 +3804,10 @@ function MemoryModule() {
     : snapshot.threads[snapshot.selectedThreadId]
   const panel = selectedThread?.memoryPanel ?? EMPTY_MEMORY_PANEL
   const mobileOpen = selection?.kind === 'module' && selection.id === 'memory'
+  if (snapshot.attunement?.source_instance_id === 'memory_conversations') {
+    const id = snapshot.attunement.id
+    return <ConversationMemory key={id} thread={id} review={post => <ThreadEndModule conversation={{id, finalPost:post}} />} />
+  }
 
   return (
     <MemoryPanel
@@ -3696,7 +3849,7 @@ function GateModule() {
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const activeRun = selectedThread?.activeRun ?? null
   if (openGate === null) {
     return null
@@ -3711,11 +3864,11 @@ function GateModule() {
       cancelling={activeRun?.state === 'cancelling'}
       serverError={selectedThread?.lastError?.detail ?? null}
       onCommit={(decision) => {
-        void events.dispatch({ type: 'gate.commit', decision }).catch(() => undefined)
+        void events.dispatch({ type: 'gate.commit', thread_id: snapshot.selectedThreadId!, decision }).catch(() => undefined)
       }}
       onStop={() => {
         void events
-          .dispatch({ type: 'run.cancel', run_id: activeRun?.run_id })
+          .dispatch({ type: 'run.cancel', thread_id: snapshot.selectedThreadId!, run_id: openGate.run_id })
           .catch(() => undefined)
       }}
     />
@@ -3734,7 +3887,7 @@ interface MessageRowProps {
   onRewound: (notice: string, returnedPrompt: string | null) => void
 }
 
-function MessageRow({
+export function MessageRow({
   message,
   threadId,
   queuePosition,
@@ -3800,10 +3953,12 @@ function MessageRow({
     )
   )
   const symphonyStack = latestDeckStacks([message]).at(0)
+  const checkpointNotice = message.events.find((event) => event.event_kind === 'checkpoint_skipped')
   const diagnosticEvents = message.events.filter((event) =>
     typeof event.event_kind !== 'string' || (
       !event.event_kind.startsWith('symphony_') &&
-      event.event_kind !== 'run_error' && event.event_kind !== 'provider_refusal'
+      event.event_kind !== 'run_error' && event.event_kind !== 'provider_refusal' &&
+      event.event_kind !== 'checkpoint_skipped'
     )
   )
   const toolCalls = toolCallLines(diagnosticEvents)
@@ -3819,10 +3974,11 @@ function MessageRow({
       </header>
       <div className="message__content">
       {status !== null && runState === 'error' && <p role="alert">{status}</p>}
+      {checkpointNotice && <p className="message__content--quiet">{String(checkpointNotice.message)}</p>}
       {message.events.filter((event) => event.event_kind === 'human_interjection').map((event, index) => (
         <p key={`steering-${index}`}><strong>You interjected:</strong> {String(event.instruction)}</p>
       ))}
-      {message.events.some((event) => event.event_kind === 'compaction_completed') && (
+      {memoryAvailable && message.events.some((event) => event.event_kind === 'compaction_completed') && (
         <CompactionRecord threadId={threadId} runId={message.run_id} />
       )}
       {message.events.filter((event) => event.event_kind === 'worker_return').map((event, index) => (

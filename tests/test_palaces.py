@@ -126,6 +126,7 @@ def test_palace_for_url_names_owner_services_and_nothing_else():
         assert palace_for_url(foreign) is None
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_remote_init_against_a_named_palace_carries_its_name(tmp_path, monkeypatch):
     """SPEC D.2 166: an identity pointed at a test Palace never reports itself as main."""
     from harness import onboarding
@@ -149,6 +150,7 @@ def test_remote_init_against_a_named_palace_carries_its_name(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("brand", ["nocturne", "osimos"])
+@pytest.mark.usefixtures("memory_package")
 def test_existing_named_palace_can_be_selected_and_dropped_by_its_record(
     tmp_path, monkeypatch, brand
 ):

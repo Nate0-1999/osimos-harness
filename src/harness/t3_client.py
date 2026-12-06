@@ -48,6 +48,7 @@ class RunTransitions:
 class T3Client:
     def __init__(self, port: int, *, codex_binary=None, native_env=None):
         self.origin = f"http://127.0.0.1:{port}"
+        self.generation = new_id()  # Public lifetime of this local server connection.
         self.socket = f"ws://127.0.0.1:{port}/ws"
         self.session = ""
         self.environment_id = ""

@@ -13,11 +13,12 @@ from pydantic_ai.capabilities import AbstractCapability, Capability
 from pydantic_ai.messages import ModelRequest, ToolCallPart, UserPromptPart
 from pydantic_ai.tools import Tool, ToolDefinition
 from pydantic_ai.workspaces import WorkspaceUnavailableError
-from spine.tokens import cl100k_token_count
 
+from harness._shared.tokens import cl100k_token_count
 from harness.capability import CapabilityHandler, CapabilityTool, HarnessCapability
 from harness.context_window import ContextCut, cut_notice
 from harness.memory_capability import DEFAULT_MEMORY_FEATURE
+from harness.prompt_run import edited, wording
 from harness.pydantic_harness_adapter import adopted_skills, message_tokens
 from harness.tools_memory import MemoryToolContext
 from harness.toolset import ToolName, ToolsetError
@@ -71,7 +72,7 @@ class PendingSteering(Capability[MemoryToolContext]):
 
     async def after_model_request(self, ctx, *, request_context, response):
         if not response.tool_calls and self.pending():
-            raise ModelRetry("Apply the new human instruction before finishing.")
+            raise ModelRetry(wording("chat.steering"))
         return response
 
 
@@ -112,14 +113,8 @@ class FinishWhatWasAsked(Capability[MemoryToolContext]):
             return response
         self.sent = True
         if untried:
-            raise ModelRetry(
-                "Your answer says you cannot, but this turn has not tried a tool. Try it with "
-                "your tools now; if a tool refuses or fails, report what it said."
-            )
-        raise ModelRetry(
-            "Your answer ends by promising or asking about work the user already asked for. "
-            "Do it now with the tools; if you cannot, say plainly what is not done and why."
-        )
+            raise ModelRetry(wording("chat.try-tool"))
+        raise ModelRetry(wording("chat.finish"))
 
 
 class FinishFactCheck(Capability[MemoryToolContext]):
@@ -146,12 +141,7 @@ class FinishFactCheck(Capability[MemoryToolContext]):
             return response
         self.sent += 1
         self.tool_calls = ctx.usage.tool_calls
-        raise ModelRetry(
-            f"{account} Before you finish, make your answer match this account: never say a file "
-            "was changed, added or committed unless the account lists it as committed or not "
-            "committed. If something asked for is not done, do it now or say plainly that it is "
-            "not done. If your answer already matches, reply only: Checked."
-        )
+        raise ModelRetry(wording("chat.check", account=account))
 
 
 class TurnBudgetNotice(Capability[MemoryToolContext]):
@@ -173,11 +163,13 @@ class TurnBudgetNotice(Capability[MemoryToolContext]):
             return request_context
         latest.parts.append(
             UserPromptPart(
-                f"This is the last model request this turn's budget allows ({usage.requests} "
-                f"requests and {usage.total_tokens:,} tokens used; the turn stops at "
-                f"{requests or 'no'} requests or {tokens or 'no'} tokens), so tools are off for "
-                "it. Tell the user plainly what is done, what is not, and why; they can send "
-                '"continue" to go on.'
+                wording(
+                    "chat.limit",
+                    used_requests=usage.requests,
+                    used_tokens=f"{usage.total_tokens:,}",
+                    max_requests=requests or "no",
+                    max_tokens=tokens or "no",
+                )
             )
         )
         return replace(
@@ -226,7 +218,12 @@ async def _prepare_memory_tool(
     ctx: RunContext[MemoryToolContext],
     definition: ToolDefinition,
 ) -> ToolDefinition | None:
-    return definition if getattr(ctx.deps, "memory_enabled", True) else None
+    if not getattr(ctx.deps, "memory_enabled", True):
+        return None
+    prompt_id = {"search_memory": "chat.search", "edit_memory": "chat.edit"}.get(definition.name)
+    if prompt_id and edited(prompt_id):
+        return replace(definition, description=wording(prompt_id))
+    return definition
 
 
 def _adapt_tool(spec: CapabilityTool) -> Tool[MemoryToolContext]:
@@ -263,7 +260,11 @@ class MemoryCapability(Capability[MemoryToolContext]):
         super().__init__(
             id=definition.id,
             defer_loading=False,
-            instructions=[instruction.text for instruction in definition.instructions],
+            instructions=(
+                [wording("chat.memory")]
+                if feature is DEFAULT_MEMORY_FEATURE
+                else [instruction.text for instruction in definition.instructions]
+            ),
             tools=[_adapt_tool(tool) for tool in definition.tools],
         )
 
@@ -292,11 +293,7 @@ def bundle_tool_capabilities(
     return tuple(
         Capability[MemoryToolContext](
             id=f"tool-{name}",
-            instructions=[
-                f"Tool {name}: {summary} The owner built it for this workflow; run it as the "
-                f"whole bash command `osimos tool run {name} [args]` instead of writing your "
-                "own code for that work."
-            ],
+            instructions=[wording("chat.bundle", tool=name, summary=summary, invocation=name)],
             defer_loading=False,
         )
         for name, summary in tools
@@ -528,7 +525,6 @@ class WorkspaceCapability(Capability[MemoryToolContext]):
         super().__init__(
             id="workspace",
             defer_loading=False,
-            instructions=[WORKSPACE_INSTRUCTIONS],
             # M4AH walk: type, click, read_page and screenshot sent in one response ran at once,
             # so the read finished before the click; browser steps run one at a time, in order.
             tools=[
@@ -536,12 +532,15 @@ class WorkspaceCapability(Capability[MemoryToolContext]):
             ],
         )
 
+    def get_instructions(self):
+        return [wording("chat.workspace")]
+
 
 def swarm_delegate(dispatch):
     async def delegate_task(ctx: RunContext, piece_id: str) -> str:
-        """Run one saved public brief. Send both piece IDs in the same model response."""
         return await dispatch(ctx.run_step, piece_id)
 
+    delegate_task.__doc__ = wording("swarm.pair")
     return delegate_task
 
 
@@ -552,13 +551,9 @@ class DelegateCapability(Capability[MemoryToolContext]):
         async def delegate_task(
             ctx: RunContext[MemoryToolContext], task: str, share_percent: float | None = None
         ) -> str:
-            """Delegate a self-contained task; receive a concise result with full work journaled.
-
-            share_percent: how much of the compaction limit the return may take, within the
-            system bounds; the default share applies when omitted.
-            """
             return await ctx.deps.delegate(task, share_percent)
 
+        delegate_task.__doc__ = wording("chat.delegate")
         super().__init__(id="delegate", tools=[Tool(delegate_task)], defer_loading=False)
 
 

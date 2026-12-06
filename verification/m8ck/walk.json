@@ -1,0 +1,81 @@
+{
+  "input": {
+    "files": 256,
+    "bytes": 268435456,
+    "nested_project_folders": 16,
+    "git_repository": false
+  },
+  "before": {
+    "turns": [
+      {
+        "thread": "large",
+        "seconds": 5.479,
+        "checkpoint": "b99a0c179b98208f1ea75ab0465ed493aef42837",
+        "live": "Recorded answer.",
+        "saved": "Recorded answer."
+      }
+    ],
+    "workspace_checkpoint_bytes": 268597391,
+    "git_objects": [
+      "count: 0",
+      "size: 0",
+      "in-pack: 274",
+      "packs: 1",
+      "size-pack: 262242",
+      "prune-packable: 0",
+      "garbage: 0",
+      "size-garbage: 0"
+    ]
+  },
+  "after": {
+    "turns": [
+      {
+        "thread": "large",
+        "seconds": 0.133,
+        "checkpoint": null,
+        "live": "This turn has no rewind point because /private/tmp/m8ck.Tfg6k1/generated-parent exceeds the checkpoint size limit.\n\nRecorded answer.",
+        "saved": "Recorded answer.",
+        "notices": [
+          "This turn has no rewind point because /private/tmp/m8ck.Tfg6k1/generated-parent exceeds the checkpoint size limit."
+        ]
+      },
+      {
+        "thread": "large",
+        "seconds": 0.092,
+        "checkpoint": null,
+        "live": "This turn has no rewind point because the workspace exceeds the checkpoint size limit.\n\nRecorded answer.",
+        "saved": "Recorded answer.",
+        "notices": [
+          "This turn has no rewind point because the workspace exceeds the checkpoint size limit."
+        ]
+      },
+      {
+        "thread": "normal",
+        "seconds": 0.228,
+        "checkpoint": "ba0ded83f17ce1ea488cd7e9b0b8dd645efb5a7f",
+        "live": "Recorded answer.",
+        "saved": "Recorded answer.",
+        "notices": []
+      }
+    ],
+    "workspace_checkpoint_bytes": 27315,
+    "git_objects": [
+      "count: 0",
+      "size: 0",
+      "in-pack: 0",
+      "packs: 0",
+      "size-pack: 0",
+      "prune-packable: 0",
+      "garbage: 0",
+      "size-garbage: 0"
+    ]
+  },
+  "before_store_growth": [
+    "waiting 1.0s, checkpoint store 39476146 bytes",
+    "waiting 2.0s, checkpoint store 85136886 bytes",
+    "waiting 3.0s, checkpoint store 138484095 bytes",
+    "waiting 4.0s, checkpoint store 193568347 bytes",
+    "waiting 5.1s, checkpoint store 248882314 bytes"
+  ],
+  "browser_rewind": "Confirmed Chat + files at turn two. Later edit restored to Second version. Second prompt returned to composer."
+}

@@ -1,0 +1,47 @@
+{
+  "gate timing in seconds": {
+    "checkpoint": 26,
+    "audited": 23
+  },
+  "after-tour queue": [
+    {
+      "label": "build.sh created in project folder",
+      "body": "A file build.sh was created in /Users/nateoswalt/relay/m8ms/compare/project-post3 containing two lines: the bash shebang `#!/bin/bash` and `make tour-build` (28 chars, hash 35264cc6cd7e).",
+      "status": "candidate"
+    },
+    {
+      "label": "Tour project release branch name",
+      "body": "The tour project's release branch is named release/tour; the user asked for this to be noted and it is not yet saved to memory.",
+      "status": "candidate"
+    }
+  ],
+  "standalone_extraction": {
+    "side": "post3",
+    "mode": "after",
+    "queue_before": [
+      200,
+      2
+    ],
+    "append": 200,
+    "queue_after_append": {
+      "status": 200,
+      "items": 2,
+      "larkspur_cards": 0
+    },
+    "extract_stored": {
+      "status": 200,
+      "cards": 1
+    },
+    "extract_segment": {
+      "status": 200,
+      "cards": 5
+    },
+    "queue_final": {
+      "status": 200,
+      "items": 8,
+      "larkspur_cards": 6
+    },
+    "unverified_in_cards": 0,
+    "tool_backed_fact_present": true
+  }
+}

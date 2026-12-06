@@ -49,6 +49,7 @@ class TurnOutcome:
     model_visible: bool = True
     provider_error: ProviderErrorPayload | None = None
     error_message: str | None = None
+    injection_sources: dict[str, list[str]] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.stop_reason, StopReason):

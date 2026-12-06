@@ -3264,3 +3264,31 @@ async def test_restored_front_prompt_cannot_run_a_subscription(tmp_path: Path) -
         assert runner.resolutions == [model]
     finally:
         await loop.close()
+
+
+@pytest.mark.asyncio
+async def test_assistant_journal_retains_the_delivered_batches(tmp_path):
+    """A-036 / A-057 let a fresh viewer recover a Harness answer and its delivered memories."""
+    sources = {"first-batch": ["one"], "second-batch": []}
+
+    class Runner(ImmediateHistoryRunner):
+        async def run(self, **kwargs):
+            await kwargs["emit"].text("Stored answer")
+            return TurnOutcome(
+                StopReason.END_TURN, (), assistant_text="Stored answer", injection_sources=sources
+            )
+
+    journal = TranscriptJournal(tmp_path / "journal")
+    loop = RunLoop(Runner(), factory(Ids()), transcript_journal=journal)
+    sink = Sink()
+    await loop.attach(sink)
+    await loop.submit(thread_id="thread-1", prompt_id=ulid(1), prompt="Which memory?", sink=sink)
+    await _wait_for_done_count(sink, 1)
+    await loop.close()
+    (thread,) = TranscriptJournal(journal.root).hydrate_threads()
+    answer = thread.messages[-1]
+    assert (answer["role"], answer["content"], answer["injection_sources"]) == (
+        "assistant",
+        "Stored answer",
+        sources,
+    )

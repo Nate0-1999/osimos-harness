@@ -837,84 +837,6 @@ wheels = [
 ]
 
 [[package]]
-name = "osimos-harness"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "osimos-memory" },
-    { name = "playwright" },
-    { name = "pydantic" },
-    { name = "pydantic-ai" },
-    { name = "pydantic-ai-harness", extra = ["skills"] },
-    { name = "pydantic-settings" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "osimos-memory", editable = "../spine" },
-    { name = "playwright", specifier = "==1.62.0" },
-    { name = "pydantic", specifier = ">=2.10,<3" },
-    { name = "pydantic-ai", specifier = "==2.71.0" },
-    { name = "pydantic-ai-harness", extras = ["skills"], specifier = "==0.71.0" },
-    { name = "pydantic-settings", specifier = ">=2.7,<3" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<10" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.25,<2" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9,<1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
-    { name = "websockets", specifier = ">=15,<17" },
-]
-provides-extras = ["dev"]
-
-[[package]]
-name = "osimos-memory"
-source = { editable = "../spine" }
-dependencies = [
-    { name = "alembic" },
-    { name = "asyncpg" },
-    { name = "croniter" },
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "pgvector" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "sqlalchemy", extra = ["asyncio"] },
-    { name = "tiktoken" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.13,<2" },
-    { name = "asyncpg", specifier = ">=0.29,<1" },
-    { name = "croniter", specifier = ">=6.2.2,<7" },
-    { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "pgvector", specifier = ">=0.3,<1" },
-    { name = "pydantic", specifier = ">=2,<3" },
-    { name = "pydantic-settings", specifier = ">=2,<3" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<9" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24,<1" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9,<1" },
-    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2,<3" },
-    { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.8,<5" },
-    { name = "tiktoken", specifier = ">=0.9,<1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30,<1" },
-]
-provides-extras = ["dev"]
-
-[[package]]
 name = "openai"
 version = "3.55.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1051,6 +973,92 @@ sdist = { url = "https://files.pythonhosted.org/packages/32/a9/d7525a59fdd240e69
 wheels = [
     { url = "https://files.pythonhosted.org/packages/23/3f/ab8d29df207ce5f470a07fa96ebb48af4e95b7fab7e7635311b9a32f2fab/opentelemetry_util_http-0.65b0-py3-none-any.whl", hash = "sha256:7553b606f963097cb190536dc30556cce85090692e471a422fff30ca29b04348", size = 8245, upload-time = "2026-07-16T15:25:46.482Z" },
 ]
+
+[[package]]
+name = "osimos-harness"
+source = { editable = "." }
+dependencies = [
+    { name = "croniter" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "packaging" },
+    { name = "playwright" },
+    { name = "pydantic" },
+    { name = "pydantic-ai" },
+    { name = "pydantic-ai-harness", extra = ["skills"] },
+    { name = "pydantic-settings" },
+    { name = "tiktoken" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+memory = [
+    { name = "osimos-memory" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "croniter", specifier = ">=6.2.2,<7" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "osimos-memory", marker = "extra == 'memory'", editable = "../spine" },
+    { name = "packaging" },
+    { name = "playwright", specifier = "==1.62.0" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
+    { name = "pydantic-ai", specifier = "==2.71.0" },
+    { name = "pydantic-ai-harness", extras = ["skills"], specifier = "==0.71.0" },
+    { name = "pydantic-settings", specifier = ">=2.7,<3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<10" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.25,<2" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9,<1" },
+    { name = "tiktoken", specifier = ">=0.9,<1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
+    { name = "websockets", specifier = ">=15,<17" },
+]
+provides-extras = ["dev", "memory"]
+
+[[package]]
+name = "osimos-memory"
+source = { editable = "../spine" }
+dependencies = [
+    { name = "alembic" },
+    { name = "asyncpg" },
+    { name = "croniter" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pgvector" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tiktoken" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.13,<2" },
+    { name = "asyncpg", specifier = ">=0.29,<1" },
+    { name = "croniter", specifier = ">=6.2.2,<7" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "pgvector", specifier = ">=0.3,<1" },
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "pydantic-settings", specifier = ">=2,<3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<9" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24,<1" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9,<1" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2,<3" },
+    { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.8,<5" },
+    { name = "tiktoken", specifier = ">=0.9,<1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30,<1" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "packaging"

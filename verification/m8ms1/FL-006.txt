@@ -1,0 +1,15 @@
+{
+  "thread": "folder-walk",
+  "review_cards": [
+    {
+      "body": "The red binder holds schedules.",
+      "project": "binders",
+      "folder": "/binders/red"
+    },
+    {
+      "body": "The blue binder holds indexes.",
+      "project": "binders",
+      "folder": "/binders/blue"
+    }
+  ]
+}

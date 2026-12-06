@@ -1,0 +1,5 @@
+{
+  "01-remember": "OSIMOS\n\nRemembered 'Tour project build and release' (2b8e90df-3168-4159-a4de-52882eb24ef3).\n\nREAD ALOUD",
+  "02-recall": "OSIMOS\n\nThe tour project builds with make tour-build, and it ships every Friday.\n\nREAD ALOUD\nTOOLS · 0 CALLS",
+  "04-fact": "OSIMOS\n\nI haven't saved that to memory. The memory tools only let me correct existing facts during a chat, and new memories are proposed when the conversation is closed or compacted. If you want it kept, send /remember and I can include the release branch in what gets proposed. I can also add it to a file in this folder if that helps.\n\nREAD ALOUD\nTOOLS · 0 CALLS"
+}

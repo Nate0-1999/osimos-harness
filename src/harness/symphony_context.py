@@ -7,7 +7,9 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 from harness.context_window import ContextWindowTracker
+from harness.fixed_prompts import worker_context, worker_workspace
 from harness.progressive_prompt import render_workspace_context, workspace_location_path
+from harness.prompt_run import wording
 from harness.spine_client import (
     FeedbackRequest,
     FeedbackSignal,
@@ -32,7 +34,7 @@ def write_json(path: Path, value) -> None:
     temporary.replace(path)
 
 
-async def select_memory(output: Path, spine, memory_id, *, added: bool):
+async def select_memory(output: Path, spine, memory_id, *, added: bool, principal_id: str):
     """Keep feedback authoritative; selections apply at the next provider request. [C.6]"""
     observation = json.loads((output / "visualization.json").read_text())
     if observation["state"] != "running" or (output / "result.json").exists():
@@ -46,6 +48,7 @@ async def select_memory(output: Path, spine, memory_id, *, added: bool):
         raise ValueError("This memory is not in the worker's injection or suggestions.")
     await spine.submit_feedback(
         FeedbackRequest(
+            principal_id=principal_id,
             injection_id=current["sources"][str(memory_id)],
             memory_id=memory_id,
             signal=FeedbackSignal.MID_THREAD_ADDED if added else FeedbackSignal.MID_THREAD_REMOVED,
@@ -93,11 +96,17 @@ class WorkerContext:
 
     async def render(self, captured) -> str:
         location = self.context.toolset.location()
-        self.workspace = render_workspace_context(location) + "\n\n" + COMPONENT_REGISTRY
+        self.workspace = worker_workspace(
+            render_workspace_context(location), wording("symphony.components")
+        )
         selection_path = self.output / "memory-selection.json"
         selection = json.loads(selection_path.read_text()) if selection_path.exists() else {}
         key = (str(location.cwd), selection)
-        if self.assignment["stage"] != "judge" and key != self.last_selection:
+        if (
+            self.context.spine is not None
+            and self.assignment["stage"] != "judge"
+            and key != self.last_selection
+        ):
             current = (
                 set()
                 if self.prepared is None
@@ -146,12 +155,10 @@ class WorkerContext:
             if followups.exists()
             else []
         )
-        return "\n\n".join(
-            (
-                self.workspace,
-                self.prepared.final_block or "" if self.prepared is not None else "",
-                "Conductor clarifications:\n" + json.dumps(clarification),
-            )
+        return worker_context(
+            self.workspace,
+            self.prepared.final_block or "" if self.prepared is not None else "",
+            json.dumps(clarification),
         )
 
     def publish(self, captured):

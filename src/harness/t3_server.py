@@ -58,6 +58,10 @@ def _descendants(root: int, known: dict[int, str]) -> dict[int, str]:
     return {pid: table[pid][2] for pid in marked}
 
 
+class T3Preparing(T3Error):
+    pass
+
+
 class T3Server:
     def __init__(self, home: Path):
         self.home = home
@@ -80,6 +84,11 @@ class T3Server:
                 return self._client
             await self._stop()
             if not self.binary.is_file():
+                with contextlib.suppress(OSError):
+                    if reason := (self.home / "t3/install-status").read_text().strip():
+                        if reason == "preparing":
+                            raise T3Preparing("Getting T3 ready…")
+                        raise T3Error(reason)
                 raise T3Error(f"T3 {VERSION} is missing. Run osimos t3 install.")
             try:
                 await asyncio.to_thread(verify_install, self.binary.parent)
@@ -124,6 +133,10 @@ class T3Server:
             "T3CODE_LAN": "false",
             "T3CODE_TAILSCALE_SERVE": "false",
             "T3CODE_TELEMETRY_ENABLED": "false",
+            # M8TT: that switch was the only lock. Trace export off; usage events sent nowhere.
+            "T3CODE_OTEL_SDK_DISABLED": "true",
+            "T3CODE_POSTHOG_HOST": "http://127.0.0.1:9",
+            "DO_NOT_TRACK": "1",  # T3's own analytics obeys this from 0.1.12, not at the pin.
             "T3CODE_LOG_WS_EVENTS": "false",
             "T3CODE_CODEX_PROBE_TIMEOUT_MS": "60000",
             "T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD": "false",

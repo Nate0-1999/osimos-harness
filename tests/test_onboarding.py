@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import stat
@@ -193,6 +194,16 @@ def _initialized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> onboarding.
     return onboarding.load_config(home=tmp_path)
 
 
+@pytest.mark.usefixtures("memory_package")
+def test_remote_memory_viewer_opens_without_model_credentials(tmp_path, monkeypatch):
+    """ADR-019 / M8MS4: connecting a viewer to an existing Palace needs no model account."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    onboarding.init_osimos(home=tmp_path, remote="http://127.0.0.1:18104", prompt=lambda _: "")
+    config = onboarding.load_config(home=tmp_path)
+    assert config.palace_mode == "remote" and not config.openrouter_api_key
+
+
+@pytest.mark.usefixtures("memory_package")
 def test_init_prompts_once_and_generates_private_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -230,6 +241,7 @@ def test_init_prompts_once_and_generates_private_config(
     assert config.database_password not in output.getvalue()
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_init_persists_the_a057_transcript_backup_opt_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -392,6 +404,15 @@ def test_a057_fresh_home_restores_palace_transcripts_before_daemon(
         )
         source.append_archive(thread_id)
     records = source.cloud_records()
+    # SD-177: this backed-up hook session belongs to the viewer, even with no local chat.
+    outside = "abcdef00-0000-4000-9000-000000000051"
+    line = json.dumps({"thread_id": outside, "captured_at": newest_at, "host": "codex"})
+    hook_record = {
+        "thread_id": outside.upper().replace("-", "") if count else outside.upper(),
+        "sequence": 1,
+        "journal_line": line,
+        "sha256": hashlib.sha256(line.encode()).hexdigest(),
+    }
     config = onboarding.OsimosConfig(
         home=tmp_path / "fresh",
         openrouter_api_key="key",
@@ -407,7 +428,8 @@ def test_a057_fresh_home_restores_palace_transcripts_before_daemon(
         "_palace_json",
         lambda candidate, path, **kwargs: {
             "principal_id": "local",
-            "records": [
+            "records": [hook_record]
+            + [
                 {
                     **asdict(record),
                     "received_at": "2026-08-14T12:00:00Z",
@@ -442,6 +464,7 @@ def test_a057_fresh_home_restores_palace_transcripts_before_daemon(
     assert output.getvalue() == ""
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_init_uses_environment_secret_and_existing_config_is_inert(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -473,6 +496,7 @@ def test_init_uses_environment_secret_and_existing_config_is_inert(
     assert first.read_bytes() == original
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_remote_init_uses_supplied_access_without_a_third_secret_prompt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -508,6 +532,7 @@ def test_remote_init_uses_supplied_access_without_a_third_secret_prompt(
     "remote",
     ["", "spine.example.test", "https://user:secret@spine.example.test", "https://x/y"],
 )
+@pytest.mark.usefixtures("memory_package")
 def test_remote_init_rejects_values_that_are_not_service_origins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remote: str
 ) -> None:
@@ -544,6 +569,7 @@ def test_process_environment_keeps_services_on_the_initialized_home(
     assert environment["OSIMOS_HOME"] == str(tmp_path)
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_up_orders_container_migration_services_and_browser(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -617,6 +643,7 @@ def test_up_orders_container_migration_services_and_browser(
     assert events[-1] == ("stop", 2)
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -624,14 +651,23 @@ def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
     prompt-free while remote mode starts only the Rack.
     """
 
-    monkeypatch.setenv("OPENROUTER_API_KEY", "environment-secret")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    events: list[object] = []
+    monkeypatch.setattr(onboarding, "browser_runtime_is_ready", lambda _: False)
+    monkeypatch.setattr(
+        onboarding, "ensure_browser_runtime", lambda home: events.append(("tools", home))
+    )
     onboarding.init_osimos(
         home=tmp_path,
         remote="https://spine.example.test",
         prompt=lambda _: "remote-bearer",
         stdout=io.StringIO(),
     )
-    events: list[object] = []
+    assert events == []
+    path = tmp_path / "env"
+    path.write_text(
+        path.read_text().replace('OPENROUTER_API_KEY=""', 'OPENROUTER_API_KEY="fixture-key"')
+    )
     monkeypatch.setattr(
         onboarding,
         "_remote_api_contract_version",
@@ -686,6 +722,7 @@ def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
         == 0
     )
     assert events == [
+        ("tools", tmp_path),
         ("start", "harness.packaged:create_app", 8765, "https://spine.example.test"),
         ("wait", onboarding.LOCAL_URL, None),
         ("browser", onboarding.LOCAL_URL),
@@ -695,6 +732,7 @@ def test_remote_up_starts_only_the_daemon_and_opens_the_browser(
     assert output.getvalue().splitlines()[0] == onboarding.PALACE_CHECKING_LINE
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_remote_doctor_checks_spine_journal_and_disk_without_local_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -785,6 +823,7 @@ def test_doctor_reports_observed_breaker_or_unverified(
 
 
 @pytest.mark.parametrize(("contract", "relation"), [("0.0.9", "older"), ("0.1.113", "compatible")])
+@pytest.mark.usefixtures("memory_package")
 def test_remote_up_automatically_updates_a_behind_palace_without_prompting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contract, relation
 ) -> None:
@@ -1124,6 +1163,7 @@ def test_present_invalid_api_contract_refuses_before_prompt_or_start(
         ("0.2.0", "newer", 2, "This Osimos app is older than your Palace"),
     ],
 )
+@pytest.mark.usefixtures("memory_package")
 def test_remote_doctor_matches_up_contract_skew_decisions(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1217,6 +1257,7 @@ def test_up_adopts_an_existing_osimos_without_starting_a_second_daemon(
     assert opened == [onboarding.LOCAL_URL]
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_up_and_doctor_share_every_daemon_preflight_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1291,6 +1332,7 @@ def test_up_refuses_a_read_only_journal_before_starting_services(
     assert "`osimos up`" in str(raised.value)
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_remote_backup_uses_the_verified_owner_cloud_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

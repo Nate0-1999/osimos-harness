@@ -1,3 +1,4 @@
+import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -5,9 +6,20 @@ from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
+from harness.t3_client import T3Error
 from harness.t3_front import FrontServer
 from harness.t3_front_session import FrontSession
 from harness.transcript import TranscriptJournal
+
+
+@pytest.mark.asyncio
+async def test_voice_refuses_an_unknown_journal_before_opening_the_front(tmp_path):
+    """ADR-018: dictation needs a known thread so speech reaches the selected conversation."""
+    front = FrontServer(tmp_path, None, TranscriptJournal(tmp_path / "journal"), tmp_path)
+    front.client = AsyncMock()
+    with pytest.raises(T3Error, match="pick a thread in Threads first"):
+        await front.dictate("missing", "speech-id", "A spoken prompt")
+    front.client.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -31,6 +43,7 @@ async def test_t3_cannot_recreate_or_load_damaged_session(tmp_path, imported, mo
     ]
     front = SimpleNamespace(
         journal=journal,
+        root=tmp_path / "t3" / "front",
         default_root=tmp_path,
         loop=AsyncMock(),
         client=AsyncMock(return_value=SimpleNamespace(environment_id="environment")),
@@ -46,6 +59,7 @@ async def test_t3_cannot_recreate_or_load_damaged_session(tmp_path, imported, mo
     assert "error" in prompt
     front.loop.submit.assert_not_awaited()
     front.running = True
+    front.syncing = asyncio.Lock()
     front.sync_thread = AsyncMock(return_value=True)
 
     async def finish_pass(_interval):
@@ -218,7 +232,8 @@ async def test_healthy_load_in_damaged_native_window(tmp_path):
     request = json.dumps(
         {"id": 3, "method": "session/load", "params": {"sessionId": "garden", "cwd": str(tmp_path)}}
     ).encode()
-    front = SimpleNamespace(journal=journal, client=AsyncMock(), loop=AsyncMock())
+    front = FrontServer(tmp_path, AsyncMock(), journal, tmp_path)
+    front.client = AsyncMock()
     session = FrontSession(
         front, "orchard", SimpleNamespace(readline=AsyncMock(side_effect=[request, b""])), None
     )
@@ -246,15 +261,15 @@ async def test_native_window_reopens_its_recorded_binding_or_mints_an_osimos_id(
     request = json.dumps(
         {"id": 1, "method": method, "params": {"sessionId": native, "cwd": str(tmp_path)}}
     ).encode()
-    front = SimpleNamespace(
-        journal=journal,
-        client=AsyncMock(return_value=SimpleNamespace(environment_id="environment")),
-    )
+    front = FrontServer(tmp_path, None, journal, tmp_path)
+    front.client = AsyncMock(return_value=SimpleNamespace(environment_id="environment"))
     session = FrontSession(
         front, native, SimpleNamespace(readline=AsyncMock(side_effect=[request, b""])), None
     )
     session.send = AsyncMock()
     await session.serve()
+    model = session.send.await_args.kwargs["result"]["models"]
+    assert model["availableModels"] == [{"modelId": "default", "name": "Osimos picks the model"}]
     if settled:
         assert session.thread == previous
         assert (
@@ -262,3 +277,114 @@ async def test_native_window_reopens_its_recorded_binding_or_mints_an_osimos_id(
         )
     else:
         assert session.session == str(uuid5(NAMESPACE_URL, "osimos:" + suffix))
+
+
+@pytest.mark.asyncio
+async def test_no_project_native_sessions_share_a_workspace_but_named_folders_keep_theirs(tmp_path):
+    """SPEC C.3: projectless chats share memories while named projects keep their own scope."""
+    front = FrontServer(tmp_path, None, TranscriptJournal(tmp_path / "journal"), tmp_path)
+    front.client = AsyncMock(return_value=SimpleNamespace(environment_id="environment"))
+    shared = front.root / "workspace"
+    scratch = front.root / "state" / "scratch"
+    named = tmp_path / "elsewhere" / "scratch" / "named"
+    for cwd, workspace in [
+        (scratch / "2026-12-05-first", shared),
+        (scratch / "2026-12-05-next", shared),
+        (named, named),
+    ]:
+        cwd.mkdir(parents=True)
+        request = {"id": 1, "method": "session/new", "params": {"cwd": str(cwd)}}
+        session = FrontSession(
+            front,
+            cwd.name,
+            SimpleNamespace(readline=AsyncMock(side_effect=[json.dumps(request).encode(), b""])),
+            None,
+        )
+        session.send = AsyncMock()
+        await session.serve()
+        assert session.workspace_root == str(workspace)
+
+
+@pytest.mark.asyncio
+async def test_frame_pairs_again_after_the_local_front_restarts(tmp_path):
+    """ADR-018: the chat frame needs a fresh pairing when its local T3 server restarts."""
+    front = FrontServer(tmp_path, None, TranscriptJournal(tmp_path / "journal"), tmp_path)
+    from harness.t3_client import T3Client
+
+    first, second = T3Client(19101), T3Client(19101)
+    front.client = AsyncMock(side_effect=[first, second, second, second])
+    front.through.port = 19102
+    front.through.start = AsyncMock()
+    front.browser_url = AsyncMock(return_value="local-pairing-url")
+    before = await front.frame("http://localhost:19100", None, False)
+    assert front.browser_url.await_args.args[0] == "http://localhost:19102"
+    legacy = await front.frame("http://localhost:19100", None, True)
+    assert legacy["url"] == "local-pairing-url"
+    restarted = await front.frame(
+        "http://localhost:19100", None, True, generation=before["generation"]
+    )
+    assert restarted["url"] == "local-pairing-url"
+    assert restarted["generation"] != before["generation"]
+    current = await front.frame(
+        "http://localhost:19100", None, True, generation=restarted["generation"]
+    )
+    assert current["url"] is None
+    assert front.browser_url.await_count == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "answer", "expected"),
+    [
+        ("GET", b"403 Forbidden\r\nContent-Length: 4\r\n\r\nStop", b"Stop"),
+        (
+            "GET",
+            b"200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\nX-End: ok\r\n\r\n",
+            b"3\r\nabc\r\n0\r\nX-End: ok\r\n\r\n",
+        ),
+        ("HEAD", b"200 OK\r\nContent-Length: 70\r\n\r\n", b""),
+        ("GET", b"204 No Content\r\n\r\n", b""),
+        ("GET", b"304 Not Modified\r\nContent-Length: 70\r\n\r\n", b""),
+        ("GET", b"103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nend", b"end"),
+    ],
+)
+async def test_front_relays_framed_responses_on_localhost(monkeypatch, method, answer, expected):
+    """ADR-018: the chat frame needs complete HTTP replies even when T3 keeps the socket open."""
+    from unittest.mock import Mock
+
+    from harness.t3_passthrough import T3PassThrough
+
+    relay = T3PassThrough()
+    relay.port = 19100
+    relay.page = "http://localhost:19101"
+    request = asyncio.StreamReader()
+    request.feed_data(
+        f"{method} / HTTP/1.1\r\nHost: localhost:19100\r\nConnection: Upgrade\r\n\r\n".encode()
+    )
+    response = asyncio.StreamReader()
+    response.feed_data(b"HTTP/1.1 " + answer)
+    upstream = Mock(drain=AsyncMock())
+    downstream = Mock(drain=AsyncMock())
+    monkeypatch.setattr(asyncio, "open_connection", AsyncMock(return_value=(response, upstream)))
+    await asyncio.wait_for(relay._relay(request, downstream), 1)
+    wire = b"".join(call.args[0] for call in downstream.write.call_args_list)
+    assert wire.startswith(b"HTTP/1.1 " + answer.split(b"\r\n")[0])
+    if answer.startswith(b"103"):
+        wire = wire.split(b"\r\n\r\n", 1)[1]
+        assert wire.startswith(b"HTTP/1.1 200 OK\r\n")
+    assert wire.split(b"\r\n\r\n", 1)[1] == expected
+
+
+def test_frame_allows_both_local_spellings_when_the_daemon_has_two_windows():
+    """ADR-015: both local names on the daemon's port must be able to host the T3 frame."""
+    from harness.t3_passthrough import hosting_answer
+
+    for page in ("http://127.0.0.1:19101", "http://localhost:19101"):
+        headers = dict(hosting_answer([], page))
+        ancestors, connections = headers[b"Content-Security-Policy"].split(b"; ")
+        assert set(ancestors.split()) == {
+            b"frame-ancestors",
+            b"http://127.0.0.1:19101",
+            b"http://localhost:19101",
+        }
+        assert connections == b"connect-src 'self'"

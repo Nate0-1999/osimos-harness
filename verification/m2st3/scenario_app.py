@@ -36,6 +36,7 @@ class HonestDisplaySpine(LayoutSpine):
         super().__init__()
         self.palace_available = True
         self.curator_policy = "pinned:local:fixture"
+        self.extractor_policy = "pinned:local:fixture"
         item_uid = _uid(301)
         self.cards[item_uid] = QueueCard(
             item_uid=item_uid,
@@ -77,6 +78,12 @@ class HonestDisplaySpine(LayoutSpine):
         if policy is not None:
             self.curator_policy = policy
         return self.curator_policy
+
+    async def extractor_model_policy(self, _principal_id: str, policy: str | None = None) -> str:
+        self._require_palace()
+        if policy is not None:
+            self.extractor_policy = policy
+        return self.extractor_policy
 
     async def vitals_snapshot(self) -> VitalsSnapshot:
         self._require_palace()

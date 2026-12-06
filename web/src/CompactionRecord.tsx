@@ -18,7 +18,7 @@ function disposition(fact: DrawnFact) {
   }
 }
 type DrawnFact = { label: string; body: string; source_message_ids: string[]; verdict: string; outcome?: Outcome }
-type Record = { run_id: string; span: SpanEntry[]; facts: DrawnFact[] }
+type Record = { run_id: string; extraction_deferred?: boolean; extraction_error?: string; model?: string; fallback_from?: string; span: SpanEntry[]; facts: DrawnFact[] }
 
 // v2.133: the owner's check on extraction quality — a compaction's original span beside the
 // facts drawn from it; pointing at a fact lights the messages it came from.
@@ -28,7 +28,7 @@ export function CompactionRecord({ threadId, runId }: { threadId: string; runId:
   const [focus, setFocus] = useState<number | null>(null)
   const [status, setStatus] = useState('')
   const [opened, setOpened] = useState(false)
-  const waiting = record?.facts.some((fact) => fact.outcome?.status === 'waiting')
+  const waiting = record?.extraction_deferred || record?.facts.some((fact) => fact.outcome?.status === 'waiting')
   useEffect(() => {
     if (!opened || (record !== undefined && !waiting)) return
     let active = true
@@ -53,6 +53,9 @@ export function CompactionRecord({ threadId, runId }: { threadId: string; runId:
         Conversation compacted · full history kept in the journal
       </summary>
       {status && <small role="status">{status}</small>}
+      {record?.extraction_deferred && !record.extraction_error && <small role="status">Memory extraction is waiting for a connection.</small>}
+      {record?.extraction_error && <small role="status">{record.extraction_error}{record.extraction_deferred && ' Extraction will resume when Memory’s settings change.'}</small>}
+      {record?.fallback_from && <small>Memory used {record.model} after the provider refused {record.fallback_from}.</small>}
       {record === null && <small>Open a newly compacted turn to see its source record.</small>}
       {record && <div className="compaction-record__columns">
         <section aria-label="Compacted conversation">

@@ -1,4 +1,5 @@
 /** PLAN M3OU / B.6: browser regressions use explicit speech doubles; native_walk proves native audio separately. */
+import { expectPhoneConversation, expectT3Screen, selectConversationStyle } from '../conversation_style.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {mkdir,writeFile} from 'node:fs/promises'
@@ -26,7 +27,10 @@ await context.addInitScript(()=>{
 })
 const page=await context.newPage()
 const conversation=()=>page.frameLocator('[data-testid="rack-plugin-frame-conversation"]')
-const contentFrame=()=>page.frames().find(f=>f.url().includes('rack_module=conversation'))
+const contentFrame=()=>page.frames().find(frame=>{
+ const query=new URL(frame.url()).searchParams
+ return query.get('rack_module')==='conversation' && !query.has('settings_only')
+})
 const wait=async predicate=>{for(let n=0;n<150;n++){if(await predicate())return;await page.waitForTimeout(100)}throw Error('Timed out waiting for browser state')}
 // Native acceptance covers pointer taps. Use accessible keyboard activation here
 // so this deterministic API regression is independent of scaled-iframe coordinates.
@@ -36,17 +40,22 @@ try{
  await mkdir(output,{recursive:true})
  await page.goto(`${base}/?fixture=${encodeURIComponent(fixture)}`)
  await page.frameLocator('[data-testid="rack-plugin-frame-threads"]').locator('.thread-item--selected').waitFor()
+ await expectT3Screen(page)
+ await selectConversationStyle(page, 'Focused')
  await activate(page.getByRole('button',{name:'Sheet',exact:true}))
  await conversation().getByTestId('composer').waitFor()
  await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
  await wait(()=>contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1)?.active))
- await dictate('Out Loud regression: answer the heartbeat check.')
- await wait(async()=>await conversation().getByTestId('composer').inputValue()==='Out Loud regression: answer the heartbeat check.')
+ const prompt='Out Loud regression: answer the heartbeat check.'
+ await dictate(prompt)
+ await wait(async()=>await conversation().getByTestId('composer').inputValue()===prompt)
  assert.equal(await conversation().locator('.message--user').count(),0,'Dictation does not send before the trigger word')
  await page.screenshot({path:`${output}/dictation-draft.png`})
  await dictate('Send.')
  const gate=page.frameLocator('[data-testid="rack-plugin-frame-gate"]')
  await gate.getByTestId('memory-gate').waitFor({timeout:60000})
+ // The gate and speech controls receive their snapshots in separate frames.
+ await conversation().getByText('Waiting for the conversation…',{exact:true}).waitFor()
  assert.equal(await conversation().getByTestId('send').isEnabled(),false)
  assert.equal(await contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1).active),false)
  await activate(gate.getByTestId('memory-gate-continue'))
@@ -80,23 +89,38 @@ try{
  await conversation().getByText('Microphone access is blocked.',{exact:false}).waitFor()
  await page.screenshot({path:`${output}/microphone-denied.png`})
  await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
- await page.setViewportSize({width:390,height:844})
+ await page.setViewportSize({width:600,height:844})
  await activate(page.getByRole('button',{name:'Sheet',exact:true}))
  await page.locator('[data-rack-module="conversation"]').scrollIntoViewIfNeeded()
  await conversation().getByTestId('composer').scrollIntoViewIfNeeded()
  await page.mouse.move(0,0)
  await page.waitForTimeout(500)
  assert.equal(await page.locator('[data-rack-module="conversation"]').evaluate(el=>getComputedStyle(el).position),'relative')
- await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
+ await page.setViewportSize({width:390,height:844})
+ await expectPhoneConversation(page)
+ await page.reload({ waitUntil: 'domcontentloaded' })
+ await expectPhoneConversation(page)
+ // The native screen can appear before the voice frame binds to the restored thread.
+ const phoneVoice=page.frameLocator('#phone-voice iframe[src*="voice_thread="]')
+ await page.getByRole('button',{name:'Out Loud controls',expanded:false}).click()
+ await phoneVoice.getByText(`Thread · ${prompt}`,{exact:true}).waitFor()
+ await phoneVoice.getByText('Send a message in T3 or pick a thread in Threads first.',{exact:true}).waitFor({state:'hidden'})
+ await activate(phoneVoice.getByRole('button',{name:'Out Loud',exact:true,pressed:false}))
+ await phoneVoice.getByText('Reading aloud…',{exact:true}).waitFor()
+ await activate(phoneVoice.getByRole('button',{name:'Interrupt and listen',exact:true}))
  await wait(()=>contentFrame().evaluate(()=>window.speechTest.recognitions.at(-1)?.active))
  await dictate('A phone voice draft')
- await wait(async()=>/A phone voice draft/.test(await conversation().getByTestId('composer').inputValue()))
+ const phoneDraft = conversation().locator('.t3-voice > div').filter({hasText:'A phone voice draft'})
+ await phoneDraft.waitFor()
+ assert.equal(await phoneDraft.evaluate(el=>el.firstChild.textContent.trim()),'A phone voice draft')
+ assert.equal(await phoneDraft.getByRole('button',{name:'Send',exact:true}).isEnabled(),true)
  await page.screenshot({path:`${output}/phone.png`})
  await activate(conversation().getByRole('button',{name:'Out Loud',exact:true}))
  const unsupported=await browser.newContext()
  await unsupported.addInitScript(()=>{delete window.SpeechRecognition;delete window.webkitSpeechRecognition})
  const fallback=await unsupported.newPage()
  await fallback.goto(`${base}/?fixture=${encodeURIComponent(fixture)}`)
+ await selectConversationStyle(fallback, 'Focused')
  const fallbackConversation=fallback.frameLocator('[data-testid="rack-plugin-frame-conversation"]')
  await fallbackConversation.getByText('This browser does not support Out Loud. Typing is available.').waitFor()
  assert.equal(await fallbackConversation.getByRole('button',{name:'Out Loud',exact:true}).isDisabled(),true)

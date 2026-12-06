@@ -1,0 +1,12 @@
+{
+  "gate /remember replies at pre-m8ms": [
+    "Remembered 2 linked memories: 'Alder build command', 'Alder shipping schedule'.",
+    "Remembered 2 linked memories: 'Birch build command', 'Birch shipping schedule'.",
+    "Remembered 2 linked memories: 'cedar build command', 'cedar shipping schedule'."
+  ],
+  "gate /remember replies at audited heads": [
+    "Remembered 2 linked memories: 'Alder build command', 'Alder shipping schedule'.",
+    "Remembered 2 linked memories: 'Birch build command', 'Birch shipping schedule'.",
+    "Remembered 2 linked memories: 'Cedar build command', 'Cedar shipping schedule'."
+  ]
+}

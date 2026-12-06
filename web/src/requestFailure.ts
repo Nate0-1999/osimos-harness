@@ -10,6 +10,10 @@ export class RequestFailure extends Error {
 // These are the Palace/Harness API's authored messages, not exception strings. New API
 // copy belongs here too until the protocol distinguishes public copy from diagnostics.
 const PUBLIC_MESSAGES = new Set([
+  'Curator settings are unavailable from this Palace.',
+  'Extractor settings are unavailable from this Palace.',
+  "Memory's model key is not set. Set SPINE_OPENAI_API_KEY in Memory.",
+  "Memory's extractor model was refused by the provider.",
   'A curator pass is already running for this Palace.',
   'Backup is incomplete while a conversation is damaged.',
   'Checking the bill needs a newer Palace.',
@@ -38,6 +42,7 @@ const PUBLIC_MESSAGES = new Set([
   'No recorded visualization state at this time.',
   'Nothing changed. Edit the memory body before saving.',
   'Only the Palace owner can configure curator models.',
+  'Only the Palace owner can configure agent prompts.',
   'Only the Palace owner can reconcile spend.',
   'Only the Palace owner can record infrastructure invoices.',
   'Only the Palace owner can retrain the scorer.',
@@ -104,7 +109,7 @@ export function publicMessage(value: unknown): string | null {
 export function failureMessage(error: unknown, next: string): string {
   const message = error instanceof RequestFailure ? error.publicMessage : null
   if (message === null) return next
-  if (/\b(?:Choose|Commit|Save|Edit|Refresh|Try|Start|Keep|Open|Finish|Reload|Ask|Wait|Check)\b/i.test(message)) return message
+  if (/\b(?:Choose|Commit|Save|Edit|Refresh|Try|Start|Keep|Open|Finish|Reload|Ask|Wait|Check|Set)\b/i.test(message)) return message
   const recovery = message.startsWith('Only the Palace owner') ? 'Ask the Palace owner to do this.'
     : message.includes('newer Palace') || message.includes('updated, reachable Palace') ? 'Update your Palace and reload.'
     : message.startsWith('Cloud Palace restore') ? 'Ask your Palace operator to restore the backup.'

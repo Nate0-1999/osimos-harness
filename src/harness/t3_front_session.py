@@ -13,7 +13,7 @@ from harness.transcript import DamagedConversation
 MODELS = {
     "models": {
         "currentModelId": "default",
-        "availableModels": [{"modelId": "default", "name": "Osimos home strategy"}],
+        "availableModels": [{"modelId": "default", "name": "Osimos picks the model"}],
     }
 }
 
@@ -49,6 +49,12 @@ class FrontSession:
             self.cancel_sent = True
             await self.front.loop.cancel(thread_id=self.thread, run_id=self.run)
 
+    def workspace_for(self, cwd):
+        # Native T3 gives every "No project" conversation a different disposable cwd.
+        if cwd.parent == self.front.root / "state" / "scratch":
+            return self.front.root / "workspace"
+        return cwd
+
     async def serve(self):
         try:
             while raw := await self.reader.readline():
@@ -73,6 +79,7 @@ class FrontSession:
                     }
                 elif method == "session/list":
                     cwd = params.get("cwd")
+                    roots = {cwd, str(self.workspace_for(Path(cwd).resolve()))} if cwd else set()
                     sessions = [
                         {
                             "sessionId": row.thread_id,
@@ -83,7 +90,10 @@ class FrontSession:
                         for row in self.front.journal.catalog()
                         if not row.archived
                         and not row.damage
-                        and (not cwd or (row.workspace_root or str(self.front.default_root)) == cwd)
+                        and (
+                            not roots
+                            or (row.workspace_root or str(self.front.default_root)) in roots
+                        )
                     ]
                     start = int(params.get("cursor") or 0)
                     result = {"sessions": sessions[start : start + 256]}
@@ -116,10 +126,14 @@ class FrontSession:
                         await self.send(id=rid, error={"code": -32602, "message": str(exc)})
                         continue
                     self.cwd = Path(params["cwd"]).resolve(strict=True)
-                    self.workspace_root = str(self.cwd)
+                    workspace = self.workspace_for(self.cwd)
+                    self.workspace_root = str(workspace)
                     if method == "session/new":
                         if self.native:
                             self.session = imported
+                            prior = self.front.journal.current_thread(imported)
+                            if prior and prior.workspace_root == str(self.cwd):
+                                self.workspace_root = prior.workspace_root
                             existing = self.front.journal.current_thread(self.native)
                             if (
                                 existing
@@ -144,7 +158,7 @@ class FrontSession:
                         if transcript is not None and (
                             not transcript.workspace_root
                             or Path(transcript.workspace_root)
-                            in {self.cwd, repository_root(self.cwd)}
+                            in {self.cwd, workspace, repository_root(workspace)}
                         ):
                             self.thread = transcript.thread_id
                             self.session = params["sessionId"]
@@ -264,6 +278,7 @@ class FrontSession:
             self.run = await loop.submit(
                 thread_id=self.thread, prompt_id=prompt_id, prompt=message["text"], sink=sink
             )
+            self.front.last_prompt = {"id": message_id, "thread": self.thread}
             if self.stopping:
                 await self.cancel()
             while True:
@@ -279,11 +294,11 @@ class FrontSession:
                         and payload.event.get("event_kind") == "boundary_card"
                     ):
                         if payload.event.get("decision") == "owner_action":
-                            await self.show_card("Review the crossing on Osimos’s Deck")
+                            await self.show_card("Review the crossing in Osimos")
                         else:
                             await self.dismiss_card(client)
                 elif envelope.type == "gate.open":
-                    await self.show_card("Review the memories on Osimos’s Deck")
+                    await self.show_card("Review the memories in Osimos")
                 elif envelope.type == "gate.dismiss":
                     await self.dismiss_card(client)
                 elif envelope.type == "run.done":
@@ -339,7 +354,7 @@ class FrontSession:
                             "type": "string",
                             "title": "Osimos",
                             "description": title,
-                            "enum": ["Review on the Deck"],
+                            "enum": ["Review in Osimos"],
                         }
                     },
                     "required": ["review"],

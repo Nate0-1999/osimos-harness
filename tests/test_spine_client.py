@@ -118,11 +118,15 @@ def test_client_exposes_all_spine_routes() -> None:
 
     assert methods == {
         "aclose",
+        "agent_prompts",
+        "save_agent_prompt",
         "jobs",
         "job_write",
         "prepare_injection",
         "restore_injection",
+        "conversations",
         "commit_injection",
+        "submit_answer",
         "submit_feedback",
         "annotate_injection_events",
         "create_memory",
@@ -149,9 +153,14 @@ def test_client_exposes_all_spine_routes() -> None:
         "simulate_scorer",
         "audition_scorer",
         "activate_scorer_config",
+        "conversation_extraction",
+        "extractor_model_policy",
+        "extraction_idle_cutoff",
+        "extractor_configuration",
         "create_extraction",
         "backfill_projects",
-        "create_seed",
+        "remember",
+        "seed_document",
         "approval_queue",
         "curator_activity",
         "curator_model_policy",
@@ -765,3 +774,69 @@ async def test_cloud_busy_retries_every_operation_and_keeps_a_plain_terminal_err
             await client._request(method, path)
         assert len(calls) == 6 and notices[-1] == "failed"
         assert never_reached_palace(failed.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["remember", "seed", "list"])
+@pytest.mark.parametrize(
+    "case", ["guest", "refused", "invalid", "offline", "fresh", "edited", "restored"]
+)
+async def test_prompt_import_cannot_block_the_requested_operation(
+    tmp_path, caplog, case, operation
+):
+    """SD-178 / A-079: legacy wording is optional and can never consume a command or replay."""
+    import json
+
+    import httpx
+
+    principal = "guest" if case == "guest" else "local"
+    legacy = {"text": "legacy wording", "base_hash": "1" * 64}
+    (tmp_path / "agent-prompts.json").write_text(
+        json.dumps({"remember.divide": 42 if case == "invalid" else legacy})
+    )
+    requests = []
+    history = {"edited": "newer wording", "restored": None}
+
+    def serve(req):
+        path = req.url.path
+        requests.append((req.method, path))
+        if path == "/v1/identity":
+            return httpx.Response(
+                200, json={"principal_id": principal, "is_owner": case != "guest"}
+            )
+        if req.method == "PUT":
+            assert case != "guest"
+            assert req.url.params["if_absent"] == "true" and json.loads(req.content) == legacy
+            if case == "offline":
+                raise httpx.ReadTimeout("import interrupted")
+            if case == "refused":
+                return httpx.Response(422, json={"detail": "cannot import"})
+            history.setdefault(case, legacy["text"])
+            return httpx.Response(200, json={"text": history[case]})
+        return httpx.Response(200, json=[] if operation == "list" else {"ok": True})
+
+    async with SpineClient(
+        "http://palace.test", "token", transport=httpx.MockTransport(serve), principal_id=principal
+    ) as client:
+        client.prompt_home = tmp_path
+        if operation == "remember":
+            assert (await client.remember({"principal_id": principal, "text": "Fact."}))["ok"]
+        elif operation == "seed":
+            assert (await client.seed_document({"principal_id": principal, "markdown": "# Notes"}))[
+                "ok"
+            ]
+        else:
+            assert await client.agent_prompts(principal) == []
+    final = {
+        "remember": ("POST", "/v1/remember"),
+        "seed": ("POST", "/v1/seeds"),
+        "list": ("GET", "/v1/agent-prompts"),
+    }
+    assert requests[-1] == final[operation]
+    if case in ("fresh", "edited", "restored"):
+        assert (
+            history[case]
+            == {"fresh": legacy["text"], "edited": "newer wording", "restored": None}[case]
+        )
+    elif case in ("refused", "invalid", "offline"):
+        assert len([r for r in caplog.records if "import" in r.message.lower()]) == 1

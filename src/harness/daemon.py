@@ -31,7 +31,9 @@ from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
 from harness import __version__
+from harness._shared.prompt import PromptEdit
 from harness.agent import HarnessAgent
+from harness.agent_prompts import MEMORY_PROMPT_IDS, PROMPTS, HomePrompts
 from harness.agent_runtime import PydanticAITurnRunner
 from harness.checkpoints import WorkspaceCheckpoints
 from harness.commands import browser_open_web_command
@@ -71,8 +73,10 @@ from harness.model_policy import (
 from harness.model_router import CompletionRouter, ModelConfigurationError
 from harness.onboarding import (
     VERIFICATION_PREFIXES,
+    check_profile_package,
     load_config,
     osimos_home,
+    require_memory_package,
     set_transcript_backup,
 )
 from harness.palace_mirror import LocalCopySnapshot, PalaceMirror
@@ -90,7 +94,8 @@ from harness.recipe_graph import RecipeGraphSnapshot
 from harness.resources import ResourceWatch
 from harness.run_loop import ProjectBindingConflict, PromptIdConflict, RunLoop, ThreadWorkspaceMoved
 from harness.run_protocol import RunEmitter, TurnOutcome, UsageSnapshot
-from harness.seed import SeedIngestionService, SeedUploadRequest
+from harness.seed import SeedUploadRequest
+from harness.seed_identity import seed_batch_uid
 from harness.seed_jump_start import AgentFileOffers, discover_agent_files
 from harness.spend import cache_savings
 from harness.spend_walls import SpendLimits, SpendWalls
@@ -98,6 +103,8 @@ from harness.spine_client import (
     ActivateScorerConfigRequest,
     BatchDecisionResponse,
     CreateScorerConfigRequest,
+    ExtractorSettingsError,
+    FeedbackRequest,
     InfrastructureInvoice,
     InjectPrepareRequest,
     MemoryGraphQuery,
@@ -175,6 +182,12 @@ type RecipeGraphReader = Callable[..., RecipeGraphSnapshot]
 type ToolInventoryReader = Callable[[str], ToolInventory]
 
 
+class ConversationCorrection(BaseModel):
+    memory_id: UUID
+    injection_id: UUID
+    signal: Literal["mid_thread_added", "mid_thread_removed"]
+
+
 class RewindRequest(BaseModel):
     prompt_id: str
     scope: Literal["conversation", "files", "both"] = "both"
@@ -207,6 +220,12 @@ class LocalModelSettings(BaseModel):
 class InterjectionRequest(BaseModel):
     run_id: str
     prompt: str
+
+
+class T3VoicePrompt(BaseModel):
+    thread: UUID
+    message_id: UUID
+    text: str = Field(min_length=1)
 
 
 class BoundaryDecisionRequest(BaseModel):
@@ -378,9 +397,14 @@ def create_app(
     tool_inventory_reader: ToolInventoryReader | None = None,
     before_static_mount: Callable[[FastAPI], None] | None = None,
     palace_name: str = "main",
+    memory_enabled: bool = True,
 ) -> FastAPI:
     """Create the daemon with process-scoped H7 state and extensible routing."""
     app = FastAPI(title="OSIMOS", version=__version__)
+
+    @app.get("/v1/capabilities")
+    async def capabilities():
+        return {"memory": memory_enabled}
 
     @app.exception_handler(SpineProblemError)
     async def palace_problem(_request: Request, exc: SpineProblemError) -> JSONResponse:
@@ -975,6 +999,20 @@ def create_app(
 
     static_root = Path(web_dist) if web_dist is not None else DEFAULT_WEB_DIST
     if (static_root / "index.html").is_file():
+        if not memory_enabled:
+            from fastapi.responses import HTMLResponse
+
+            index = (
+                (static_root / "index.html")
+                .read_text()
+                .replace("<html", '<html data-memory="off"', 1)
+            )
+
+            @app.get("/", response_class=HTMLResponse)
+            @app.get("/index.html", response_class=HTMLResponse)
+            async def standalone_index():
+                return HTMLResponse(index, headers={"Cache-Control": "no-store"})
+
         app.mount("/", StaticFiles(directory=static_root, html=True), name="web")
     else:
 
@@ -1003,8 +1041,25 @@ def create_dev_app(
     """Compose the real H3 agent loop with trusted local M1 run context."""
 
     configured = settings or HarnessSettings()
-    completion_router = CompletionRouter(configured)
     home = (configured.osimos_home or osimos_home()).expanduser().resolve()
+    check_profile_package(home)
+    token = configured.spine_token
+    if (
+        spine is None
+        and configured.osimos_palace_mode != "standalone"
+        and (token or "osimos_palace_mode" in configured.model_fields_set)
+    ):
+        require_memory_package()
+        if not token:
+            raise ValueError("SPINE_TOKEN is required for this Palace.")
+        spine = SpineClient(
+            configured.spine_url, token.get_secret_value(), principal_id=configured.principal_id
+        )
+        spine.prompt_home = home
+    memory = spine is not None
+    if not memory:
+        configured.osimos_palace_mode = "standalone"
+    completion_router = CompletionRouter(configured)
     t3 = T3Server(home)
     completion_router.subscription_server = t3
     role_policy_path = home / "model-policies.json"
@@ -1065,13 +1120,6 @@ def create_dev_app(
     machine_id = _required_identity(configured.machine_id, "MACHINE_ID")
     agent_id = _required_identity(configured.agent_id, "AGENT_ID")
     owned_spine = spine
-    if owned_spine is None:
-        token = configured.spine_token
-        if token is None or not token.get_secret_value().strip():
-            raise ValueError("SPINE_TOKEN is required for `harness dev`")
-        owned_spine = SpineClient(
-            configured.spine_url, token.get_secret_value(), principal_id=principal_id
-        )
     owned_agent = agent or HarnessAgent(
         configured,
         router=completion_router,
@@ -1156,6 +1204,7 @@ def create_dev_app(
                 thread_id=parsed_thread_id,
                 project_key=project_key,
                 toolset_enabled=False,
+                memory_enabled=memory,
                 outbox=outbox,
             )
         workspace_toolset = workspace_toolset_for(thread_id)
@@ -1173,7 +1222,7 @@ def create_dev_app(
             toolset_enabled=(
                 workflow.tools != "none" if workflow else toolset_selection.toolset != "none"
             ),
-            memory_enabled=workflow.memory_scope != "none" if workflow else True,
+            memory_enabled=memory and (not workflow or workflow.memory_scope != "none"),
             skill_directories=discover_skill_libraries(location.workspace_root, location.cwd),
             bundle_tools=tuple(
                 (tool.name, tool.summary)
@@ -1198,9 +1247,11 @@ def create_dev_app(
         owned_spine.on_spend_receipt = receipt_changed
     receipt_queue = SpendReceiptQueue(home / "receipt-queue", on_enqueue=receipt_changed)
     local_copy = PalaceMirror(home / "local-copy.sqlite3")
-    outbox = MemoryOutbox(home / "memory-outbox", ids=factory)
+    outbox = MemoryOutbox(home / "memory-outbox", ids=factory) if memory else None
     spend_walls = SpendWalls(
-        home / "spend-walls.json", owned_spine, lambda: owned_spine.spend_table()
+        home / "spend-walls.json",
+        owned_spine,
+        owned_spine.spend_table if hasattr(owned_spine, "spend_table") else None,
     )
     resource_watch = ResourceWatch(home)
 
@@ -1286,10 +1337,11 @@ def create_dev_app(
             PydanticAITurnRunner(
                 owned_agent,
                 context_factory,
-                spend_walls,
+                spend_walls if memory else None,
+                journal=journal,
                 receipt_queue=receipt_queue,
                 context_windows=context_windows,
-                extraction=extraction,
+                extraction=extraction if memory else None,
                 overwhelm=overwhelm,
             ),
             t3,
@@ -1448,7 +1500,12 @@ def create_dev_app(
         offline_resolution=completion_router.offline_resolution,
         symphony_experience=owned_symphony_experience,
         spend_walls=spend_walls,
-        checkpoints=WorkspaceCheckpoints(home / "checkpoints"),
+        checkpoints=WorkspaceCheckpoints(
+            home / "checkpoints",
+            configured.checkpoint_max_bytes,
+            configured.checkpoint_timeout_seconds,
+            max_files=configured.checkpoint_max_files,
+        ),
     )
 
     async def palace_busy(state: str) -> None:
@@ -1510,19 +1567,7 @@ def create_dev_app(
         await owned_symphony_experience.restore(loop.symphony_stack_events())
         await remove_finished_worktrees()
 
-    seed_ingestion = SeedIngestionService(
-        agent=owned_agent,
-        spine=owned_spine,
-        principal_id=principal_id,
-        machine_id=machine_id,
-    )
-    idle_extraction = (
-        None
-        if configured.extraction_idle_hours is None
-        else ExtractionIdleScheduler(
-            extraction, journal, idle_hours=configured.extraction_idle_hours
-        )
-    )
+    idle_extraction = ExtractionIdleScheduler(extraction, journal)
 
     job_scheduler = JobScheduler(
         journal=journal,
@@ -1536,7 +1581,52 @@ def create_dev_app(
     front = FrontServer(home, loop, journal, discovery_root)
 
     def configure_extraction_routes(app: FastAPI) -> None:
-        job_scheduler.mount(app)
+        if memory:
+            job_scheduler.mount(app)
+
+        def frame_parent(request):
+            port = request.scope["server"][1]
+            page = request.headers.get("origin")
+            if page not in {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}:
+                raise HTTPException(403, "Open Osimos on this machine to use T3.")
+            return page
+
+        @app.post("/v1/t3/front/frame")
+        async def open_front_frame(
+            request: Request,
+            thread: UUID | None = None,
+            paired: bool = False,
+            picked: bool = False,
+            generation: str | None = None,
+        ):
+            page = frame_parent(request)
+            try:
+                return await front.frame(
+                    page, str(thread) if thread else None, paired, picked, generation
+                )
+            except T3Error as exc:
+                raise HTTPException(409, str(exc)) from None
+
+        @app.get("/v1/t3/front/frame")
+        async def front_frame_state():
+            return {"running": front.running, "prompt": front.last_prompt}
+
+        @app.post("/v1/t3/front/state")
+        async def scoped_front_state(request: Request, thread: UUID):
+            frame_parent(request)
+            return {
+                **await front_frame_state(),
+                "snapshot": await loop.thread_snapshot(str(thread)),
+            }
+
+        @app.post("/v1/t3/front/voice")
+        async def send_front_voice(request: Request, voice: T3VoicePrompt):
+            frame_parent(request)
+            try:
+                await front.dictate(str(voice.thread), str(voice.message_id), voice.text)
+            except T3Error as exc:
+                raise HTTPException(409, str(exc)) from None
+            return {"accepted": True}
 
         @app.post("/v1/t3/front/open")
         async def open_front_window(request: Request):
@@ -1627,6 +1717,19 @@ def create_dev_app(
         @app.get("/v1/identity")
         async def identity():
             return {
+                **(
+                    {"chat_key_file": str(home / "env")}
+                    if configured.osimos_palace_mode == "remote"
+                    and not any(
+                        (
+                            configured.openrouter_api_key,
+                            configured.openai_api_key,
+                            configured.anthropic_api_key,
+                            configured.local_model,
+                        )
+                    )
+                    else {}
+                ),
                 "principal_id": principal_id,
                 "machine_id": machine_id,
                 "home": str(home),
@@ -1634,24 +1737,83 @@ def create_dev_app(
                 "pid": os.getpid(),  # M3HW / FL-166: doctor reads this daemon's memory
             }
 
+        def prompt_proxy_error(exc: SpineClientError, fallback: str) -> HTTPException:
+            if isinstance(exc, SpineProblemError):
+                return HTTPException(exc.status_code, exc.problem.detail or exc.problem.title)
+            if isinstance(exc, SpineResponseError) and exc.status_code in {403, 404, 422}:
+                # FastAPI request validation can return a list of field errors in detail.
+                try:
+                    body = exc.response.json()
+                except ValueError:
+                    body = None
+                detail = body.get("detail") if isinstance(body, dict) else None
+                return HTTPException(exc.status_code, detail or exc.response.reason_phrase)
+            return HTTPException(502, fallback)
+
+        @app.get("/v1/agent-prompts/{side}")
+        async def list_prompts(side: Literal["harness", "memory"]):
+            if side == "harness":
+                edits = HomePrompts(home).read()
+                return [
+                    p.describe(edits)
+                    for p in PROMPTS.values()
+                    if memory or p.id not in MEMORY_PROMPT_IDS
+                ]
+            if not memory:
+                raise HTTPException(404, "Memory is not connected.")
+            try:
+                return await owned_spine.agent_prompts(principal_id)
+            except SpineClientError as exc:
+                raise prompt_proxy_error(
+                    exc, "Memory prompts are unavailable from this Palace."
+                ) from exc
+
+        @app.put("/v1/agent-prompts/{side}/{prompt_id}")
+        async def save_prompt(side: Literal["harness", "memory"], prompt_id: str, body: PromptEdit):
+            if side == "memory":
+                if not memory:
+                    raise HTTPException(404, "Memory is not connected.")
+                try:
+                    return await owned_spine.save_agent_prompt(principal_id, prompt_id, body)
+                except SpineClientError as exc:
+                    raise prompt_proxy_error(exc, "Memory could not save this prompt.") from exc
+            if prompt_id not in PROMPTS or not memory and prompt_id in MEMORY_PROMPT_IDS:
+                raise HTTPException(404, "Unknown Harness prompt.")
+            prompt = PROMPTS[prompt_id]
+            try:
+                edits = HomePrompts(home).save(prompt, body.text, body.base_hash)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            return prompt.describe(edits)
+
         @app.get("/v1/model-policies")
         async def agent_model_policies():
             policies = dict(role_policies)
+            if not memory:
+                return {"policies": policies, "policy_errors": policy_errors}
             curator_error = None
             try:
                 policies["curator"] = await owned_spine.curator_model_policy(principal_id)
             except SpineClientError:
                 curator_error = "Curator settings are unavailable from this Palace."
+            errors = dict(policy_errors)
+            try:
+                policies["extractor"] = await owned_spine.extractor_model_policy(principal_id)
+            except SpineClientError:
+                errors["extractor"] = "Extractor settings are unavailable from this Palace."
             return {
                 "policies": policies,
                 "curator_error": curator_error,
-                "policy_errors": policy_errors,
+                "policy_errors": errors,
             }
 
         @app.put("/v1/model-policies/{role}")
         async def update_agent_model_policy(
-            role: Literal["chat", "subagent", "judge", "curator"], body: AgentPolicyUpdate
+            role: Literal["chat", "subagent", "judge", "curator", "extractor"],
+            body: AgentPolicyUpdate,
         ):
+            if not memory and role in {"curator", "extractor"}:
+                raise HTTPException(404, "Memory is not connected.")
             try:
                 parsed = parse_model_policy(body.policy)
                 if str(parsed.value).startswith("subscription:"):
@@ -1660,16 +1822,21 @@ def create_dev_app(
                     configured.model_choices.bans(), str(parsed.value)
                 ):
                     raise ValueError("This model is banned. Lift its ban in model settings.")
-                if role != "curator" and parsed.kind == "pinned":
+                if role not in {"curator", "extractor"} and parsed.kind == "pinned":
                     completion_router.model_for(str(parsed.value))
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
-            if role == "curator":
+            if role in {"curator", "extractor"}:
                 try:
-                    await owned_spine.curator_model_policy(principal_id, body.policy)
+                    save = (
+                        owned_spine.curator_model_policy
+                        if role == "curator"
+                        else owned_spine.extractor_model_policy
+                    )
+                    await save(principal_id, body.policy)
                 except SpineClientError as exc:
                     raise HTTPException(
-                        502, "The Palace could not save the curator policy."
+                        502, f"The Palace could not save the {role} policy."
                     ) from exc
                 return await agent_model_policies()
             updated = {**saved_policies, role: body.policy}
@@ -1883,6 +2050,7 @@ def create_dev_app(
                     owned_spine,
                     body.memory_id,
                     added=body.added,
+                    principal_id=principal_id,
                 )
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from exc
@@ -2038,23 +2206,32 @@ def create_dev_app(
                 raise HTTPException(404, "That card is already gone.")
             return {"dismissed": True}
 
-        app.router.add_event_handler("startup", flush_receipt_queue)
-        app.router.add_event_handler("startup", start_local_copy)
-        app.router.add_event_handler("shutdown", stop_local_copy)
         app.router.add_event_handler("shutdown", front.close)
         app.router.add_event_handler("shutdown", t3.close)
         app.router.add_event_handler("startup", restore_symphonies)
-        app.router.add_event_handler("startup", extraction.backfill_projects)
-        if idle_extraction is not None:
+        if memory:
+            app.router.add_event_handler("startup", flush_receipt_queue)
+            app.router.add_event_handler("startup", start_local_copy)
+            app.router.add_event_handler("shutdown", stop_local_copy)
+            app.router.add_event_handler("startup", extraction.backfill_projects)
+        if not configured.osimos_transcript_backup and hasattr(
+            owned_spine, "extraction_idle_cutoff"
+        ):
             app.router.add_event_handler("startup", idle_extraction.start)
             app.router.add_event_handler("shutdown", idle_extraction.stop)
 
         @app.post("/v1/threads/{thread_id}/archive")
         async def archive_thread(thread_id: UUID) -> ThreadEndResult:
             try:
-                result = await extraction.archive(thread_id)
+                result = (
+                    await extraction.archive(thread_id)
+                    if memory
+                    else ThreadEndResult(thread_id, "", "", [], [], 0, False)
+                )
                 journal.append_archive(str(thread_id))
                 return result
+            except ExtractorSettingsError as exc:
+                raise HTTPException(503, exc.public_message) from exc
             except (ValueError, SpineClientError) as exc:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -2068,7 +2245,10 @@ def create_dev_app(
 
         @app.get("/v1/threads/{thread_id}/thread-end")
         async def thread_end(thread_id: UUID) -> ThreadEndResult:
-            messages = journal.read_messages(str(thread_id))
+            if not memory:
+                raise HTTPException(404, "Memory is not connected.")
+            current = journal.current_thread(str(thread_id))
+            messages = current.messages if current else ()
             final_post = ""
             for message in reversed(messages):
                 if message.get("role") == "assistant" and isinstance(message.get("content"), str):
@@ -2107,6 +2287,9 @@ def create_dev_app(
                 },
             )
 
+        if not memory:
+            return
+
         @app.post("/v1/approval-queue/{item_uid}/decisions")
         async def decide_queue_item(
             item_uid: str, body: QueueDecisionIntent
@@ -2125,6 +2308,40 @@ def create_dev_app(
         async def record_queue_feedback(item_uid: str, body: QueueFeedbackIntent) -> dict[str, str]:
             return await owned_spine.queue_feedback(
                 item_uid, QueueFeedbackRequest(machine_id=machine_id, **body.model_dump())
+            )
+
+        @app.get("/v1/conversations")
+        async def conversations():
+            return await owned_spine.conversations(principal_id)
+
+        @app.get("/v1/conversations/{thread_id}/turns")
+        async def conversation_turns(thread_id: UUID):
+            return await owned_spine.conversations(principal_id, thread_id)
+
+        @app.get("/v1/conversations/{thread_id}/graph")
+        async def conversation_graph(thread_id: UUID):
+            turns = await owned_spine.conversations(principal_id, thread_id)
+            members = dict.fromkeys(
+                UUID(card["memory_id"])
+                for turn in turns
+                for batch in turn["injections"]
+                for card in batch["cards"]
+                if card["delivered"] is True
+                or card["outcome"] in {"mid_thread_added", "added_back", "cited"}
+                or (
+                    card["delivered"] is None
+                    and card["shown_as"] in {"injected", "pinned"}
+                    and card["outcome"] in {None, "kept", "auto_entered"}
+                )
+            )
+            return await owned_spine.memory_graph(
+                MemoryGraphQuery(principal_id=principal_id, memory_ids=list(members))
+            )
+
+        @app.post("/v1/feedback")
+        async def correct_injection(body: ConversationCorrection):
+            return await owned_spine.submit_feedback(
+                FeedbackRequest(principal_id=principal_id, historical=True, **body.model_dump())
             )
 
         @app.get("/v1/approval-queue")
@@ -2149,7 +2366,23 @@ def create_dev_app(
         @app.post("/v1/seeds")
         async def ingest_seed(upload: SeedUploadRequest):
             try:
-                return await seed_ingestion.ingest(upload)
+                data = upload.model_dump(mode="json", exclude_none=True)
+                if upload.batch_uid == seed_batch_uid(upload.source_name, upload.markdown):
+                    data["batch_uid"] = str(
+                        seed_batch_uid(
+                            upload.source_name, upload.markdown, principal_id=principal_id
+                        )
+                    )
+                return await owned_spine.seed_document(
+                    {
+                        **data,
+                        **configured.fact_limits(),
+                        "principal_id": principal_id,
+                        "machine_id": machine_id,
+                    }
+                )
+            except SpineProblemError as exc:
+                raise HTTPException(exc.status_code, exc.problem.detail) from exc
             except ValueError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -2164,6 +2397,8 @@ def create_dev_app(
     def configure_visualization_routes(app: FastAPI) -> None:
         @app.post("/v1/rack/compaction-backtest")
         async def backtest_compaction(request: Request) -> dict:
+            if not memory:
+                raise HTTPException(404, "Memory is not connected.")
             body = await request.json()
             return await owned_spine.compaction_backtest(
                 body.get("memory_size"), body.get("preview", False)
@@ -2174,15 +2409,17 @@ def create_dev_app(
         configure_extraction_routes(app)
         mount_visualization_routes(
             app,
-            jobs_reader=lambda: owned_spine.jobs(configured.machine_id),
+            jobs_reader=(lambda: owned_spine.jobs(configured.machine_id)) if memory else None,
             request_in_flight=job_scheduler.holds_run,
             home=home,
             journal=journal,
             root=discovery_root,
-            graph_reader=lambda: read_memory_graph(None),
-            curator_reader=lambda: owned_spine.curator_activity(principal_id),
-            progress_reader=lambda after: owned_spine.curator_progress(principal_id, after),
-            spend_reader=lambda: read_spend_table_snapshot(None),
+            graph_reader=(lambda: read_memory_graph(None)) if memory else None,
+            curator_reader=(lambda: owned_spine.curator_activity(principal_id)) if memory else None,
+            progress_reader=(lambda after: owned_spine.curator_progress(principal_id, after))
+            if memory
+            else None,
+            spend_reader=(lambda: read_spend_table_snapshot(None)) if memory else None,
             spend_revision=lambda: receipt_revision,
             retention=timedelta(hours=configured.visualization_retention_hours),
         )
@@ -2190,22 +2427,23 @@ def create_dev_app(
     app = create_app(
         web_dist,
         missing_web_message=missing_web_message,
-        routes={MessageType.MEMORY_PANEL_UPDATE: panel.handle},
+        routes={MessageType.MEMORY_PANEL_UPDATE: panel.handle} if memory else {},
+        memory_enabled=memory,
         run_loop=loop,
         envelope_factory=factory,
         vitals_snapshot_reader=read_vitals_snapshot,
         thread_vitals_snapshot_reader=read_thread_vitals_snapshot,
-        spend_table_snapshot_reader=read_spend_table_snapshot,
+        spend_table_snapshot_reader=read_spend_table_snapshot if memory else None,
         model_policy_reader=explain_model_policy,
-        memory_graph_reader=read_memory_graph,
-        scorer_console_reader=read_scorer_console,
-        scorer_config_writer=force_scorer,
-        scorer_simulator=simulate_scorer,
-        scorer_auditioner=audition_scorer,
-        scorer_retrainer=retrain_scorer,
-        scorer_job_starter=start_retrain_job,
-        scorer_job_reader=read_retrain_job,
-        scorer_proposal_activator=activate_scorer,
+        memory_graph_reader=read_memory_graph if memory else None,
+        scorer_console_reader=read_scorer_console if memory else None,
+        scorer_config_writer=force_scorer if memory else None,
+        scorer_simulator=simulate_scorer if memory else None,
+        scorer_auditioner=audition_scorer if memory else None,
+        scorer_retrainer=retrain_scorer if memory else None,
+        scorer_job_starter=start_retrain_job if memory else None,
+        scorer_job_reader=read_retrain_job if memory else None,
+        scorer_proposal_activator=activate_scorer if memory else None,
         context_window_reader=context_windows.snapshot,
         overwhelm_reader=overwhelm.snapshot,
         recipe_graph_reader=owned_symphony_experience.recipe_snapshot,
@@ -2214,8 +2452,10 @@ def create_dev_app(
         palace_name=configured.osimos_palace_name,
     )
 
-    app.router.add_event_handler("startup", transcript_sync.start)
-    app.router.add_event_handler("shutdown", transcript_sync.stop)
+    if memory:
+        app.router.add_event_handler("startup", transcript_sync.start)
+        app.router.add_event_handler("shutdown", transcript_sync.stop)
+        app.router.add_event_handler("shutdown", owned_spine.aclose)
     app.router.add_event_handler("shutdown", owned_symphony_experience.close)
 
     async def close_workspace_toolsets() -> None:
@@ -2223,7 +2463,6 @@ def create_dev_app(
             await toolset.close()
 
     app.router.add_event_handler("shutdown", close_workspace_toolsets)
-    app.router.add_event_handler("shutdown", owned_spine.aclose)
     app.router.add_event_handler("shutdown", completion_router.aclose)
     return app
 
@@ -2261,7 +2500,7 @@ def serve_dev_app() -> FastAPI:
 
 def main() -> None:
     """Run the required `harness dev` developer command."""
-    from spine.installation import installation_conflict
+    from harness._shared.installation import installation_conflict
 
     if conflict := installation_conflict():
         raise SystemExit(conflict)
@@ -2270,6 +2509,17 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "dev":
+        from harness.onboarding import OnboardingError
+
+        try:
+            check_profile_package(osimos_home())
+            direct = HarnessSettings()
+            if direct.osimos_palace_mode != "standalone" and (
+                direct.spine_token or "osimos_palace_mode" in direct.model_fields_set
+            ):
+                require_memory_package()
+        except OnboardingError as exc:
+            raise SystemExit(str(exc)) from None
         _build_web()
         uvicorn.run(
             "harness.daemon:serve_dev_app",

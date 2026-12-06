@@ -12,6 +12,7 @@ from harness.recipe_graph import RecipeGraphProjection
 from harness.spine_client import MemoryGraphSnapshot, SpendTableSnapshot, VitalsSnapshot
 from verification.fixture_isolation import install_fixture_isolation
 from verification.m2c.scenario_app import EMPTY_SNAPSHOT
+from verification.t3_surface import install_t3_surface
 
 FIXTURE = "SYM13 REGRESSION"
 
@@ -145,6 +146,7 @@ def _projection() -> RecipeGraphProjection:
 def create_scenario_app() -> FastAPI:
     scenario = FastAPI(title=FIXTURE)
     install_fixture_isolation(scenario, FIXTURE)
+    install_t3_surface(scenario)
     projection = _projection()
 
     async def read_vitals() -> VitalsSnapshot:
@@ -168,6 +170,26 @@ def create_scenario_app() -> FastAPI:
         )
 
     def configure_fixture_routes(app: FastAPI) -> None:
+        @app.get("/v1/identity")
+        async def identity():
+            return {"principal_id": FIXTURE}
+
+        @app.get("/v1/conversations")
+        async def conversations():
+            return []
+
+        @app.get("/v1/jobs")
+        async def jobs():
+            return {"jobs": [], "runs": []}
+
+        @app.get("/v1/models")
+        async def models():
+            return {"models": [], "configurations": [], "pins": [], "current": None}
+
+        @app.get("/v1/local-copy")
+        async def local_copy():
+            return {"as_of": None, "memories": 0, "waiting": [], "returned": []}
+
         @app.get("/v1/transcripts/catalog")
         async def transcript_catalog() -> dict[str, list[object]]:
             return {"threads": []}

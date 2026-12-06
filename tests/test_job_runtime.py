@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from spine.jobs import WorkflowDefinition
 from test_run_loop import RecordingResolver
 
+from harness._shared.jobs import WorkflowDefinition
 from harness.envelope import EnvelopeFactory, StopReason, generate_ulid
 from harness.jobs import JobScheduler
 from harness.model_policy import ThreadModelResolution
@@ -44,8 +44,15 @@ async def test_palace_trigger_reads_principal_graph_without_id_filter(tmp_path):
 async def test_workflow_receives_typed_events_and_finishes_exit_check(tmp_path, outage):
     """SPEC C.7 / M3SJ: typed deltas must not silently disconnect the completion observer."""
 
+    from harness.agent_prompts import PROMPTS, HomePrompts
+
+    received = []
+    exit_prompt = PROMPTS["workflow.exit"]
+    HomePrompts(tmp_path).save(exit_prompt, " Verify the receipt. ", exit_prompt.digest)
+
     class Runner:
         async def run(self, *, emit, **kwargs):
+            received.append(kwargs["prompt"])
             await emit.event({"event_kind": "tool_result", "result": "done"})
             await emit.text("Done.")
             return TurnOutcome(StopReason.END_TURN, (), assistant_text="Done.")
@@ -111,6 +118,7 @@ async def test_workflow_receives_typed_events_and_finishes_exit_check(tmp_path, 
             scheduler._execute(run, recipe),
             timeout=10,
         )
+        assert received == ["Check\n\nVerify the receipt.\ntrue"]
         if outage:
             if outage == "restart":
                 scheduler = JobScheduler(**options)

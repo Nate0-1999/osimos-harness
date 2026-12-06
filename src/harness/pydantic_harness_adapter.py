@@ -39,6 +39,7 @@ import sys
 import tempfile
 import unicodedata
 import warnings
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -47,7 +48,7 @@ from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import (
@@ -75,14 +76,30 @@ from pydantic_ai_harness.compaction import (
 from pydantic_ai_harness.file_system import FileSystemToolset
 from pydantic_ai_harness.shell import ShellToolset
 from pydantic_core import to_jsonable_python
-from spine.tokens import cl100k_token_count
 
+from harness import memory_installed
+from harness._shared.summary import COMPACTION_SUMMARY_PROMPT
+
+if memory_installed():
+    from spine.extraction.contracts import (
+        ConversationExtraction,
+        ConversationResult,
+        SegmentMessage,
+    )
+from harness._shared.tokens import cl100k_token_count
 from harness.envelope import generate_ulid
 from harness.onboarding import _home_and_receipt, osimos_home, selected_home
 from harness.progressive_prompt import rendered_location
 from harness.project_path import project_environment, repository_root
+from harness.prompt_run import edited, with_home_prompts, wording
 from harness.shell_fence import deny_paths, linux_fence, network_filter
-from harness.spine_client import SpineClientError
+from harness.spine_client import (
+    ExtractorKeyMissing,
+    ExtractorSettingsError,
+    SpineClientError,
+    SpineResponseError,
+    SpineTransportError,
+)
 from harness.toolset import (
     AgentLocation,
     Crossings,
@@ -96,38 +113,6 @@ from harness.toolset import (
 
 # ADR-013: these formerly private helpers are owned here, preserving the 0.31
 # transcript and prompt rather than adopting upstream's new compaction format.
-COMPACTION_SUMMARY_PROMPT = """\
-You are a context summarization assistant.  The conversation below will be replaced by \
-your summary, so it must carry everything needed to continue the task.
-
-Write the summary under these exact section headings, omitting a section only if it has \
-no content:
-
-## Intent
-The user's overall goal and any standing constraints or preferences.
-
-## Key decisions
-Choices made and the reasoning, so they are not relitigated.
-
-## Artifacts
-Files, paths, identifiers, commands, and APIs touched -- quote exact names.
-
-## Current state
-What is done and what is in progress right now.
-
-## Next steps
-The immediate actions still required to finish the task.
-
-## Open questions
-Unresolved questions or blockers.
-
-Focus on results, not a replay of completed actions.  Respond ONLY with the summary -- no \
-preamble, no markdown fences.
-
-<messages>
-{messages}
-</messages>\
-"""
 
 
 def truncate_head(text: str, max_chars: int) -> str:
@@ -536,7 +521,7 @@ def _resource_instructions(package: Path) -> str:
         "## Bundled resources",
         "",
         f"This skill package is rooted at `{root}`.",
-        "Use Osimos's `read` tool to open only the resources the skill requires.",
+        wording("chat.skill"),
         "Use these absolute paths verbatim; relative paths resolve from the agent's location.",
         "Scripts are resources too: inspect them before running them through the fenced shell.",
         "",
@@ -1480,7 +1465,22 @@ class CompactionPolicy(BaseModel):
     # D.2 177 (v2.133): the last share of the conversation is kept word for word.
     keep: float = Field(default=0.2, ge=0, lt=1, allow_inf_nan=False)
     instructions: str = COMPACTION_SUMMARY_PROMPT
+    manual_instructions: bool = False
     plan: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def recognize_legacy_instructions(cls, values):
+        # Older journals copied the shipped words into every policy, including unedited ones.
+        if isinstance(values, dict) and "manual_instructions" not in values:
+            words = values.get("instructions")
+            if isinstance(words, str) and words != COMPACTION_SUMMARY_PROMPT:
+                shipped = "a4455b0172d14dc961ce4c7c7d56dc1233b5239915af9895d6b00061bfa52f1d"
+                return {
+                    **values,
+                    "manual_instructions": hashlib.sha256(words.encode()).hexdigest() != shipped,
+                }
+        return values
 
 
 class PlanCompactionQuestions(Exception):
@@ -1537,10 +1537,24 @@ class _PreparedSummary(SummarizingCompaction):
         return self.summary
 
 
+def _dropped_positions(messages, retained):
+    # Equal messages can straddle a cut. The window keeps original objects from the tail.
+    remaining = Counter(map(id, retained))
+    dropped = set()
+    for index in reversed(range(len(messages))):
+        identity = id(messages[index])
+        if remaining[identity]:
+            remaining[identity] -= 1
+        else:
+            dropped.add(f"m{index}")
+    return dropped
+
+
 class _MemoryStrategy:
     def __init__(self, owner):
         self.owner = owner
 
+    @with_home_prompts(lambda strategy: getattr(strategy.owner.agent, "prompt_home", None))
     async def compact(self, messages, ctx):
         owner = self.owner
         if owner.completed:
@@ -1567,22 +1581,28 @@ class _MemoryStrategy:
         if summarized:
             if find_token_cutoff(messages, options["keep_tokens"], cl100k_token_count) <= 0:
                 return messages
+            proposed = await SlidingWindowCompaction(**options).compact(messages, ctx)
         else:
             proposed = await engine.compact(messages, ctx)
             if proposed == messages:
                 return messages
+        dropped = _dropped_positions(messages, proposed)
+        started = {
+            "event_kind": "compaction_started",
+            "before_tokens": before,
+            "strategy": strategy,
+        }
+        if dropped:
+            await owner.emit.event(started)
         owner.original_history = list(messages)
-        await owner.emit.event(
-            {"event_kind": "compaction_started", "before_tokens": before, "strategy": strategy}
-        )
         history = own_history(messages)
         transcript, locations = located_transcript(history)
-        journal = owner.service._journal
+        journal = owner.journal
         pending = journal.plan_compaction(str(ctx.deps.thread_id))
         if owner.policy.plan and pending.get("status") != "answered":
             questions = pending.get("questions") if pending.get("status") == "waiting" else None
             if questions is None:
-                questions = await owner.service._agent.compaction_questions(
+                questions = await owner.agent.compaction_questions(
                     transcript,
                     model=ctx.model,
                     usage=ctx.usage,
@@ -1596,80 +1616,150 @@ class _MemoryStrategy:
             raise PlanCompactionQuestions(questions)
         if owner.policy.plan:
             transcript += "\nPlan clarification before compaction:\n" + json.dumps(pending)
-        learned = None
-        # WALL availability / A-083: an old or disconnected Palace keeps the incumbent.
-        if hasattr(owner.service._spine, "compaction_policy"):
-            try:
-                learned = (await owner.service._spine.compaction_policy()).get("active")
-            except SpineClientError:
-                pass  # A disconnected Palace keeps the thread's current instructions.
-        generation = learned or {
-            "id": "baseline",
-            "parent": None,
-            "instructions": owner.policy.instructions,
-            "memory_size": min(128, getattr(owner.service._agent, "memory_max_tokens", 128)),
-        }
-        if owner.policy.instructions != COMPACTION_SUMMARY_PROMPT:
-            generation = {
-                **generation,
-                "id": "manual-"
-                + hashlib.sha256(owner.policy.instructions.encode()).hexdigest()[:16],
-                "parent": generation["id"],
-                "instructions": owner.policy.instructions,
-            }
-        result = await owner.service.triage(
-            ctx.deps.thread_id,
-            transcript,
-            tail=owner.emit.run_id,
-            origin="compaction",
-            model=ctx.model,
-            usage=ctx.usage,
-            on_result=owner.on_result,
-            model_settings=owner.model_settings,
-            summary_prompt=generation["instructions"],
-            memory_size=generation["memory_size"],
-            locations=locations,
-            verifying_ids={
-                f"m{index}"
-                for index, message in enumerate(history)
-                if isinstance(message, ModelRequest)
-                and any(
-                    isinstance(part, (UserPromptPart, ToolReturnPart)) for part in message.parts
+        thread = str(ctx.deps.thread_id)
+        if owner.service is None:
+            if summarized:
+                template = wording("compaction.summary")
+                if owner.policy.manual_instructions:
+                    template += "\n" + owner.policy.instructions.replace("{", "{{").replace(
+                        "}", "}}"
+                    )
+                if owner.policy.plan:
+                    template += "\nPlan clarification: " + json.dumps(pending).replace(
+                        "{", "{{"
+                    ).replace("}", "}}")
+                proposed = await SummarizingCompaction(
+                    **options, summary_prompt=template, model_settings=owner.model_settings
+                ).compact(messages, ctx)
+            if proposed == messages:
+                return messages
+            owner.history, owner.completed = proposed, True
+            journal.append_compaction_history(
+                thread, owner.emit.run_id, to_jsonable_python(proposed)
+            )
+            if owner.policy.plan:
+                journal.append_plan_compaction(
+                    thread,
+                    status="completed",
+                    questions=pending["questions"],
+                    answer=pending["answer"],
                 )
-            },
+            await owner.emit.event(
+                {
+                    "event_kind": "compaction_completed",
+                    "before_tokens": before,
+                    "after_tokens": estimate_token_count(proposed, cl100k_token_count),
+                    "strategy": "summarize" if summarized else strategy,
+                }
+            )
+            return proposed
+        project, location = journal.thread_feet(thread)
+        segment = ConversationExtraction(
+            principal_id=owner.service._principal_id,
+            host="harness",
+            thread=thread,
+            reason="compaction",
+            tail=owner.emit.run_id,
+            machine_id=owner.service._machine_id,
+            project_key=project,
+            location=location,
+            instructions=owner.policy.instructions if owner.policy.manual_instructions else None,
+            manual_instructions=owner.policy.manual_instructions,
+            fallback_instructions=wording("compaction.summary")
+            if edited("compaction.summary")
+            else None,
+            memory_size=owner.service._agent.memory_max_tokens,
+            clarification=json.dumps(pending) if owner.policy.plan else None,
+            messages=[
+                SegmentMessage(
+                    id=f"m{i}",
+                    text=text,
+                    location=locations.get(f"m{i}"),
+                    role="assistant"
+                    if isinstance(message, ModelResponse)
+                    else "tool"
+                    if any(isinstance(part, ToolReturnPart) for part in message.parts)
+                    else "user",
+                )
+                for i, message in enumerate(history)
+                if (text := _format_messages([message]))
+            ],
         )
-        # Admission must finish before any drop; a failed queue write leaves history intact.
-        if summarized:
-            engine.summary = result.working_summary + "\n\n" + "\n".join(result.open_loops)
-            proposed = await engine.compact(messages, ctx)
-        if proposed == messages:
+        deferred = False
+        extracted = False
+        extraction_error = None
+        event_uid = generate_ulid()
+        try:
+            result = await owner.service.submit(segment)
+        except (SpineTransportError, SpineResponseError) as exc:
+            if isinstance(exc, SpineResponseError) and exc.status_code not in {
+                403,
+                404,
+                408,
+                429,
+                500,
+                502,
+                503,
+                504,
+            }:
+                raise
+            if not dropped:
+                return messages
+            if isinstance(exc, ExtractorSettingsError):
+                extraction_error = exc.public_message
+            queued = [message for message in segment.messages if message.id in dropped]
+            if queued and not isinstance(exc, ExtractorKeyMissing):
+                if owner.service._outbox is None:
+                    raise
+                payload = {
+                    "segment": segment.model_copy(update={"messages": queued}).model_dump(
+                        mode="json", exclude_none=True
+                    ),
+                    "event_uid": event_uid,
+                }
+                if isinstance(exc, ExtractorSettingsError):
+                    payload["blocked_configuration"] = exc.configuration
+                owner.service._outbox.enqueue(
+                    "extraction", "Conversation waiting for memory extraction", payload
+                )
+                deferred = True
+            result = ConversationResult(
+                thread=thread, tail=owner.emit.run_id, cards=[], duplicate_count=0
+            )
+        else:
+            extracted = True
+            if summarized:
+                engine.summary = result.working_summary + "\n\n" + "\n".join(result.open_loops)
+                proposed = await engine.compact(messages, ctx)
+                summarized_drops = _dropped_positions(messages, proposed)
+                if summarized_drops and not dropped:
+                    await owner.emit.event(started)
+                dropped = summarized_drops
+        if not dropped:
             return messages
         owner.completed = True
         owner.history = proposed
-        event_uid = generate_ulid()
-        owner.service._journal.append_compaction_history(
+        generation = result.policy
+        owner.journal.append_compaction_history(
             str(ctx.deps.thread_id),
             owner.emit.run_id,
             to_jsonable_python(proposed),
         )
-        record = {
-            "policy": generation,
-            "machine_id": owner.service._machine_id,
-            "source": transcript,
-            "facts": [
-                {**fact, "memory_id": outcome["memory_id"]}
-                for fact in result.facts
-                if (outcome := fact.get("outcome", {})).get("status") == "admitted"
-            ],
-        }
-        owner.service._journal.append_compaction_record(
+        owner.journal.append_compaction_record(
             str(ctx.deps.thread_id),
             {
                 "run_id": owner.emit.run_id,
                 "event_uid": event_uid,
                 "strategy": strategy,
+                "extraction_deferred": deferred,
+                **({"extraction_error": extraction_error} if extraction_error else {}),
+                **(
+                    {"model": result.model, "fallback_from": result.fallback_from}
+                    if result.fallback_from
+                    else {}
+                ),
                 "span": [
-                    {"id": f"m{index}", "text": text, "kept": message in proposed}
+                    {"id": f"m{index}", "text": text, "kept": f"m{index}" not in dropped}
                     for index, message in enumerate(history)
                     if (text := _format_messages([message]))
                 ],
@@ -1703,12 +1793,10 @@ class _MemoryStrategy:
                 "strategy": strategy,
             }
         )
+        if not extracted:
+            return proposed
         try:
-            # Older Palace adapters still support the event-only notification.
-            details = (
-                {"record": record} if hasattr(owner.service._spine, "compaction_policy") else {}
-            )
-            await owner.service._spine.notify_compaction(event_uid, ctx.deps.thread_id, **details)
+            await owner.service.notify_compaction(event_uid, ctx.deps.thread_id, transcript, result)
         except SpineClientError:
             await owner.emit.event(
                 {
@@ -1723,10 +1811,21 @@ class MemoryCompaction(TieredCompaction):
     """Upstream escalation/usage accounting with our queue-before-drop strategy."""
 
     def __init__(
-        self, service, emit, window=None, on_result=None, *, policy=None, model_settings=None
+        self,
+        service,
+        emit,
+        window=None,
+        on_result=None,
+        *,
+        policy=None,
+        model_settings=None,
+        journal=None,
+        agent=None,
     ):
         self.policy = policy or CompactionPolicy()
         self.service, self.emit, self.on_result = service, emit, on_result
+        self.journal = journal if journal is not None else service._journal
+        self.agent = agent if agent is not None else getattr(service, "_agent", None)
         self.model_settings = model_settings
         self.completed = False
         self.history = []

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from hashlib import sha256
 from typing import Annotated, Any, Literal, Never
 from uuid import UUID
 
@@ -21,7 +23,13 @@ from pydantic import (
     StrictStr,
     TypeAdapter,
 )
-from spine.queue.contracts import ExtractionOutcome
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.contracts import InjectionAnswer, InjectionAnswerResult
+    from spine.extraction.contracts import ConversationExtraction, ConversationResult
+    from spine.queue.contracts import ExtractionOutcome
 
 type JsonObject = dict[str, Any]
 
@@ -199,9 +207,11 @@ class InjectCommitResponse(ContractModel):
 
 
 class FeedbackRequest(ContractModel):
+    principal_id: NonBlankString
     injection_id: UUID
     memory_id: UUID
     signal: FeedbackSignal
+    historical: bool = False
 
 
 class FeedbackResponse(ContractModel):
@@ -413,17 +423,6 @@ class ExtractionRequest(ContractModel):
     candidate_ids: list[UUID] | None = None
 
 
-class SeedRequest(ContractModel):
-    principal_id: str
-    batch_uid: UUID
-    source_name: str
-    source_sha256: str
-    markdown: str
-    machine_id: str
-    editor: str
-    candidates: list[ExtractionCandidate]
-
-
 class QueueCard(ContractModel):
     item_uid: ULID
     candidate: MemoryUnit
@@ -472,10 +471,6 @@ class ProjectBackfillRequest(ContractModel):
 
 class ProjectBackfillResponse(ContractModel):
     updated: int
-
-
-class SeedResponse(ExtractionResponse):
-    batch_uid: UUID
 
 
 class QueueResponse(ContractModel):
@@ -1125,6 +1120,24 @@ class SpineBusyError(SpineResponseError):
         super().__init__(response, "The Palace is still busy. Try again shortly.")
 
 
+class ExtractorSettingsError(SpineResponseError):
+    @property
+    def configuration(self) -> str:
+        return self.response.headers.get("X-Extractor-Configuration", "missing-key")
+
+
+class ExtractorKeyMissing(ExtractorSettingsError):
+    public_message = "Memory's model key is not set. Set SPINE_OPENAI_API_KEY in Memory."
+
+
+class ExtractorModelRefused(ExtractorSettingsError):
+    public_message = "Memory's extractor model was refused by the provider."
+
+
+class ExtractorSettingsUnchanged(SpineClientError):
+    """The segment remains queued until the Memory settings change."""
+
+
 class CreateMemoryConflictError(SpineResponseError):
     """Memory creation hit one of C.4's exact domain conflicts."""
 
@@ -1168,7 +1181,6 @@ _SCORER_SIMULATION = TypeAdapter(ScorerSimulationResponse)
 _SCORER_AUDITION = TypeAdapter(ScorerAuditionResponse)
 _EXTRACTION_RESPONSE = TypeAdapter(ExtractionResponse)
 _PROJECT_BACKFILL_RESPONSE = TypeAdapter(ProjectBackfillResponse)
-_SEED_RESPONSE = TypeAdapter(SeedResponse)
 _QUEUE_RESPONSE = TypeAdapter(QueueResponse)
 _CURATOR_ACTIVITY = TypeAdapter(CuratorActivity)
 _CURATOR_PROGRESS = TypeAdapter(CuratorProgress)
@@ -1212,6 +1224,8 @@ class SpineClient:
         self._projections: dict = {}
         self._graph_lock = asyncio.Lock()
         self._spend_lock = asyncio.Lock()
+        self.prompt_home = None
+        self._imported_fact_prompts = set()
         self._owned_queue_items: set[str] = set()
         self._owned_queue_batches: set[UUID] = set()
         self.on_busy: Callable[[str], Awaitable[None]] | None = None
@@ -1293,6 +1307,13 @@ class SpineClient:
         )
         return _expect_success(response, status=200, adapter=TypeAdapter(RestoredInjection | None))
 
+    async def conversations(
+        self, principal_id: str, thread_id: UUID | None = None
+    ) -> list[JsonObject]:
+        path = "v1/conversations" if thread_id is None else f"v1/conversations/{thread_id}/turns"
+        response = await self._request("GET", path, params={"principal_id": principal_id})
+        return _expect_success(response, status=200, adapter=TypeAdapter(list[JsonObject]))
+
     async def commit_injection(self, request: InjectCommitRequest) -> InjectCommitResponse:
         """Mirror POST /v1/inject/commit."""
 
@@ -1302,6 +1323,12 @@ class SpineClient:
             json_body=_request_body(request),
         )
         return _expect_success(response, status=200, adapter=_COMMIT_RESPONSE)
+
+    async def submit_answer(self, request: InjectionAnswer) -> InjectionAnswerResult:
+        response = await self._request(
+            "POST", "v1/inject/answer", json_body=request.model_dump(mode="json", exclude_none=True)
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(InjectionAnswerResult))
 
     async def submit_feedback(self, request: FeedbackRequest) -> FeedbackResponse:
         """Mirror POST /v1/feedback."""
@@ -1696,6 +1723,40 @@ class SpineClient:
         )
         return _expect_success(response, status=200, adapter=_SCORER_CONFIGURATION)
 
+    async def extractor_configuration(self, principal_id: str) -> str:
+        response = await self._request(
+            "GET",
+            "v1/conversation-extractions/configuration",
+            params={"principal_id": principal_id},
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, str]))["version"]
+
+    async def conversation_extraction(self, request: ConversationExtraction) -> ConversationResult:
+        response = await self._request(
+            "POST",
+            "v1/conversation-extractions",
+            json_body=request.model_dump(mode="json", exclude_none=True, exclude_defaults=True),
+            timeout=1800.0,
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(ConversationResult))
+
+    async def extraction_idle_cutoff(self):
+        response = await self._request("GET", "v1/conversation-extractions/idle-cutoff")
+        return _expect_success(
+            response, status=200, adapter=TypeAdapter(dict[str, datetime | None])
+        )["cutoff"]
+
+    async def extractor_model_policy(self, principal_id: str, policy: str | None = None) -> str:
+        path = "v1/conversation-extractions/model-policy"
+        response = (
+            await self._request("GET", path, params={"principal_id": principal_id})
+            if policy is None
+            else await self._request(
+                "PUT", path, json_body={"principal_id": principal_id, "policy": policy}
+            )
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, str]))["policy"]
+
     async def create_extraction(self, request: ExtractionRequest) -> ExtractionResponse:
         response = await self._request("POST", "v1/extractions", json_body=_request_body(request))
         return _expect_success(response, status=200, adapter=_EXTRACTION_RESPONSE)
@@ -1706,9 +1767,64 @@ class SpineClient:
         )
         return _expect_success(response, status=200, adapter=_PROJECT_BACKFILL_RESPONSE)
 
-    async def create_seed(self, request: SeedRequest) -> SeedResponse:
-        response = await self._request("POST", "v1/seeds", json_body=_request_body(request))
-        return _expect_success(response, status=200, adapter=_SEED_RESPONSE)
+    async def _import_fact_prompts(self, principal_id):
+        if (
+            self.prompt_home is None
+            or principal_id != (self._principal_id or "local")
+            or principal_id in self._imported_fact_prompts
+        ):
+            return
+        from harness._shared.prompt import PromptEdit
+        from harness.prompt_run import HomePrompts
+
+        log = logging.getLogger(__name__)
+        try:
+            edits = TypeAdapter(dict[str, Any]).validate_python(
+                HomePrompts(self.prompt_home).read()
+            )
+            edits = {
+                key: edit for key, edit in edits.items() if key.startswith(("remember.", "seed."))
+            }
+            if edits and (await self._metrics_params())["scope"] == "palace":
+                for key, edit in edits.items():
+                    try:
+                        await self.save_agent_prompt(
+                            principal_id, key, PromptEdit.model_validate(edit), if_absent=True
+                        )
+                    except (ValueError, SpineResponseError) as exc:
+                        if isinstance(exc, SpineResponseError) and exc.status_code >= 500:
+                            raise
+                        log.warning(
+                            "Legacy prompt %s was not imported (%s).", key, type(exc).__name__
+                        )
+        except (OSError, SpineClientError) as exc:
+            log.warning("Legacy prompt import unavailable (%s).", type(exc).__name__)
+            return
+        except ValueError:
+            log.warning("Legacy prompt file was invalid and was not imported.")
+        self._imported_fact_prompts.add(principal_id)
+
+    async def remember(self, body):
+        await self._import_fact_prompts(body["principal_id"])
+        response = await self._request("POST", "v1/remember", json_body=body, timeout=1800)
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
+
+    async def seed_document(self, body):
+        await self._import_fact_prompts(body["principal_id"])
+        try:
+            response = await self._request("POST", "v1/seeds", json_body=body, timeout=1800)
+        except SpineTransportError:
+            pending = await self.approval_queue(body["principal_id"], birthplace="seed")
+            digest = sha256(body["markdown"].encode()).hexdigest()
+            cards = [
+                card.model_dump(mode="json")
+                for card in pending.cards
+                if str(card.batch_uid) == str(body["batch_uid"]) and card.source_sha256 == digest
+            ]
+            if not cards:
+                raise
+            return {"batch_uid": str(body["batch_uid"]), "cards": cards, "duplicate_count": 0}
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
 
     async def approval_queue(
         self,
@@ -1738,6 +1854,22 @@ class SpineClient:
         if response.status_code == 404:
             return None
         return _expect_success(response, status=200, adapter=_CURATOR_ACTIVITY)
+
+    async def agent_prompts(self, principal_id):
+        await self._import_fact_prompts(principal_id)
+        response = await self._request(
+            "GET", "v1/agent-prompts", params={"principal_id": principal_id}
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(list[dict[str, Any]]))
+
+    async def save_agent_prompt(self, principal_id, prompt_id, edit, *, if_absent=False):
+        response = await self._request(
+            "PUT",
+            f"v1/agent-prompts/{prompt_id}",
+            params={"principal_id": principal_id, **({"if_absent": "true"} if if_absent else {})},
+            json_body=edit.model_dump(),
+        )
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
 
     async def curator_model_policy(self, principal_id: str, policy: str | None = None) -> str:
         response = await self._request(
@@ -1878,10 +2010,38 @@ class SpineClient:
                         headers=headers,
                         timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
                     )
-                    if response.status_code not in {429, 503}:
+                    if (
+                        path == "v1/remember"
+                        or (
+                            path == "v1/seeds"
+                            and "markdown" in (json_body or {})
+                            and "candidates" not in json_body
+                        )
+                        or response.status_code not in {429, 503}
+                    ):
                         recovered = True
                         return response
-                    if not busy:
+                    if path == "v1/conversation-extractions" and response.status_code == 503:
+                        try:
+                            problem = _PROBLEM_DETAIL.validate_json(response.content, strict=True)
+                        except ValueError:
+                            pass
+                        else:
+                            if problem.detail == "Memory extraction needs SPINE_OPENAI_API_KEY.":
+                                # WALL A-079: configuring a missing key requires the owner's action.
+                                raise ExtractorKeyMissing(
+                                    response, ExtractorKeyMissing.public_message
+                                )
+                            if problem.detail == ExtractorModelRefused.public_message:
+                                # WALL A-079: a provider refusal waits for a settings change.
+                                raise ExtractorModelRefused(
+                                    response, ExtractorModelRefused.public_message
+                                )
+                    background_cut = path == "v1/conversation-extractions/configuration" or (
+                        path == "v1/conversation-extractions"
+                        and (json_body or {}).get("reason") == "compaction"
+                    )
+                    if not busy and not background_cut:
                         busy = True
                         self._busy_requests += 1
                         if self.on_busy is not None:

@@ -1002,16 +1002,45 @@ class TranscriptJournal:
             return []
         with self._lock:
             rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        delayed = {
+            row["run_id"]: row for row in rows if row.get("record_type") == "deferred_extraction"
+        }
         outcomes = {}
         for row in rows:
             if row.get("record_type") == "admission_outcomes":
                 outcomes.update(row["outcomes"])
         records = [row for row in rows if row.get("record_type") == "compaction_record"]
         for record in records:
+            if record.get("run_id") in delayed:
+                update = delayed[record["run_id"]]
+                reason = update.get("waiting_reason")
+                record.update(
+                    facts=update["facts"], extraction_deferred=bool(reason), extraction_error=reason
+                )
+                if update.get("fallback_from"):
+                    record.update(model=update["model"], fallback_from=update["fallback_from"])
             for fact in record.get("facts", []):
                 if fact.get("candidate_id") in outcomes:
                     fact["outcome"] = outcomes[fact["candidate_id"]]
         return records
+
+    def append_deferred_extraction(self, thread_id, run_id, result=None, *, waiting_reason=None):
+        with self._lock:
+            self._append(
+                thread_id,
+                {
+                    "version": 1,
+                    "record_type": "deferred_extraction",
+                    "run_id": run_id,
+                    "facts": result.facts if result else [],
+                    **(
+                        {"model": result.model, "fallback_from": result.fallback_from}
+                        if result and result.fallback_from
+                        else {}
+                    ),
+                    **({"waiting_reason": waiting_reason} if waiting_reason else {}),
+                },
+            )
 
     def append_admission_outcomes(self, thread_id: str, outcomes: dict) -> None:
         with self._lock:
@@ -1100,19 +1129,20 @@ class TranscriptJournal:
                 {"version": 1, "record_type": "return_cut", "cut": cut, "result": result},
             )
 
-    def idle_thread_ids(self, cutoff: datetime) -> list[str]:
+    def idle_thread_ids(self, cutoff: datetime, *, only: str | None = None) -> list[str]:
         """List transcript threads whose last captured message predates cutoff."""
 
         found: list[str] = []
         if not self._root.exists():
             return found
-        for path in sorted(self._root.glob("*.jsonl")):
+        paths = [self.path_for_thread(only)] if only else sorted(self._root.glob("*.jsonl"))
+        for path in paths:
             try:
                 rows = path.read_bytes().splitlines()
             except OSError:
                 continue
             thread_id: str | None = None
-            last_message_at: datetime | None = None
+            captured_by_message = {}
             for raw in rows:
                 try:
                     row = json.loads(raw)
@@ -1128,18 +1158,22 @@ class TranscriptJournal:
                     instant = datetime.fromisoformat(captured)
                 except ValueError:
                     continue
-                thread_id = value
-                last_message_at = instant
+                message = row.get("message")
+                if isinstance(message, dict) and isinstance(message.get("message_id"), str):
+                    thread_id = value
+                    captured_by_message[message["message_id"]] = instant
             if thread_id is not None:
                 try:
                     self.require_available(thread_id)
                 except DamagedConversation:
                     continue
+            tail = self.transcript_tail(thread_id) if thread_id is not None else None
+            last_message_at = captured_by_message.get(tail)
             if (
                 thread_id is not None
                 and last_message_at is not None
                 and last_message_at <= cutoff
-                and self.extracted_tail(thread_id) != self.transcript_tail(thread_id)
+                and self.extracted_tail(thread_id) != tail
             ):
                 found.append(thread_id)
         return found

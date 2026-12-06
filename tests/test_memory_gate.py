@@ -23,9 +23,6 @@ from harness.run_protocol import (
     UsageSnapshot,
 )
 from harness.spine_client import (
-    FeedbackRequest,
-    FeedbackResponse,
-    FeedbackSignal,
     InjectCommitRequest,
     InjectCommitResponse,
     InjectPrepareRequest,
@@ -188,8 +185,8 @@ class RecordingSpine:
         self.prepare_requests: list[InjectPrepareRequest] = []
         self.commit_requests: list[InjectCommitRequest] = []
         self.patch_requests: list[tuple[UUID, PatchMemoryRequest]] = []
-        self.feedback_requests: list[FeedbackRequest] = []
-        self.feedback_outcomes: list[FeedbackResponse | Exception] = []
+        self.answer_requests = []
+        self.answer_failure = None
         self.commit_response = InjectCommitResponse(
             final_block=EMPTY_MEMORY_BLOCK,
             wrong_removed=[],
@@ -231,14 +228,12 @@ class RecordingSpine:
             raise SpineTransportError
         return self.commit_response
 
-    async def submit_feedback(self, request: FeedbackRequest) -> FeedbackResponse:
-        self.feedback_requests.append(request)
-        if self.feedback_outcomes:
-            outcome = self.feedback_outcomes.pop(0)
-            if isinstance(outcome, Exception):
-                raise outcome
-            return outcome
-        return FeedbackResponse(ok=True)
+    async def submit_answer(self, request):
+        self.answer_requests.append(
+            (request.injection_id, request.memory_ids, request.assistant_text)
+        )
+        if self.answer_failure:
+            raise self.answer_failure
 
     async def patch_memory(self, memory_id: UUID, request: PatchMemoryRequest) -> MemoryUnit:
         self.patch_requests.append((memory_id, request))
@@ -539,6 +534,7 @@ async def test_capable_image_uses_text_only_for_spine_then_forwards_exact_binary
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_r16_move_reprompts_local_context_and_rescores_before_next_request(
     tmp_path: Path,
 ) -> None:
@@ -623,6 +619,9 @@ async def test_r16_move_reprompts_local_context_and_rescores_before_next_request
     assert "notes instruction" in rendered[1]
     assert "notes memory" in rendered[1]
     assert "root memory" in rendered[1]  # Human-confirmed gate members remain locked.
+    assert spine.answer_requests == [
+        (UUID("72345678-1234-5678-1234-567812345678"), [first_id, moved_id], "moved")
+    ]
 
 
 async def _record_ambient(values: list[str], thread_id: str) -> None:
@@ -698,6 +697,7 @@ async def test_post_first_turn_rescores_without_gate_and_publishes_ambient_membe
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_citations_follow_each_model_calls_exact_event_source() -> None:
     """Each ordinary response labels its gated or autonomous M2G batch. [A-036]"""
 
@@ -735,28 +735,22 @@ async def test_citations_follow_each_model_calls_exact_event_source() -> None:
     assert emitter.decision is not None
     emitter.decision.set_result(decision())
     first_outcome = await asyncio.wait_for(first, 1)
-    await runner.run(
+    second_outcome = await runner.run(
         thread_id=THREAD_ID,
         prompt="second",
         message_history=first_outcome.message_history,
         emit=RecordingEmitter(),
     )
 
-    assert spine.feedback_requests == [
-        FeedbackRequest(
-            injection_id=INJECTION_ID,
-            memory_id=memory_id,
-            signal=FeedbackSignal.CITED,
-        ),
-        FeedbackRequest(
-            injection_id=autonomous_id,
-            memory_id=memory_id,
-            signal=FeedbackSignal.CITED,
-        ),
+    assert spine.answer_requests == [
+        (batch, [memory_id], f"Agreed: {body}") for batch in (INJECTION_ID, autonomous_id)
     ]
+    assert first_outcome.injection_sources == {str(INJECTION_ID): [str(memory_id)]}
+    assert second_outcome.injection_sources == {str(autonomous_id): [str(memory_id)]}
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_citation_failure_is_visible_without_retracting_the_turn() -> None:
     """A-036 reports passive persistence failure after preserving model output."""
 
@@ -766,7 +760,7 @@ async def test_citation_failure_is_visible_without_retracting_the_turn() -> None
     spine = RecordingSpine()
     spine.prepare_response = spine.prepare_response.model_copy(update={"injected": [card]})
     spine.commit_response = InjectCommitResponse(final_block=final_block(card), wrong_removed=[])
-    spine.feedback_outcomes.append(SpineTransportError())
+    spine.answer_failure = SpineTransportError()
     delegate = RecordingDelegate(assistant_text=body)
     runner = MemoryGateTurnRunner(
         delegate,

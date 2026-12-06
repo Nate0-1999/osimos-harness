@@ -1,5 +1,6 @@
 /** PLAN M2ST2/M2ST4 and SPEC B.6 r12: live controls, fixed-scope honesty, and label diet. */
 
+import { expectPhoneConversation, expectT3Screen } from '../conversation_style.mjs'
 import { createRequire } from 'node:module'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -35,6 +36,7 @@ try {
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' })
   await frame(page, 'header').getByTestId('connection').getByText('Palace ready').waitFor()
 
+  await expectT3Screen(page)
   const appGear = page.getByTestId('app-settings-toggle')
   await appGear.click()
   const appPanel = page.getByTestId('app-settings-panel')
@@ -112,15 +114,20 @@ try {
   observations.control_conformance = await auditRenderedControls(page)
 
   await threadsGear.press('Enter')
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 600, height: 844 })
   await appGear.click()
   const gearBox = await appGear.boundingBox()
   const threadButtonBox = await frame(page, 'header').getByTestId('mobile-threads').boundingBox()
   if (gearBox === null || threadButtonBox === null || rectanglesOverlap(gearBox, threadButtonBox)) {
-    throw new Error(`phone header settings collision: ${JSON.stringify({ gearBox, threadButtonBox })}`)
+    throw new Error(`narrow Stage header settings collision: ${JSON.stringify({ gearBox, threadButtonBox })}`)
   }
-  observations.phone = { viewport: '390x844', gear_box: gearBox, thread_button_box: threadButtonBox }
-  await page.screenshot({ path: join(evidenceDir, '02-app-settings-phone-390x844.png') })
+  observations.narrow_stage = { viewport: '600x844', gear_box: gearBox, thread_button_box: threadButtonBox }
+  await page.screenshot({ path: join(evidenceDir, '02-app-settings-narrow-stage-600x844.png') })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expectPhoneConversation(page)
+  await page.screenshot({ path: join(evidenceDir, '03-phone-first-screen-390x844.png') })
 
   if (consoleProblems.length !== 0 || pageErrors.length !== 0) {
     throw new Error(JSON.stringify({ consoleProblems, pageErrors }))
