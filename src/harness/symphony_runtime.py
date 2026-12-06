@@ -28,7 +28,6 @@ from harness.conductor import (
     SmokeGateResult,
     TypedDistillate,
 )
-from harness.config import effective_judge_policy
 from harness.context_window import bounds_from
 from harness.envelope import generate_ulid
 from harness.judge_panel import FeedbackPacketReceipt, JudgeLaunch, JudgePanel, stopped_verdict
@@ -361,10 +360,11 @@ class SymphonyExecution:
                             ),
                         )
                         _json(parent / "round-plan.json", plan.model_dump(mode="json"))
+                    judge_policy = self.settings.effective_model_policy_judge
                     charters = tuple(
                         JudgeCharter(
                             **charter.model_dump(),
-                            model_policy=effective_judge_policy(self.settings.model_policy_judge),
+                            model_policy=judge_policy,
                         )
                         for charter in stack.launch.judge_charters
                     )

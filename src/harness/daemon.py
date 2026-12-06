@@ -37,7 +37,7 @@ from harness.agent_prompts import MEMORY_PROMPT_IDS, PROMPTS, HomePrompts
 from harness.agent_runtime import PydanticAITurnRunner
 from harness.checkpoints import WorkspaceCheckpoints
 from harness.commands import browser_open_web_command
-from harness.config import HarnessSettings, effective_judge_policy
+from harness.config import JUDGE_POLICY_KINDS, HarnessSettings
 from harness.context_window import (
     ContextWindowSnapshot,
     ContextWindowTracker,
@@ -1083,7 +1083,7 @@ def create_dev_app(
     role_policies = {
         "chat": configured.effective_model_policy_chat,
         "subagent": configured.model_policy_subagent or configured.effective_model_policy_chat,
-        "judge": effective_judge_policy(configured.model_policy_judge),
+        "judge": configured.model_policy_judge or "max",
     }
     policy_errors: dict[str, str] = {}
     saved_policies = {}
@@ -1102,10 +1102,6 @@ def create_dev_app(
                         )
                         continue
                 role_policies[role] = saved_policies[role]
-    judge = saved_policies.get("judge", configured.model_policy_judge)
-    if judge and judge != effective_judge_policy(judge):
-        role_policies["judge"] = "max"
-        policy_errors["judge"] = "Your judge policy cannot be used for a Symphony. Using Max."
     inherit_subagent = "subagent" not in saved_policies and configured.model_policy_subagent is None
     if inherit_subagent:
         role_policies["subagent"] = role_policies["chat"]
@@ -1787,15 +1783,17 @@ def create_dev_app(
 
         @app.get("/v1/model-policies")
         async def agent_model_policies():
-            policies = dict(role_policies)
+            policies = {**role_policies, "judge": configured.effective_model_policy_judge}
+            errors = dict(policy_errors)
+            if policies["judge"] != role_policies["judge"]:
+                errors["judge"] = "Your judge policy cannot be used for a Symphony. Using Max."
             if not memory:
-                return {"policies": policies, "policy_errors": policy_errors}
+                return {"policies": policies, "policy_errors": errors}
             curator_error = None
             try:
                 policies["curator"] = await owned_spine.curator_model_policy(principal_id)
             except SpineClientError:
                 curator_error = "Curator settings are unavailable from this Palace."
-            errors = dict(policy_errors)
             try:
                 policies["extractor"] = await owned_spine.extractor_model_policy(principal_id)
             except SpineClientError:
@@ -1815,7 +1813,7 @@ def create_dev_app(
                 raise HTTPException(404, "Memory is not connected.")
             try:
                 parsed = parse_model_policy(body.policy)
-                if role == "judge" and body.policy != effective_judge_policy(body.policy):
+                if role == "judge" and parsed.kind not in JUDGE_POLICY_KINDS:
                     raise ValueError("Choose Max or Pinned for the judge.")
                 if str(parsed.value).startswith("subscription:"):
                     raise ValueError("Subscription choices belong to one conversation.")
@@ -1853,7 +1851,7 @@ def create_dev_app(
             setattr(configured, f"model_policy_{role}", body.policy)
             if role == "chat" and isinstance(model_resolver, ModelPolicyResolver):
                 model_resolver.set_policy(body.policy)
-            return {"policies": role_policies}
+            return {"policies": {**role_policies, "judge": configured.effective_model_policy_judge}}
 
         @app.get("/v1/subscription-sources")
         async def subscription_sources():

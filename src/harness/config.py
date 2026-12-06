@@ -10,10 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from harness._shared.model_policy import HomeModelChoices, parse_model_policy
 from harness.checkpoints import DEFAULT_MAX_BYTES, DEFAULT_MAX_FILES, DEFAULT_TIMEOUT_SECONDS
 
-
-def effective_judge_policy(policy: str | None) -> str:
-    """A-021: judges use their own pin or Max, independent of the chat policy."""
-    return policy if policy and parse_model_policy(policy).kind in {"pinned", "max"} else "max"
+JUDGE_POLICY_KINDS = {"pinned", "max"}
 
 
 class HarnessSettings(BaseSettings):
@@ -106,6 +103,17 @@ class HarnessSettings(BaseSettings):
         return self.model_policy_chat or (
             f"pinned:{self.chat_model}" if self.chat_model else "elbow"
         )
+
+    @property
+    def effective_model_policy_judge(self) -> str:
+        """A-021: a judge uses its own eligible pin or Max."""
+        policy = self.model_policy_judge or "max"
+        parsed = parse_model_policy(policy)
+        if parsed.kind == "pinned" and self.model_choices.excluded(
+            self.model_choices.bans(), str(parsed.value)
+        ):
+            return "max"
+        return policy if parsed.kind in JUDGE_POLICY_KINDS else "max"
 
     @cached_property
     def model_choices(self) -> HomeModelChoices:

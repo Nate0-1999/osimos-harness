@@ -46,7 +46,13 @@ def test_judge_choice_survives_chat_edits_and_refused_saves(tmp_path, legacy):
             settings=HarnessSettings(osimos_home=tmp_path, openai_api_key=SecretStr("test"))
         )
     ) as restarted:
-        assert restarted.get(url).json()["policies"]["judge"] == "pinned:openai:gpt-4o-mini"
+        pin = "pinned:openai:gpt-4o-mini"
+        for banned, expected in ((False, pin), (True, "max"), (False, pin)):
+            assert restarted.put(
+                "/v1/model-bans", json={"target": "model:openai:gpt-4o-mini", "banned": banned}
+            ).is_success
+            assert restarted.get(url).json()["policies"]["judge"] == expected
+            assert json.loads(path.read_bytes())["judge"] == pin
 
 
 @pytest.mark.parametrize("mode", ["local", "remote"])
