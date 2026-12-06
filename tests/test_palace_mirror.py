@@ -119,6 +119,7 @@ def request(prompt: str) -> InjectPrepareRequest:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_the_copy_scores_the_first_turn_without_semantics_and_binds_its_block(
     tmp_path: Path,
 ) -> None:
@@ -167,6 +168,7 @@ async def test_no_copy_means_no_local_check_and_a_failed_refresh_keeps_the_old_c
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a_memory_waiting_to_be_deleted_is_not_offered_again(tmp_path: Path) -> None:
     """F175 / ADR-003: a ×! delete queued offline keeps the memory out of the next local check."""
     mirror = PalaceMirror(tmp_path / "copy.sqlite3", clock=lambda: NOW)

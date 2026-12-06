@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { useEffect, useState } from 'react'
 import { AgentPolicies } from './AgentPolicies'
 import { Button, ConfirmButton, Select, TextArea } from './kit'
@@ -9,7 +10,7 @@ type Prompt = {
   template: string, base_hash: string, edited: boolean, newer_default: boolean,
   fixed_text: string, required: string[], diff: ['same' | 'added' | 'removed', string][],
 }
-const sides: Side[] = ['harness', 'memory']
+const sides: Side[] = memoryAvailable ? ['harness', 'memory'] : ['harness']
 const labels = { harness: 'Harness', memory: 'Memory' }
 const roles: Record<string, string> = {
   Chat: 'chat', 'Sub-agent': 'subagent', 'Symphony judge': 'judge', Curator: 'curator', Extractor: 'extractor',
@@ -110,7 +111,7 @@ export function AgentPrompts() {
       <small>{labels[side]}</small><h2>{agent}</h2>
       {roles[agent] && <AgentPolicies key={agent} roleFilter={roles[agent]} />}
       <h3>Prompts</h3>
-      {agent === 'Chat' && <Button onClick={() => { select('memory/Memory injection'); setOpen('inject.intro') }}>View recalled memory instructions</Button>}
+      {memoryAvailable && agent === 'Chat' && <Button onClick={() => { select('memory/Memory injection'); setOpen('inject.intro') }}>View recalled memory instructions</Button>}
       {agent === 'Compaction' && <p>{items[side].find(p => p.id === 'compaction.summary')?.fixed_text}</p>}
       {sides.map(s => errors[s] && <p key={s} role="status">{errors[s]}</p>)}
       {!items[side].length && !errors[side] && <p role="status">Loading prompts…</p>}

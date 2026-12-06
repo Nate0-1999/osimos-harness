@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from spine.jobs import WorkflowDefinition
 from test_run_loop import RecordingResolver
 
+from harness._shared.jobs import WorkflowDefinition
 from harness.envelope import EnvelopeFactory, StopReason, generate_ulid
 from harness.jobs import JobScheduler
 from harness.model_policy import ThreadModelResolution

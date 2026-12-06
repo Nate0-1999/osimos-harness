@@ -56,8 +56,8 @@ class SpendWalls:
     def __init__(
         self,
         path: Path,
-        gateway: SpendGateway,
-        reader: Callable[[], Awaitable[SpendTableSnapshot]],
+        gateway: SpendGateway | None,
+        reader: Callable[[], Awaitable[SpendTableSnapshot]] | None,
     ) -> None:
         self.path, self.gateway, self.reader = path, gateway, reader
         self.limits = (
@@ -98,7 +98,8 @@ class SpendWalls:
         async with self._condition:
             run.costs.append(cost)
             ref = response.provider_response_id or f"unattributed:{id(response)}"
-            self._pending[(run.run_id, ref)] = (response.timestamp, cost)
+            if self.gateway is not None:
+                self._pending[(run.run_id, ref)] = (response.timestamp, cost)
 
     async def check(self, run: _RunSpend) -> None:
         announced = False
@@ -122,7 +123,9 @@ class SpendWalls:
 
     async def check_current(self) -> None:
         run = _current.get()
-        if run is not None and run.costs:
+        if run is not None and (
+            run.costs or (self.reader is None and self.limits.day_usd is not None)
+        ):
             await self.check(run)
 
     async def _reason(self, run: _RunSpend) -> str | None:
@@ -139,6 +142,8 @@ class SpendWalls:
             if cost >= limits.run_usd:
                 return f"Run spend ${cost} reached its ${limits.run_usd} wall."
         if limits.day_usd is not None:
+            if self.reader is None:
+                return "Connect Memory to verify the daily spend wall, or clear it in Settings."
             try:
                 snapshot = await self.reader()
                 if "days" not in snapshot.model_fields_set:

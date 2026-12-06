@@ -21,9 +21,13 @@ from pydantic import (
     StrictStr,
     TypeAdapter,
 )
-from spine.contracts import InjectionAnswer, InjectionAnswerResult
-from spine.extraction.contracts import ConversationExtraction, ConversationResult
-from spine.queue.contracts import ExtractionOutcome
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.contracts import InjectionAnswer, InjectionAnswerResult
+    from spine.extraction.contracts import ConversationExtraction, ConversationResult
+    from spine.queue.contracts import ExtractionOutcome
 
 type JsonObject = dict[str, Any]
 

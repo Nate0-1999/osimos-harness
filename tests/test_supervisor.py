@@ -28,11 +28,15 @@ def _wait_for(path: Path, *, timeout: float = 10.0) -> None:
     raise AssertionError(f"timed out waiting for {path}")
 
 
-def _wait_for_exit(supervisor: WorkerSupervisor, worker_id: str, *, timeout: float = 10.0) -> None:
+def _wait_for_exit(
+    supervisor: WorkerSupervisor, worker_id: str, *, observed: bool = False, timeout: float = 10.0
+) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if not supervisor.heartbeat(worker_id):
-            return
+            # The process can disappear between polling the child and reading its identity.
+            if not observed or supervisor.latest(worker_id).status is WorkerStatus.EXIT_OBSERVED:
+                return
         time.sleep(0.01)
     raise AssertionError(f"timed out waiting for {worker_id} to exit")
 
@@ -121,7 +125,7 @@ def test_killed_worker_recovers_from_checkpoint_without_replay(tmp_path: Path) -
             accepted_commit="commit-c2",
         )
         _wait_for(fresh_location / "result.txt")
-        _wait_for_exit(restarted, "worker-c3")
+        _wait_for_exit(restarted, "worker-c3", observed=True)
 
         attempts = restarted.attempts("worker-c3")
         assert [item.status for item in attempts] == [

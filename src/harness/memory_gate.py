@@ -9,9 +9,14 @@ from typing import Protocol, cast
 from uuid import UUID
 
 from pydantic_ai.messages import BinaryContent
-from spine.contracts import InjectionAnswer, InjectionAnswerResult
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.contracts import InjectionAnswer, InjectionAnswerResult
 
 from harness.commands import browser_open_web_command, remember_command_text
+from harness.envelope import StopReason
 from harness.memory_outbox import MemoryOutbox
 from harness.memory_panel import ThreadMemoryContextRegistry, ThreadMemorySnapshot
 from harness.model_policy import ThreadModelResolution
@@ -285,7 +290,18 @@ class MemoryGateTurnRunner:
     ) -> TurnOutcome:
         """Prepare, block for a valid decision, commit, then invoke the model."""
 
-        if remember_command_text(prompt) is not None or browser_open_web_command(prompt):
+        remember = remember_command_text(prompt) is not None
+        if self._spine is None and remember:
+            message = "Connect Memory to use /remember."
+            await emit.event({"event_kind": "remember_refused"})
+            await emit.text(message)
+            return TurnOutcome(
+                StopReason.END_TURN,
+                tuple(message_history),
+                assistant_text=message,
+                model_visible=False,
+            )
+        if self._spine is None or remember or browser_open_web_command(prompt):
             return await self._run_model(
                 thread_id=thread_id,
                 prompt=prompt,

@@ -80,8 +80,10 @@ jobs:
       - name: Install harness
         run: |
           python -m pip install --upgrade pip uv
-          uv export --frozen --extra dev --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
+          uv export --frozen --extra dev --extra memory --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
           python -m pip install -c /tmp/harness-ci-constraints.txt ./_d3/spine -e ".[dev]"
+      - name: Compare shared modules with the pinned Memory checkout
+        run: diff -ru --exclude=__pycache__ --exclude=__init__.py _d3/spine/src/spine/_shared src/harness/_shared
       - name: Lint
         run: ruff check . && ruff format --check src tests
       - name: Verify test motivations
@@ -90,6 +92,13 @@ jobs:
         run: pytest -q tests/test_lifecycle_matrix.py
       - name: Test
         run: pytest -m "not contract"
+      - name: Test standalone installation
+        run: |
+          python -m venv /tmp/harness-alone
+          /tmp/harness-alone/bin/pip install -c /tmp/harness-ci-constraints.txt -e ".[dev]"
+          export PATH="/tmp/harness-alone/bin:$PATH"
+          python -c "import importlib.util; assert importlib.util.find_spec('spine') is None"
+          pytest -q
       - name: Build distributions and rebuild wheel from sdist
         run: |
           python -m pip install build
@@ -127,7 +136,7 @@ jobs:
       - name: Install fence tests
         run: |
           python -m pip install uv
-          uv export --frozen --extra dev --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/fence-constraints.txt
+          uv export --frozen --extra dev --extra memory --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/fence-constraints.txt
           python -m pip install -c /tmp/fence-constraints.txt ./_fence/spine -e ".[dev]"
       - name: Exercise the shared shell rules on Linux
         run: |
@@ -165,7 +174,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           python -m pip install --upgrade pip uv
-          uv export --frozen --extra dev --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
+          uv export --frozen --extra dev --extra memory --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
           python -m pip install -c /tmp/harness-ci-constraints.txt ./_canon/spine -e ".[dev]"
       - name: Lint
         run: npm run lint
@@ -202,7 +211,7 @@ jobs:
       - name: Install harness
         run: |
           python -m pip install --upgrade pip uv
-          uv export --frozen --extra dev --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
+          uv export --frozen --extra dev --extra memory --no-emit-project --no-emit-package osimos-memory --no-hashes -o /tmp/harness-ci-constraints.txt
           python -m pip install -c /tmp/harness-ci-constraints.txt ./_contract/spine -e ".[dev]"
       - name: Run live S1-S2 contract
         env:

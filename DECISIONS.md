@@ -4699,3 +4699,9 @@ The conversation graph includes memories delivered, cited or added back across i
 ## M8MS5 — Keep the words a person chose [P2]
 
 SD-176–178. A run reads the home prompt edits once. Structured agents keep their instructions in the original position ahead of the generated schema. Settings compares an edit with the shipped wording and confirms before restoring it.
+
+## M8MS6 — Run Harness on its own [P4.1]
+
+The bare wheel starts chat with a local journal. The `memory` extra pins the matching Memory release. An existing Palace profile requires that wheel before startup can migrate or write the home. The daemon owns the capability that selects Memory workers, prompts and screens. [SD-178]
+
+When the Memory package is installed, Harness uses Memory’s portable modules directly so exceptions and typed values cross the package boundary intact. Standalone Harness uses byte-identical private copies of those six modules. [P4.1]

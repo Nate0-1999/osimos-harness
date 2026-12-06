@@ -255,6 +255,7 @@ def test_jump_start_route_only_offers_workspace_agent_files(
     assert spine.requests == []
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_seed_route_returns_omitted_parameters(tmp_path, monkeypatch):
     """ADR-022: the HTTP caller receives the retry detail alongside the seed review result."""
     from unittest.mock import AsyncMock

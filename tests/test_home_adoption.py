@@ -44,7 +44,10 @@ def local_identity(config):
 
 
 @pytest.fixture
-def user(tmp_path, monkeypatch):
+def user(tmp_path, monkeypatch, unused_tcp_port):
+    from harness import adoption
+
+    monkeypatch.setattr(adoption, "SPINE_URL", f"http://127.0.0.1:{unused_tcp_port}")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("OSIMOS_HOME", raising=False)
     monkeypatch.setenv("NOCTURNE_HOME", str(tmp_path / "unrelated"))
@@ -113,6 +116,7 @@ def test_killed_adoption_commits_once(user, monkeypatch, edge):
     assert stat.S_IMODE((dest / "env").stat().st_mode) == 0o600
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_restored_pointer_required_and_never_taken_from_shell(user, monkeypatch):
     """A-041: starting with a missing restored database must not create an empty replacement."""
     from harness import adoption
@@ -530,6 +534,7 @@ def test_early_remote_profile_preserves_its_owned_graph_node(user, monkeypatch, 
     assert onboarding.adoption_receipt(config.home)["profiles"]["."]["storage"]["row"] == "mine"
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_fresh_remote_home_loads_without_a_receipt(user, monkeypatch):
     """A-041: fresh remote installs must reopen without a local database project receipt."""
     monkeypatch.setattr(onboarding, "_ensure_tool_runtimes", lambda *a, **kw: None)
@@ -649,7 +654,7 @@ def test_invalid_paths_and_profile_modes_stop_before_commit(user, monkeypatch, c
         monkeypatch.setattr(
             adoption, "_copy_home", lambda *args: pytest.fail("invalid mode reached copy")
         )
-        expected = "must be local or remote"
+        expected = "must be local, remote or standalone"
     err = io.StringIO()
     assert cli.main(args, stderr=err) == 2
     assert expected in err.getvalue() and not target.exists()

@@ -28,7 +28,7 @@ def served(request, tmp_path, monkeypatch):
     (web / "index.html").write_text("stage")
     (web / "assets" / "module.js").write_text("module")
     monkeypatch.setenv("OSIMOS_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("SPINE_TOKEN", "fixture")
+    monkeypatch.setenv("OSIMOS_PALACE_MODE", "standalone")
     monkeypatch.setenv("MACHINE_ID", "fixture-machine")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(packaged, "_runtime_web_assets", lambda: (web, None))
@@ -55,7 +55,7 @@ def test_this_computers_programs_and_the_apps_own_page_are_served(served):
         own = {"host": host, "origin": f"http://{host}"}
         assert served.get("/v1/identity", headers=own).status_code == 200
         # The page's own write reaches its route, which answers for itself.
-        assert served.post("/v1/job-runs/none/stop", headers=own).status_code == 404
+        assert served.put("/v1/spend-walls", headers=own).status_code == 422
         assert _socket_opens(served, **own, **{"sec-fetch-site": "same-origin"})
 
 

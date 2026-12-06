@@ -18,9 +18,9 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.tools import Tool
 from pydantic_ai_harness.compaction import pin
-from spine.extraction.contracts import ConversationResult
-from spine.tokens import cl100k_token_count
 
+from harness import memory_installed
+from harness._shared.tokens import cl100k_token_count
 from harness.agent import HarnessAgent
 from harness.agent_runtime import PydanticAITurnRunner, _configure_compaction
 from harness.context_window import (
@@ -35,9 +35,13 @@ from harness.pydantic_harness_adapter import CompactionPolicy
 from harness.transcript import TranscriptJournal
 from tests.test_agent_runtime import RecordingEmitter, context, settings
 
+if memory_installed():
+    from spine.extraction.contracts import ConversationResult
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("strategy", ["truncate", "memories-then-drop", "human-and-final-only"])
+@pytest.mark.usefixtures("memory_package")
 async def test_real_runner_compacts_once_and_keeps_resumable_history(tmp_path, strategy):
     """SPEC D.2 153 / v2.133: triage removes old content without losing the next response; the
     default keeps the last share word for word and records the span beside its facts."""
@@ -532,6 +536,7 @@ async def test_query_result_over_its_share_is_refused_with_a_brief_head():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_admission", [False, True])
+@pytest.mark.usefixtures("memory_package")
 async def test_failure_keeps_the_correct_history_before_or_after_admission(
     tmp_path, fail_admission
 ):
@@ -615,6 +620,7 @@ async def test_failure_keeps_the_correct_history_before_or_after_admission(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fill(tmp_path):
     """SPEC D.2 153: manual controls are per-thread durable and work below the automatic line."""
 
@@ -711,6 +717,7 @@ async def test_policy_commands_survive_restart_and_manual_compaction_bypasses_fi
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path):
     """SPEC D.2 177 / PLAN M6CP: model clarification cannot drop a plan before its answer."""
     from harness.pydantic_harness_adapter import MemoryCompaction, PlanCompactionQuestions
@@ -778,6 +785,7 @@ async def test_plan_compaction_keeps_history_until_answer_after_restart(tmp_path
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_compaction_memories_are_born_in_the_folders_their_facts_were_worked(tmp_path):
     """ADR-010 (SD-072): at compaction each memory carries the folder the agent stood in for
     the messages it came from — read from each request's workspace context, or a restored
@@ -868,6 +876,7 @@ async def test_compaction_memories_are_born_in_the_folders_their_facts_were_work
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_timed_out_memory_still_cuts_and_queues_dropped_messages(tmp_path):
     """A-079 preserves the dropped messages for later review while the turn continues."""
     from harness.envelope import EnvelopeFactory
@@ -930,6 +939,7 @@ async def test_timed_out_memory_still_cuts_and_queues_dropped_messages(tmp_path)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["all_kept", "equal_messages", "key", "replay", "old_adapter"])
+@pytest.mark.usefixtures("memory_package")
 async def test_offline_cut_tracks_positions_configuration_and_replay(tmp_path, monkeypatch, case):
     """A-079 and A-033 preserve the exact dropped span and resolve its review after reconnection."""
     from copy import deepcopy
@@ -1064,6 +1074,7 @@ async def test_offline_cut_tracks_positions_configuration_and_replay(tmp_path, m
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("replay_failure", ["refused", "key", "notice", "empty"])
+@pytest.mark.usefixtures("memory_package")
 async def test_compaction_waits_for_changed_settings_and_finishes_the_turn(
     tmp_path, monkeypatch, replay_failure
 ):
@@ -1187,6 +1198,7 @@ async def test_compaction_waits_for_changed_settings_and_finishes_the_turn(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_direct_manual_compaction_sends_the_home_summary_to_memory(tmp_path):
     """P2 / SD-177: standalone compaction uses the selected home’s prompt."""
     from pydantic_ai.usage import RunUsage

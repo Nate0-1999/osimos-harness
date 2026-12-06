@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
-from harness import symphony_worker
+from harness import memory_installed, symphony_worker
 from harness.pydantic_harness_adapter import PydanticHarnessToolset
 from harness.spine_client import InjectPrepareResponse, MemoryAllocation, SpineTransportError
 from harness.symphony_context import COMPONENT_REGISTRY, WorkerContext, write_json
 from harness.toolset import AgentLocation
 
 
-async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
+async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True, token=None):
     """Run one performance judge worker against a scripted model that first inspects."""
     inspected = not inspect
 
@@ -67,7 +67,9 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
     }
     (tmp_path / "JUDGE_SESSION.json").write_text(json.dumps(session))
     (tmp_path / "JUDGE_BRIEF.json").write_text(json.dumps(brief))
-    (tmp_path / "env").write_text("SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\n")
+    if token is None:
+        token = "test" if memory_installed() else ""
+    (tmp_path / "env").write_text(f"SPINE_TOKEN='{token}'\nPRINCIPAL_ID=verification-test\n")
     assignment = {
         "stage": "judge",
         "brief": "Judge the result",
@@ -102,11 +104,29 @@ async def _run_judge(tmp_path, monkeypatch, respond, *, inspect=True):
     monkeypatch.setattr(symphony_worker, "ModelPolicyResolver", lambda **_: resolver)
     monkeypatch.setattr(symphony_worker, "model_settings_for", lambda *_: {})
     spine = SimpleNamespace(aclose=AsyncMock(), record_spend_events=AsyncMock())
-    monkeypatch.setattr(symphony_worker, "SpineClient", lambda *_, **__: spine)
+    connections = []
+
+    def connect(url, secret, **kwargs):
+        connections.append(secret)
+        return spine
+
+    monkeypatch.setattr(symphony_worker, "SpineClient", connect)
     monkeypatch.chdir(tmp_path)
 
     await symphony_worker.run(assignment_path)
+    assert connections == ([token.strip()] if token.strip() else [])
     return json.loads((tmp_path / "judge-verdict.json").read_text())
+
+
+@pytest.mark.asyncio
+async def test_standalone_judge_with_blank_token_returns_without_memory(tmp_path, monkeypatch):
+    """SD-178 / ADR-012 keeps a standalone judge's verdict independent of the Palace."""
+
+    async def respond(messages, info):
+        yield _verdict("attempt-1")
+
+    result = await _run_judge(tmp_path, monkeypatch, respond, token="   ")
+    assert result["outcome"] == "pass"
 
 
 @pytest.mark.asyncio
@@ -381,7 +401,8 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
     out.mkdir()
     # The chat's per-run caps must not stop a worker below the signed walls.
     (out / "env").write_text(
-        "SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\nRUN_TOTAL_TOKENS_LIMIT='1'\n"
+        ("" if memory_installed() else "OSIMOS_PALACE_MODE=standalone\n")
+        + "SPINE_TOKEN='test'\nPRINCIPAL_ID='verification-test'\nRUN_TOTAL_TOKENS_LIMIT='1'\n"
     )
     assignment = {
         "stage": "completion",
@@ -421,7 +442,7 @@ async def test_completion_artifacts_are_relative_to_the_worktree(tmp_path, monke
                 "claims": ["README.md written"],
                 "evidence_refs": [f"{attempt}/README.md", "README.md (line 1)", "/elsewhere/n.txt"],
                 "uncertainties": [],
-                "memories": [],
+                **({"memories": []} if memory_installed() else {}),
             }
         )
 

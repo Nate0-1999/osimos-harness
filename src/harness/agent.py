@@ -20,25 +20,28 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage
-from spine.extraction.facts import (
-    ExtractionCandidateDraft,
-    ExtractionVerdictDraft,
-    RepairFailed,
-    SeedSplitDraft,
-    checked_facts,
-    checked_verdict,
-    fact_problems,
-    verdict_prompt,
-)
-from spine.model_policy import (
+
+from harness import memory_installed
+
+if memory_installed():
+    from spine.extraction.facts import (
+        ExtractionCandidateDraft,
+        ExtractionVerdictDraft,
+        RepairFailed,
+        SeedSplitDraft,
+        checked_facts,
+        checked_verdict,
+        fact_problems,
+        verdict_prompt,
+    )
+from harness._shared.model_policy import (
     ModelCatalogUnavailable,
     NamedModelResolutionError,
     ThreadModelResolution,
     filter_supported_parameters,
     rejected_parameter,
 )
-from spine.tokens import cl100k_token_count
-
+from harness._shared.tokens import cl100k_token_count
 from harness.commands import remember_command_text
 from harness.config import HarnessSettings
 from harness.context_window import ReturnShareBounds, bounds_from
@@ -202,8 +205,10 @@ class BoundaryIntent(BaseModel):
 type DispatchResult = ChatResult | RememberResult
 
 
-class SeedVerdictResult(ExtractionVerdictDraft):
-    omitted_parameter: str | None = None
+if memory_installed():
+
+    class SeedVerdictResult(ExtractionVerdictDraft):
+        omitted_parameter: str | None = None
 
 
 class _PromptAgent(WrapperAgent):
@@ -274,7 +279,7 @@ class HarnessAgent:
     @prompt_agent("chat.memory")
     def _chat_agent(self):
         chat_capabilities = [
-            MemoryCapability(),
+            *([MemoryCapability()] if self._settings.osimos_palace_mode != "standalone" else []),
             ReturnShareCapability(),
         ]
         return Agent(

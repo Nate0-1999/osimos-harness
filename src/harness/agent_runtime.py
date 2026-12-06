@@ -187,6 +187,7 @@ class PydanticAITurnRunner:
         clock: Callable[[], datetime] | None = None,
         extraction: ExtractionService | None = None,
         overwhelm: OverwhelmTracker | None = None,
+        journal=None,
     ) -> None:
         self._agent = agent
         self._context_factory = context_factory
@@ -196,6 +197,7 @@ class PydanticAITurnRunner:
         self._overwhelm = overwhelm
         self._clock = clock or (lambda: datetime.now(UTC))
         self._extraction = extraction
+        self._journal = journal if journal is not None else getattr(extraction, "_journal", None)
 
     @with_home_prompts(lambda runner: getattr(runner._agent, "prompt_home", None))
     async def run(
@@ -290,16 +292,16 @@ class PydanticAITurnRunner:
                 emit,
                 model_resolution.context_tokens if model_resolution else None,
                 record_extraction,
-                policy=CompactionPolicy.model_validate(
-                    self._extraction._journal.compaction_policy(thread_id)
-                ),
+                journal=self._journal,
+                agent=self._agent,
+                policy=CompactionPolicy.model_validate(self._journal.compaction_policy(thread_id)),
                 model_settings=model_settings,
             )
-            if self._extraction is not None
+            if self._journal is not None
             else None
         )
         if compaction is not None and compaction.policy.plan and not prompt.startswith("/compact"):
-            journal = self._extraction._journal
+            journal = self._journal
             pending = journal.plan_compaction(thread_id)
             if pending.get("status") == "waiting":
                 journal.append_plan_compaction(
@@ -311,7 +313,7 @@ class PydanticAITurnRunner:
                 return prior_history
             if compaction is not None and compaction.completed:
                 history = _repair_cancelled_tool_calls(tuple(captured or compaction.history))
-                self._extraction._journal.append_compaction_history(
+                self._journal.append_compaction_history(
                     thread_id,
                     emit.run_id,
                     to_jsonable_python(history),
@@ -374,7 +376,7 @@ class PydanticAITurnRunner:
                     history = prior_history
                     try:
                         policy = _configure_compaction(compaction.policy, prompt[9:].strip())
-                        self._extraction._journal.append_compaction_policy(
+                        self._journal.append_compaction_policy(
                             thread_id,
                             policy.model_dump(),
                         )
@@ -403,7 +405,7 @@ class PydanticAITurnRunner:
                     model_visible=False,
                 )
 
-            from spine.tokens import cl100k_token_count
+            from harness._shared.tokens import cl100k_token_count
 
             # FL-198: one return may take a share of this thread's compaction limit.
             limit_tokens = max(
@@ -417,7 +419,7 @@ class PydanticAITurnRunner:
             share = bounds.share(limit_tokens)
             if self._overwhelm is not None:
                 self._overwhelm.share_for(thread_id, limit_tokens)
-            journal = self._extraction._journal if self._extraction is not None else None
+            journal = self._journal
 
             async def record_cut(cut: ContextCut, full: str) -> None:
                 if journal is not None:
@@ -492,7 +494,7 @@ class PydanticAITurnRunner:
                                 capabilities=[steps],
                             )
                         full = result.output
-                        self._extraction._journal.append_worker_return(
+                        self._journal.append_worker_return(
                             thread_id,
                             worker_id,
                             full,
@@ -565,7 +567,7 @@ class PydanticAITurnRunner:
                     logger.warning(
                         "Sub-agent failed: run=%s worker=%s", emit.run_id, worker_id, exc_info=exc
                     )
-                    self._extraction._journal.append_worker_return(
+                    self._journal.append_worker_return(
                         thread_id,
                         worker_id,
                         reason,
@@ -617,7 +619,7 @@ class PydanticAITurnRunner:
                     assistant_text=result.output,
                 )
 
-            if self._extraction is not None:
+            if self._journal is not None:
                 context = replace(context, delegate=delegate)
             if is_browser_consent:
                 message = "Open-web browser access is allowed for this thread."
@@ -784,7 +786,7 @@ class PydanticAITurnRunner:
             await bridge.publish_usage(usage)
             history = tuple(result.all_messages())
             if compaction is not None and compaction.completed:
-                self._extraction._journal.append_compaction_history(
+                self._journal.append_compaction_history(
                     thread_id,
                     emit.run_id,
                     to_jsonable_python(history),

@@ -2,9 +2,9 @@
 
 from importlib import resources
 
-from spine.extraction.facts import COMPACTION_SUMMARY_PROMPT, FACT_REPAIR, VERDICT_INSTRUCTION
-from spine.prompt import Prompt
-
+from harness import memory_installed
+from harness._shared.prompt import Prompt
+from harness._shared.summary import COMPACTION_SUMMARY_PROMPT
 from harness.agent import (
     REMEMBER_DRAFT_INSTRUCTION,
     REMEMBER_SPLIT_INSTRUCTION,
@@ -34,6 +34,91 @@ READINESS_CHARGE = (
     "prerequisites. Do not apply completion acceptance criteria to this readiness "
     "verdict."
 )
+
+
+def _memory_prompts():
+    if not memory_installed():
+        return ()
+    from spine.extraction.facts import FACT_REPAIR, VERDICT_INSTRUCTION
+
+    return (
+        Prompt(
+            "remember.draft",
+            "/remember",
+            "Draft a label",
+            REMEMBER_DRAFT_INSTRUCTION,
+            locked=(
+                "Identify whether it contains multiple distinct durable facts; "
+                "set multiple_facts true only for independent facts, never merely because the text "
+                "is long. ",
+            ),
+            start="Identify whether",
+            stop="Keywords must",
+        ),
+        Prompt(
+            "remember.divide",
+            "/remember",
+            "Divide a memory",
+            REMEMBER_SPLIT_INSTRUCTION,
+            stop="Give each candidate",
+            context=(
+                "Memory divider · Label limit: {label_max}\nBody limit: "
+                "{memory_max_tokens}\nSource length: {tokens}\nMemory source:\n{source}"
+            ),
+        ),
+        Prompt(
+            "remember.keywords",
+            "/remember",
+            "Repair keywords",
+            (
+                "Memory:\n{body}\n\nThe last keywords {keywords} broke the rule; give 2-5 distinct "
+                "nonblank lowercase keywords."
+            ),
+            start="broke the rule",
+            stop="2-5 distinct",
+        ),
+        Prompt(
+            "remember.retry",
+            "/remember",
+            "Retry the divider",
+            (
+                "Your draft did not finish or returned no candidates. Re-read the source. "
+                "Each body "
+                "must fit {body_limit} cl100k_base tokens and each label {label_limit} "
+                "characters.\n"
+                "Memory source:\n{body}"
+            ),
+            stop="Each body must",
+        ),
+        Prompt(
+            "remember.repair",
+            "/remember",
+            "Repair a fact",
+            FACT_REPAIR,
+            start="First check",
+            stop="Return the memories",
+            context=(
+                "Also used by Document seeding. The failed rule and original candidate "
+                "accompany this wording."
+            ),
+        ),
+        Prompt(
+            "seed.split",
+            "Document seeding",
+            "Split a document",
+            SEED_SPLIT_INSTRUCTION,
+            stop="Every child must",
+        ),
+        Prompt(
+            "seed.verdict",
+            "Document seeding",
+            "Is this seed fact new?",
+            VERDICT_INSTRUCTION,
+            start="First check",
+            stop="All target IDs",
+        ),
+    )
+
 
 PROMPTS = {
     prompt.id: prompt
@@ -199,81 +284,7 @@ PROMPTS = {
             fixed=True,
             context="The journal notice appears only when the full result was recorded.",
         ),
-        Prompt(
-            "remember.draft",
-            "/remember",
-            "Draft a label",
-            REMEMBER_DRAFT_INSTRUCTION,
-            locked=(
-                "Identify whether it contains multiple distinct durable facts; "
-                "set multiple_facts true only for independent facts, never merely because the text "
-                "is long. ",
-            ),
-            start="Identify whether",
-            stop="Keywords must",
-        ),
-        Prompt(
-            "remember.divide",
-            "/remember",
-            "Divide a memory",
-            REMEMBER_SPLIT_INSTRUCTION,
-            stop="Give each candidate",
-            context=(
-                "Memory divider · Label limit: {label_max}\nBody limit: "
-                "{memory_max_tokens}\nSource length: {tokens}\nMemory source:\n{source}"
-            ),
-        ),
-        Prompt(
-            "remember.keywords",
-            "/remember",
-            "Repair keywords",
-            (
-                "Memory:\n{body}\n\nThe last keywords {keywords} broke the rule; give 2-5 distinct "
-                "nonblank lowercase keywords."
-            ),
-            start="broke the rule",
-            stop="2-5 distinct",
-        ),
-        Prompt(
-            "remember.retry",
-            "/remember",
-            "Retry the divider",
-            (
-                "Your draft did not finish or returned no candidates. Re-read the source. "
-                "Each body "
-                "must fit {body_limit} cl100k_base tokens and each label {label_limit} "
-                "characters.\n"
-                "Memory source:\n{body}"
-            ),
-            stop="Each body must",
-        ),
-        Prompt(
-            "remember.repair",
-            "/remember",
-            "Repair a fact",
-            FACT_REPAIR,
-            start="First check",
-            stop="Return the memories",
-            context=(
-                "Also used by Document seeding. The failed rule and original candidate "
-                "accompany this wording."
-            ),
-        ),
-        Prompt(
-            "seed.split",
-            "Document seeding",
-            "Split a document",
-            SEED_SPLIT_INSTRUCTION,
-            stop="Every child must",
-        ),
-        Prompt(
-            "seed.verdict",
-            "Document seeding",
-            "Is this seed fact new?",
-            VERDICT_INSTRUCTION,
-            start="First check",
-            stop="All target IDs",
-        ),
+        *_memory_prompts(),
         Prompt(
             "compaction.summary",
             "Compaction",
@@ -604,4 +615,8 @@ PROMPTS = {
             context="check_piece(piece_id, passed, evidence)",
         ),
     )
+}
+
+MEMORY_PROMPT_IDS = {"chat.memory", "chat.search", "chat.edit"} | {
+    key for key in PROMPTS if key.startswith(("remember.", "seed."))
 }

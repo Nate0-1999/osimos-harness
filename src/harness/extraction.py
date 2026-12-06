@@ -7,7 +7,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from spine.extraction.contracts import ConversationExtraction, SegmentMessage
+from harness import memory_installed
+
+if memory_installed():
+    from spine.extraction.contracts import ConversationExtraction, SegmentMessage
 
 from harness.agent import HarnessAgent
 from harness.memory_outbox import MemoryOutbox, palace_refused

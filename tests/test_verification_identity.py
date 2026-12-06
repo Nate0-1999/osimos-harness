@@ -25,6 +25,7 @@ from harness.spine_client import QueueDecisionRequest, SpineClient, SpineClientE
 def initialize(home, monkeypatch, *, verification=True):
     monkeypatch.setattr(onboarding, "ensure_browser_runtime", lambda home: home / "tools")
     monkeypatch.setattr(onboarding, "browser_runtime_is_ready", lambda home: True)
+    pytest.importorskip("spine", reason="Initializes a remote Palace")
     onboarding.init_osimos(
         home=home,
         verification=verification,
@@ -341,6 +342,7 @@ async def test_bound_client_refuses_foreign_queue_decisions_and_retries_own(batc
 
 
 @pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.usefixtures("memory_package")
 def test_foreign_queue_http_decision_is_plain_ownership_refusal(tmp_path, monkeypatch, batch):
     """F076: the principal wall refuses item and batch writes with useful copy, never a 500. M3GD
     / SPEC B.6 r14: exercised refusal: "This queue decision does not belong to this identity.

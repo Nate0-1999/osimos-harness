@@ -11,8 +11,8 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from spine.jobs import WorkflowDefinition
 
+from harness._shared.jobs import WorkflowDefinition
 from harness.bundle import SealedTools, bundle_definition, bundle_record
 from harness.envelope import MessageType, generate_ulid
 from harness.model_policy import ModelPolicyResolver, parse_model_policy

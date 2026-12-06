@@ -1169,6 +1169,8 @@ class RunLoop:
         )
         spend_scope.__enter__()
         try:
+            if self._spend_walls is not None:
+                await self._spend_walls.check_current()
             if (
                 model_resolution is not None
                 and model_resolution.model.startswith("subscription:")

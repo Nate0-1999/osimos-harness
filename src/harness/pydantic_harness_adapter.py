@@ -76,10 +76,17 @@ from pydantic_ai_harness.compaction import (
 from pydantic_ai_harness.file_system import FileSystemToolset
 from pydantic_ai_harness.shell import ShellToolset
 from pydantic_core import to_jsonable_python
-from spine.extraction.contracts import ConversationExtraction, ConversationResult, SegmentMessage
-from spine.extraction.facts import COMPACTION_SUMMARY_PROMPT
-from spine.tokens import cl100k_token_count
 
+from harness import memory_installed
+from harness._shared.summary import COMPACTION_SUMMARY_PROMPT
+
+if memory_installed():
+    from spine.extraction.contracts import (
+        ConversationExtraction,
+        ConversationResult,
+        SegmentMessage,
+    )
+from harness._shared.tokens import cl100k_token_count
 from harness.envelope import generate_ulid
 from harness.onboarding import _home_and_receipt, osimos_home, selected_home
 from harness.progressive_prompt import rendered_location
@@ -1407,11 +1414,7 @@ class _MemoryStrategy:
     def __init__(self, owner):
         self.owner = owner
 
-    @with_home_prompts(
-        lambda strategy: getattr(
-            getattr(strategy.owner.service, "_agent", None), "prompt_home", None
-        )
-    )
+    @with_home_prompts(lambda strategy: getattr(strategy.owner.agent, "prompt_home", None))
     async def compact(self, messages, ctx):
         owner = self.owner
         if owner.completed:
@@ -1454,12 +1457,12 @@ class _MemoryStrategy:
         owner.original_history = list(messages)
         history = own_history(messages)
         transcript, locations = located_transcript(history)
-        journal = owner.service._journal
+        journal = owner.journal
         pending = journal.plan_compaction(str(ctx.deps.thread_id))
         if owner.policy.plan and pending.get("status") != "answered":
             questions = pending.get("questions") if pending.get("status") == "waiting" else None
             if questions is None:
-                questions = await owner.service._agent.compaction_questions(
+                questions = await owner.agent.compaction_questions(
                     transcript,
                     model=ctx.model,
                     usage=ctx.usage,
@@ -1474,6 +1477,42 @@ class _MemoryStrategy:
         if owner.policy.plan:
             transcript += "\nPlan clarification before compaction:\n" + json.dumps(pending)
         thread = str(ctx.deps.thread_id)
+        if owner.service is None:
+            if summarized:
+                template = wording("compaction.summary")
+                if owner.policy.manual_instructions:
+                    template += "\n" + owner.policy.instructions.replace("{", "{{").replace(
+                        "}", "}}"
+                    )
+                if owner.policy.plan:
+                    template += "\nPlan clarification: " + json.dumps(pending).replace(
+                        "{", "{{"
+                    ).replace("}", "}}")
+                proposed = await SummarizingCompaction(
+                    **options, summary_prompt=template, model_settings=owner.model_settings
+                ).compact(messages, ctx)
+            if proposed == messages:
+                return messages
+            owner.history, owner.completed = proposed, True
+            journal.append_compaction_history(
+                thread, owner.emit.run_id, to_jsonable_python(proposed)
+            )
+            if owner.policy.plan:
+                journal.append_plan_compaction(
+                    thread,
+                    status="completed",
+                    questions=pending["questions"],
+                    answer=pending["answer"],
+                )
+            await owner.emit.event(
+                {
+                    "event_kind": "compaction_completed",
+                    "before_tokens": before,
+                    "after_tokens": estimate_token_count(proposed, cl100k_token_count),
+                    "strategy": "summarize" if summarized else strategy,
+                }
+            )
+            return proposed
         project, location = journal.thread_feet(thread)
         segment = ConversationExtraction(
             principal_id=owner.service._principal_id,
@@ -1561,12 +1600,12 @@ class _MemoryStrategy:
         owner.completed = True
         owner.history = proposed
         generation = result.policy
-        owner.service._journal.append_compaction_history(
+        owner.journal.append_compaction_history(
             str(ctx.deps.thread_id),
             owner.emit.run_id,
             to_jsonable_python(proposed),
         )
-        owner.service._journal.append_compaction_record(
+        owner.journal.append_compaction_record(
             str(ctx.deps.thread_id),
             {
                 "run_id": owner.emit.run_id,
@@ -1632,10 +1671,21 @@ class MemoryCompaction(TieredCompaction):
     """Upstream escalation/usage accounting with our queue-before-drop strategy."""
 
     def __init__(
-        self, service, emit, window=None, on_result=None, *, policy=None, model_settings=None
+        self,
+        service,
+        emit,
+        window=None,
+        on_result=None,
+        *,
+        policy=None,
+        model_settings=None,
+        journal=None,
+        agent=None,
     ):
         self.policy = policy or CompactionPolicy()
         self.service, self.emit, self.on_result = service, emit, on_result
+        self.journal = journal if journal is not None else service._journal
+        self.agent = agent if agent is not None else getattr(service, "_agent", None)
         self.model_settings = model_settings
         self.completed = False
         self.history = []

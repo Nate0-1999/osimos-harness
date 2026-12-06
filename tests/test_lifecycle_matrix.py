@@ -130,6 +130,7 @@ def _expected_first_line(state: LifecycleState, action: str) -> str:
 
 
 @pytest.mark.parametrize("state", REACHABLE_STATES, ids=_case_id)
+@pytest.mark.usefixtures("memory_package")
 def test_every_reachable_lifecycle_state_has_one_voice_and_action(
     state: LifecycleState,
     monkeypatch: pytest.MonkeyPatch,

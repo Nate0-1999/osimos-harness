@@ -22,7 +22,7 @@ import urllib.request
 import uuid
 import webbrowser
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from importlib import resources
 from importlib.metadata import PackageNotFoundError
@@ -32,8 +32,8 @@ from typing import TextIO
 from urllib.parse import quote, urlsplit
 
 from packaging.version import Version
-from spine.api_contract import API_CONTRACT_VERSION
 
+from harness import __version__, memory_installed
 from harness.browser_runtime import (
     BrowserRuntimeError,
     browser_runtime_is_ready,
@@ -92,6 +92,26 @@ PALACE_COLD_PROBE_TIMEOUT_SECONDS = 30.0
 
 class OnboardingError(RuntimeError):
     """A safe, user-actionable onboarding failure."""
+
+
+def require_memory_package() -> None:
+    if not memory_installed():
+        raise OnboardingError(
+            f"Memory is required for this Palace. Run pipx inject osimos-harness "
+            f"'osimos-memory=={__version__}'."
+        )
+
+
+def check_profile_package(home: Path) -> None:
+    """Check before a startup can migrate an older profile or open a journal."""
+    path = selected_home(home) / _CONFIG_FILE
+    if not memory_installed() and path.is_file():
+        if _parse_config(path).get("OSIMOS_PALACE_MODE") != "standalone":
+            require_memory_package()
+
+
+if memory_installed():
+    from spine.api_contract import API_CONTRACT_VERSION
 
 
 class _ApiContractVersionError(OnboardingError):
@@ -348,6 +368,8 @@ def _terminal_prompt(question: str) -> str:
 def init_osimos(
     *,
     remote: str | None = None,
+    with_memory: bool = False,
+    no_memory: bool = False,
     verification: bool = False,
     offline: bool = False,
     local_model: str = "qwen3:1.7b",
@@ -363,6 +385,12 @@ def init_osimos(
     values = os.environ if environ is None else environ
     target_home = require_adoption(home, values)
     target = target_home / _CONFIG_FILE
+    if no_memory and (remote or with_memory):
+        raise OnboardingError("Choose either standalone Harness or a Palace connection.")
+    if remote or with_memory:
+        require_memory_package()
+    standalone = no_memory or not memory_installed()
+    existing = None
     if verification and target_home in {
         (Path.home() / name).resolve() for name in (".osimos", ".nocturne")
     }:
@@ -373,23 +401,25 @@ def init_osimos(
         ):
             raise OnboardingError("This home is not a verification identity. Use a fresh folder.")
         existing = load_config(home=target_home)
-        if not existing.local_model and existing.openrouter_api_key:
-            _ensure_tool_runtimes(target_home, stdout=stdout)
-        print(f"Osimos is already initialized at {target_home}.", file=stdout)
-        return target
+        if existing.palace_mode != "standalone" or not (with_memory or remote):
+            if not existing.local_model and existing.openrouter_api_key:
+                _ensure_tool_runtimes(target_home, stdout=stdout)
+            print(f"Osimos is already initialized at {target_home}.", file=stdout)
+            return target
+        offline = offline or bool(existing.local_model)
 
-    if target_home.exists() and any(target_home.iterdir()):
+    if existing is None and target_home.exists() and any(target_home.iterdir()):
         raise OnboardingError("Choose an empty folder for the new Osimos home.")
     if offline:
         if remote or urlsplit(model_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise OnboardingError("Offline mode needs a local Palace and a loopback model URL.")
-    else:
+    elif not standalone and not with_memory:
         remote = remote if remote is not None else values.get("SPINE_URL", "").strip() or None
     if remote is not None:
         _parse_remote_url(remote)
     discovered = (
         None
-        if offline or (remote and values.get("SPINE_TOKEN"))
+        if standalone or with_memory or offline or (remote and values.get("SPINE_TOKEN"))
         else _discover_cloud_palace(values, remote)
     )
     if discovered is not None:
@@ -402,14 +432,16 @@ def init_osimos(
             discovered_token = None
     else:
         discovered_token = None
-    palace_mode = "remote" if remote is not None else "local"
-    spine_url = _parse_remote_url(remote) if remote is not None else SPINE_URL
+    palace_mode = "standalone" if standalone else "remote" if remote is not None else "local"
+    spine_url = "" if standalone else _parse_remote_url(remote) if remote is not None else SPINE_URL
     openrouter_key = "" if offline else values.get("OPENROUTER_API_KEY", "").strip()
-    if not openrouter_key and not offline and palace_mode == "local":
+    if existing:
+        openrouter_key = existing.openrouter_api_key
+    if not openrouter_key and not offline and palace_mode != "remote":
         openrouter_key = prompt("OpenRouter API key: ").strip()
-    if not openrouter_key and not offline and palace_mode == "local":
+    if not openrouter_key and not offline and palace_mode != "remote":
         raise OnboardingError("An OpenRouter API key is required.")
-    spine_token = secrets.token_urlsafe(32)
+    spine_token = "" if standalone else secrets.token_urlsafe(32)
     if palace_mode == "remote":
         spine_token = discovered_token or values.get("SPINE_TOKEN", "").strip()
         if not spine_token:
@@ -418,16 +450,19 @@ def init_osimos(
                 "(`gcloud auth login`) or set SPINE_TOKEN, then retry."
             )
     postgres_port = _parse_port(values.get("OSIMOS_POSTGRES_PORT", "5432"))
-    transcript_backup = not offline and prompt(
-        "Back up conversation transcripts to cloud? [y/N] "
-    ).strip().lower() in {"y", "yes"}
+    transcript_backup = (
+        not standalone
+        and not offline
+        and prompt("Back up conversation transcripts to cloud? [y/N] ").strip().lower()
+        in {"y", "yes"}
+    )
     from harness.palaces import palace_for_url
 
     config = OsimosConfig(
         home=target_home,
         openrouter_api_key=openrouter_key,
         spine_token=spine_token,
-        database_password=secrets.token_urlsafe(24),
+        database_password=secrets.token_urlsafe(24) if palace_mode == "local" else "",
         machine_id=f"osimos-{uuid.uuid4()}",
         palace_mode=palace_mode,
         spine_url=spine_url,
@@ -441,9 +476,24 @@ def init_osimos(
         # M3W5B-29: a test Palace's URL names that Palace; only main's (or a foreign) URL is main.
         palace_name=(palace_for_url(spine_url) if palace_mode == "remote" else None) or "main",
     )
-    _write_config(config)
+    if existing:
+        config = replace(
+            existing,
+            openrouter_api_key=openrouter_key,
+            palace_mode=palace_mode,
+            palace_name=config.palace_name,
+            spine_url=spine_url,
+            spine_token=spine_token,
+            database_password=config.database_password,
+            transcript_backup=transcript_backup,
+            postgres_port=postgres_port,
+        )
+    if existing is None:
+        _write_config(config)
     if not offline and openrouter_key:
         _ensure_tool_runtimes(target_home, stdout=stdout)
+    if existing is not None:
+        _write_config(config, attaching=True, new_key=openrouter_key != existing.openrouter_api_key)
     print(f"Initialized Osimos at {target_home}. Run `osimos up`.", file=stdout)
     return target
 
@@ -556,9 +606,13 @@ def _load_profile(target_home: Path, environment: Mapping[str, str]) -> OsimosCo
         "OSIMOS_TRANSCRIPT_BACKUP",
     )
     spine_url = (
-        SPINE_URL if palace_mode == "local" else _parse_remote_url(values.get("SPINE_URL", ""))
+        ""
+        if palace_mode == "standalone"
+        else SPINE_URL
+        if palace_mode == "local"
+        else _parse_remote_url(values.get("SPINE_URL", ""))
     )
-    required = ("SPINE_TOKEN", "MACHINE_ID")
+    required = ("MACHINE_ID",) if palace_mode == "standalone" else ("SPINE_TOKEN", "MACHINE_ID")
     if palace_mode == "local":
         required += ("OSIMOS_DB_PASSWORD",)
     if palace_mode == "local" and not values.get("OSIMOS_LOCAL_MODEL"):
@@ -569,7 +623,7 @@ def _load_profile(target_home: Path, environment: Mapping[str, str]) -> OsimosCo
     return OsimosConfig(
         home=target_home,
         openrouter_api_key=values.get("OPENROUTER_API_KEY", ""),
-        spine_token=values["SPINE_TOKEN"],
+        spine_token=values.get("SPINE_TOKEN", ""),
         database_password=values.get("OSIMOS_DB_PASSWORD", ""),
         machine_id=values["MACHINE_ID"],
         palace_mode=palace_mode,
@@ -605,6 +659,7 @@ def up_osimos(
 ) -> int:
     """Start pgvector, migrate, supervise Spine + Harness, and open the browser."""
 
+    check_profile_package(home or osimos_home())
     config = load_config(home=home)
     if (
         config.palace_mode == "local"
@@ -623,6 +678,8 @@ def up_osimos(
     if preflight.failures:
         raise OnboardingError(preflight.failures[0])
     _require_writable_journal(config.home)
+    if config.palace_mode == "standalone":
+        return _start_harness(config, open_browser=open_browser, stdout=stdout)
     if config.palace_mode == "remote":
         return _up_remote(config, open_browser=open_browser, prompt=prompt, stdout=stdout)
     with resources.as_file(
@@ -686,7 +743,12 @@ def update_osimos(
 ) -> bool:
     """Offer a complete published pair and update this installation together."""
     packages = ("osimos-memory", "osimos-harness")
-    if load_config().local_model:
+    config = load_config()
+    if getattr(config, "palace_mode", "local") == "standalone":
+        if announce_current:
+            print("Update standalone Harness with pipx upgrade osimos-harness.", file=stdout)
+        return False
+    if config.local_model:
         if announce_current:
             print(
                 "Offline mode. Skipped the PyPI check for " + " and ".join(packages) + ".",
@@ -810,6 +872,10 @@ def _up_remote(
     _restore_transcripts_from_palace(config, stdout=stdout)
     if config.openrouter_api_key and not browser_runtime_is_ready(config.home):
         _ensure_tool_runtimes(config.home, stdout=stdout)
+    return _start_harness(config, open_browser=open_browser, stdout=stdout)
+
+
+def _start_harness(config: OsimosConfig, *, open_browser: bool, stdout: TextIO) -> int:
     harness = _start_service(
         "harness.packaged:create_app",
         port=config.daemon_port,
@@ -1001,6 +1067,7 @@ def restore_osimos(
 def doctor_osimos(*, home: Path | None = None, stdout: TextIO = sys.stdout) -> int:
     """Print a safe, read-only health report for the selected Palace rung."""
 
+    check_profile_package(home or osimos_home())
     config = load_config(home=home)
     preflight = _daemon_preflight(config)
     print(f"Identity: {config.principal_id}; home: {config.home}", file=stdout)
@@ -1009,6 +1076,9 @@ def doctor_osimos(*, home: Path | None = None, stdout: TextIO = sys.stdout) -> i
     _, shell_status = fence_status()
     print(f"Shell fence: {shell_status}", file=stdout)
     _print_local_models(config, stdout=stdout)
+    if config.palace_mode == "standalone":
+        _print_daemon_preflight(preflight, stdout=stdout)
+        return 2 if preflight.failures else 0
     print(
         f"Conversation transcript backup: {'on' if config.transcript_backup else 'off'}",
         file=stdout,
@@ -1212,7 +1282,7 @@ def _warn_if_low_disk(home: Path, *, stdout: TextIO) -> None:
         )
 
 
-def _write_config(config: OsimosConfig) -> None:
+def _write_config(config: OsimosConfig, *, attaching: bool = False, new_key: bool = False) -> None:
     config.home.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(config.home, 0o700)
     values = {
@@ -1233,6 +1303,18 @@ def _write_config(config: OsimosConfig) -> None:
         "OSIMOS_LOCAL_EMBEDDING_MODEL": config.local_embedding_model,
         "OSIMOS_LOCAL_MODEL_URL": config.local_model_url,
     }
+    if attaching:
+        # Preserve provider credentials, other settings and comments exactly as the owner left them.
+        keys = (
+            "OSIMOS_PALACE_MODE",
+            "OSIMOS_PALACE_NAME",
+            "SPINE_URL",
+            "SPINE_TOKEN",
+            "OSIMOS_TRANSCRIPT_BACKUP",
+        )
+        values = {key: values[key] for key in keys}
+        if new_key:
+            values["OPENROUTER_API_KEY"] = config.openrouter_api_key
     if config.palace_mode == "local":
         values.update(
             OSIMOS_DB_PASSWORD=config.database_password,
@@ -1244,6 +1326,13 @@ def _write_config(config: OsimosConfig) -> None:
             else "false",
         )
     content = "".join(f"{name}={json.dumps(value)}\n" for name, value in values.items())
+    if attaching:
+        kept = [
+            line
+            for line in config.path.read_text().splitlines()
+            if line.partition("=")[0].strip() not in values
+        ]
+        content = "\n".join([*kept, content])
     _atomic_write_config(config.path, content)
 
 
@@ -1814,8 +1903,8 @@ def _parse_backup_generations(value: str) -> int:
 
 
 def _parse_palace_mode(value: str) -> str:
-    if value not in {"local", "remote"}:
-        raise OnboardingError("OSIMOS_PALACE_MODE must be local or remote.")
+    if value not in {"local", "remote", "standalone"}:
+        raise OnboardingError("OSIMOS_PALACE_MODE must be local, remote or standalone.")
     return value
 
 

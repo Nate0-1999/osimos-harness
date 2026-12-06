@@ -20,8 +20,8 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.settings import ModelSettings
-from spine.model_policy import filter_supported_parameters
 
+from harness._shared.model_policy import filter_supported_parameters
 from harness.config import HarnessSettings
 from harness.model_policy import (
     ModelCatalog,

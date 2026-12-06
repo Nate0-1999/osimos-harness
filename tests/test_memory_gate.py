@@ -534,6 +534,7 @@ async def test_capable_image_uses_text_only_for_spine_then_forwards_exact_binary
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_r16_move_reprompts_local_context_and_rescores_before_next_request(
     tmp_path: Path,
 ) -> None:
@@ -696,6 +697,7 @@ async def test_post_first_turn_rescores_without_gate_and_publishes_ambient_membe
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_citations_follow_each_model_calls_exact_event_source() -> None:
     """Each ordinary response labels its gated or autonomous M2G batch. [A-036]"""
 
@@ -748,6 +750,7 @@ async def test_citations_follow_each_model_calls_exact_event_source() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_citation_failure_is_visible_without_retracting_the_turn() -> None:
     """A-036 reports passive persistence failure after preserving model output."""
 

@@ -1,3 +1,4 @@
+import { memoryAvailable } from './memoryAvailable.ts'
 import { useEffect, useState } from 'react'
 import type { AttunementTarget } from './attunement'
 
@@ -20,6 +21,7 @@ export function useMemoryCatalog() {
   const [rows, setRows] = useState<Conversation[]>([])
   const [selected, setSelected] = useState('')
   useEffect(() => {
+    if (!memoryAvailable) return
     const controller = new AbortController()
     let pending = false
     const load = async () => {

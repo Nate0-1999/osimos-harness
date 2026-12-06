@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal
 
-from spine.model_policy import (  # noqa: F401
+from harness._shared.model_policy import (  # noqa: F401
     BenchmarkModel,
     HomeModelChoices,
     ListedModel,
@@ -34,7 +34,6 @@ from spine.model_policy import (  # noqa: F401
     parse_model_policy,
     select_model,
 )
-
 from harness.spine_client import SpineClient, SpineClientError
 
 
@@ -152,6 +151,8 @@ async def measured_token_burn(spine: SpineClient) -> TokenBurn | None:
     Building receipts only (agents and sub-agents, not memory upkeep); a working hour is a clock
     hour with at least one receipt. None when the Palace has no such receipts or cannot answer.
     """
+    if spine is None:
+        return None
     try:
         table = await spine.spend_table()
     except SpineClientError:

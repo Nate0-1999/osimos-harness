@@ -11,6 +11,7 @@ import pytest
 from harness import onboarding
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_offline_init_never_discovers_or_downloads_and_uses_only_local_models(
     tmp_path, monkeypatch
 ):
@@ -123,6 +124,7 @@ def test_update_keeps_running_when_installed_metadata_is_unavailable(monkeypatch
     assert "Could not read the installed version of osimos-harness" in output.getvalue()
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_archive_cli_posts_both_formats_byte_for_byte(tmp_path, monkeypatch):
     """A-071: a previous Palace must receive the original file, with actionable local refusals."""
 
@@ -148,6 +150,7 @@ def test_archive_cli_posts_both_formats_byte_for_byte(tmp_path, monkeypatch):
     assert len(sent) == 2
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_readable_archive_reports_the_failed_validation(tmp_path, monkeypatch):
     """A-071: identify malformed input, foreign principals and missing lineage."""
     import pytest
@@ -173,6 +176,7 @@ def test_readable_archive_reports_the_failed_validation(tmp_path, monkeypatch):
             cli.memory_archive_osimos("import", file)
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_archive_export_keeps_omission_warnings_from_either_peer(tmp_path, monkeypatch):
     """A-071: both peers' omission counts reach the owner and a 422 cannot identify a release."""
     from harness import cli
@@ -195,6 +199,7 @@ def test_archive_export_keeps_omission_warnings_from_either_peer(tmp_path, monke
         assert "incomplete review history: 3" in output.getvalue()
 
 
+@pytest.mark.usefixtures("memory_package")
 def test_matching_palace_422_does_not_prescribe_an_upgrade(tmp_path, monkeypatch):
     """A-071: an HTTP validation error has no peer-version information."""
     import urllib.error

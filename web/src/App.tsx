@@ -1,11 +1,14 @@
+import { memoryAvailable, moduleAvailable } from './memoryAvailable.ts'
 import {
   Fragment,
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
+  type SetStateAction,
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
@@ -126,6 +129,7 @@ import {
   type StageCamera,
   type ConversationMode,
   type StageLayoutSet,
+  type StageLayer,
   type StageModuleId,
   type StageModuleLayout,
 } from './stageLayout'
@@ -294,9 +298,20 @@ function reframeWork(layout: StageLayoutSet, size: { width: number, height: numb
   }
 }
 
+function layerAvailable(layer: StageLayer) {
+  return memoryAvailable || !['graph', 'injection'].includes(layer.layer_id) ||
+    layer.modules.some(m => moduleAvailable(m.module_id))
+}
+
+function selectAvailableLayer(layout: StageLayoutSet): StageLayoutSet {
+  if (layerAvailable(activeStageLayer(layout))) return layout
+  const first = layout.layers.find(layerAvailable)
+  return first ? selectStageLayer(layout, first.layer_id) : createStageLayer(layout)
+}
+
 function initialRackLayout(): StageLayoutSet {
   try {
-    return loadStageLayout(globalThis.localStorage)
+    return selectAvailableLayer(loadStageLayout(globalThis.localStorage))
   } catch {
     return cloneFactoryStageLayout()
   }
@@ -376,6 +391,7 @@ function App() {
     return () => { live = false }
   }, [isRemoteModule])
   const isRegressionFixture = useVerifiedRegressionFixture(!isRemoteModule)
+  if (isRemoteModule && !moduleAvailable(requestedModule)) return null
   if (isRemoteModule) {
     return (
       <>
@@ -415,7 +431,7 @@ function PhoneConversation() {
   return <main className="phone-conversation">
     <T3Conversation onBound={setBound} onReady={setT3Ready}
       focused={<RackPluginIframe manifest={RACK_MANIFESTS.conversation} conversationMode="focused" theme={initialTheme()} />}
-      gate={<RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
+      gate={memoryAvailable && <RackPluginIframe manifest={RACK_MANIFESTS.gate} theme={initialTheme()} />} />
     <Button className="phone-agents-toggle" action="settings" iconOnly aria-label="Agent settings"
       aria-expanded={agentsOpen} onClick={() => setAgentsOpen(open => !open)} />
     {agentsOpen && <aside className="app-settings-panel app-settings-agents" aria-label="Agent settings">
@@ -489,7 +505,11 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   }, [memoryRows, memoryId])
   const snapshot = useRackHostSnapshot()
   const selection = useRackHostSelection()
-  const [layout, setLayout] = useState<StageLayoutSet>(initialRackLayout)
+  const [layout, setLayout] = useReducer(
+    (current: StageLayoutSet, change: SetStateAction<StageLayoutSet>) =>
+      selectAvailableLayer(typeof change === 'function' ? change(current) : change),
+    undefined, initialRackLayout,
+  )
   const [savedSet, setSavedSet] = useState<StageLayoutSet | null>(initialSavedRackSet)
   const [theme, setTheme] = useState<ThemeId>(initialTheme)
   const [colorways, setColorways] = useState<PressedColorway[]>(initialColorways)
@@ -511,14 +531,15 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
     initialAttunementPicks,
   )
   const journaledAttunementPicks = useRef(new Set<string>())
-  const layer = activeStageLayer(layout)
-  const frameAddresses = useMemo(
-    () => spatialAddresses(layer.layer_id, layer.modules.map((module) => ({
-      ...module,
-      module_id: module.instance_id,
-    }))),
-    [layer.layer_id, layer.modules],
-  )
+  const visibleLayers = layout.layers.filter(layerAvailable)
+  const removedLayers = layout.removed_layers.filter(layerAvailable)
+  const active = activeStageLayer(layout)
+  const layer = memoryAvailable ? active : { ...active, modules: active.modules.filter(m => moduleAvailable(m.module_id)),
+    removed_modules: active.removed_modules.filter(m => moduleAvailable(m.module_id)) }
+  const frameAddresses = spatialAddresses(layer.layer_id, layer.modules.map((module) => ({
+    ...module,
+    module_id: module.instance_id,
+  })))
   const attunements = useMemo(() => resolveAttunements(
     layout,
     snapshot.catalog.map((thread) => ({
@@ -534,7 +555,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const drawerModule = rackDrawerModule(selection)
   const dismissibleOverlay = drawerModule !== null && drawerModule in DISMISSIBLE_OVERLAY_CLASSES
     ? drawerModule as DismissibleOverlayModuleId
@@ -579,7 +600,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   }, [attunements])
 
   useEffect(() => {
-    if (!appSettingsOpen || transcriptBackup !== null) return
+    if (!memoryAvailable || !appSettingsOpen || transcriptBackup !== null) return
     void globalThis.fetch('/v1/transcripts/settings', { cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Transcript backup status is unavailable.')
@@ -665,6 +686,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
   useEffect(() => {
     if (
       selection?.kind !== 'module' ||
+      !moduleAvailable(selection.id) ||
       !STAGE_MODULE_IDS.includes(selection.id as StageModuleId)
     ) return
     const timeout = globalThis.setTimeout(() => {
@@ -1006,7 +1028,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
             </div>
             <output className="plate-press-status" role="status" data-testid="plate-press-status">{platePressStatus}</output>
           </section>
-          <section>
+          {memoryAvailable && <section>
             <h2>Conversation backup</h2>
             <label className="transcript-backup-control">
               <Toggle
@@ -1028,7 +1050,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
                     : 'Off · transcripts stay on this machine'
                 )}
             </p>
-          </section>
+          </section>}
           <ToolsetSettings />
           <section>
             <h2>Stage layout</h2>
@@ -1049,7 +1071,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
                 question="Reset the layout to factory?" lost="The layout on screen now is replaced; your saved set stays." onConfirm={resetFactorySet}>Reset</ConfirmButton>
             </div>
           </section>
-          <MemoryRestore />
+          {memoryAvailable && <MemoryRestore />}
           <SpendWallSettings />
           </>}
         </aside>
@@ -1060,12 +1082,12 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
         inert={openGate !== null || dismissibleOverlay !== null || undefined}
       >
         <div className="stage-layers" role="tablist" aria-label="Stage layers">
-          {layout.layers.map((candidate) => (
+          {visibleLayers.map((candidate) => (
             <div className="stage-layer-tab" key={candidate.layer_id}>
               <Button variant="bare"
                 type="button"
                 role="tab"
-                aria-selected={candidate.layer_id === layout.active_layer_id}
+                aria-selected={candidate.layer_id === layer.layer_id}
                 onClick={() => setLayout((current) => selectStageLayer(current, candidate.layer_id))}
               >
                 {candidate.name}
@@ -1183,7 +1205,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
                 </label>
               )}
               conversationMode={module.conversation_mode}
-              showReview={module.instance_id === reviewModule}
+              showReview={memoryAvailable && module.instance_id === reviewModule}
               onConversationModeChange={changeConversationMode}
               spatialContext={{
                 ...frameAddresses.get(module.instance_id)!,
@@ -1209,7 +1231,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
         )}
       </div>
 
-      <div className="rack-stage-strip" data-rack-module="spend_strip" data-open={spendStripOpen || undefined}>
+      {memoryAvailable && <div className="rack-stage-strip" data-rack-module="spend_strip" data-open={spendStripOpen || undefined}>
         <Button action={spendStripOpen ? 'collapse' : 'expand'} iconOnly variant="bare"
           className="rack-stage-strip__toggle"
           type="button"
@@ -1226,7 +1248,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
           theme={theme}
           isRegressionFixture={isRegressionFixture}
         />
-      </div>
+      </div>}
 
       {libraryOpen && (
         <aside className="stage-library" data-testid="stage-library" aria-label="Stage library">
@@ -1236,7 +1258,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
           </header>
           <RackPluginUpload onInstalled={(id) => setLayout((current) => restoreStageModule(current, id))} />
           <ul>
-            {STAGE_MODULE_IDS.map((moduleId) => {
+            {STAGE_MODULE_IDS.filter(moduleAvailable).map((moduleId) => {
               const present = layer.modules.some((module) => module.module_id === moduleId)
               const multiInstance = MULTI_INSTANCE_MODULE_IDS.includes(moduleId)
               // M3W5B-31: say which layer holds a module; adding a copyable one never takes it from there.
@@ -1284,11 +1306,11 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
               </ul>
             </>
           )}
-          {layout.removed_layers.length > 0 && (
+          {removedLayers.length > 0 && (
             <>
               <h2>Removed layers</h2>
               <ul>
-                {layout.removed_layers.map((removed) => (
+                {removedLayers.map((removed) => (
                   <li key={removed.layer_id}>
                     <span>{removed.name}</span>
                     <Button action="restore" iconOnly aria-label="Restore layer" variant="bare"
@@ -1318,7 +1340,7 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
       {/* M3W5B-18: a gate frame inserted mid-run was never painted by the desktop pane, an
           invisible layer over "Working…" that took every click; the frame stays mounted and
           rendered, and opening a gate only makes it visible. */}
-      <div
+      {memoryAvailable && <div
         className="rack-overlay-module"
         data-rack-module="gate"
         data-open={(openGate !== null && !reviewModule) || undefined}
@@ -1333,8 +1355,8 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
           theme={theme}
           isRegressionFixture={isRegressionFixture}
         />
-      </div>
-      {dismissibleOverlay !== null && openGate === null && (
+      </div>}
+      {dismissibleOverlay !== null && moduleAvailable(dismissibleOverlay) && openGate === null && (
         <DismissibleRackOverlay
           moduleId={dismissibleOverlay}
           scope={layout.scopes[dismissibleOverlay]
@@ -2037,7 +2059,7 @@ function SlashCommandHint() {
       document.removeEventListener('focusout', read)
     }
   }, [read])
-  const matches = hint === null ? [] : SLASH_COMMANDS.filter(([command]) => command.startsWith(hint.typed))
+  const matches = hint === null ? [] : SLASH_COMMANDS.filter(([command]) => (memoryAvailable || command !== '/remember') && command.startsWith(hint.typed))
   if (hint === null || matches.length === 0) return null
   return <aside className="control-tooltip" data-placement="above" data-testid="slash-commands"
     aria-label="Commands" style={{ left: hint.x, top: hint.y }}>
@@ -2067,7 +2089,7 @@ function HeaderModule() {
   }, [localCopyNotice])
 
   useEffect(() => {
-    if (snapshot.connection !== 'connected') return
+    if (!memoryAvailable || snapshot.connection !== 'connected') return
     let active = true
     void query.query({ resource: 'palace' }).then(({ data }) => {
       if (active && typeof data === 'string') setPalaceName(data)
@@ -2128,7 +2150,7 @@ function HeaderModule() {
           <span className="mobile-navigation__label">Threads</span>
           <span>{snapshot.catalog.length.toString().padStart(2, '0')}</span>
         </Button>
-        <Button variant="bare"
+        {memoryAvailable && <Button variant="bare"
           className="mobile-memories"
           type="button"
           data-testid="mobile-memories"
@@ -2139,7 +2161,7 @@ function HeaderModule() {
         >
           <span className="mobile-navigation__label">Memory</span>
           <span>{memoryTotal}</span>
-        </Button>
+        </Button>}
       </div>
 
       <p
@@ -2149,7 +2171,7 @@ function HeaderModule() {
       >
         <span className="connection__signal" aria-hidden="true" />
         {palaceName && <span data-testid="palace-name">{palaceName} · </span>}
-        {ownerConnectionCopy(snapshot.connection, palaceStatus)}
+        {!memoryAvailable && snapshot.connection === 'connected' ? 'Connected' : ownerConnectionCopy(snapshot.connection, palaceStatus)}
       </p>
     </header>
   )
@@ -2178,6 +2200,7 @@ function ThreadsModule() {
   // TASTE-07 / M3W5B-34: a scheduled job's runs belong to the Jobs module, which opens them.
   const [jobThreadIds, setJobThreadIds] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
+    if (!memoryAvailable) return
     query.query({ resource: 'jobs', as_of: 'now' }).then((result) => {
       const runs = (result.data as { runs?: { thread_id?: unknown }[] } | null)?.runs ?? []
       setJobThreadIds(new Set(runs.flatMap((run) => typeof run.thread_id === 'string' ? [run.thread_id] : [])))
@@ -2425,10 +2448,10 @@ function ThreadsModule() {
                 type="button"
                 aria-label={`Archive ${title}`}
                 data-tooltip={`Archive ${title}`}
-                data-tooltip-detail="Extract its memories for review, then close the thread. Asks first."
+                data-tooltip-detail={memoryAvailable ? "Extract its memories for review, then close the thread. Asks first." : "Close this thread. Asks first."}
                 disabled={archiveDisabled}
                 question={`Archive “${title}”?`}
-                lost="The thread closes and leaves this list; its memories go to your review."
+                lost={memoryAvailable ? "The thread closes and leaves this list; its memories go to your review." : "The thread closes and leaves the list."}
                 onConfirm={() => {
                   setArchiveBusyThreadId(entry.thread_id)
                   setArchiveFailure(null)
@@ -2663,7 +2686,7 @@ function ChatModule() {
     message.role === 'assistant' &&
     message.events.some((event) => event.event_kind === 'compaction_completed')
   )?.message_id
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const queuedPrompts = selectedThread?.queuedPrompts ?? []
   const awaitingSnapshot = selectedThread?.awaitingSnapshot ?? true
   // WALL attention: C.6 / H7 holds sends at the reviewed gate and snapshot boundary.
@@ -2987,7 +3010,7 @@ function ChatModule() {
                     rewindDisabled={activeRun !== null || queuedPrompts.length > 0}
                     onRewound={onRewound}
                   />
-                  {message.message_id === compactionPostId && <ThreadEndModule inline />}
+                  {memoryAvailable && message.message_id === compactionPostId && <ThreadEndModule inline />}
                 </Fragment>
               ))}
             </>
@@ -3004,7 +3027,7 @@ function ChatModule() {
       <form className="composer" onSubmit={submitPrompt} aria-label="Prompt composer">
         {archiveError && archiveError.thread === selectedThreadId && <p role="alert">{archiveError.message}</p>}
         {/* SD-096 (d): the question takes the composer's full width; the action column is too narrow for it. */}
-        {archiveAsking !== null && archiveAsking === selectedThreadId && <Confirm question="Archive this thread?" lost="The thread closes and leaves the list; its memories go to your review."
+        {archiveAsking !== null && archiveAsking === selectedThreadId && <Confirm question="Archive this thread?" lost={memoryAvailable ? "The thread closes and leaves the list; its memories go to your review." : "The thread closes and leaves the list."}
           onYes={() => { setArchiveAsking(null); archiveThread() }} onNo={() => setArchiveAsking(null)} />}
         <div className="composer__body">
           {pendingImage !== null && (
@@ -3124,7 +3147,7 @@ function ChatModule() {
               data-testid="archive-thread"
               aria-label="Archive this thread"
               data-tooltip="Archive this thread"
-              data-tooltip-detail="Extract its memories for review, then close the thread. Asks first."
+              data-tooltip-detail={memoryAvailable ? "Extract its memories for review, then close the thread. Asks first." : "Close this thread. Asks first."}
               aria-haspopup="dialog"
               aria-expanded={archiveAsking === selectedThreadId}
               disabled={archiveBusy || openGate !== null /* WALL Palace writes / ADR-022: finish the reviewed gate before extraction. */}
@@ -3826,7 +3849,7 @@ function GateModule() {
   const selectedThread = snapshot.selectedThreadId === null
     ? null
     : snapshot.threads[snapshot.selectedThreadId]
-  const openGate = selectedThread?.openGate ?? null
+  const openGate = memoryAvailable ? selectedThread?.openGate ?? null : null
   const activeRun = selectedThread?.activeRun ?? null
   if (openGate === null) {
     return null
@@ -3955,7 +3978,7 @@ export function MessageRow({
       {message.events.filter((event) => event.event_kind === 'human_interjection').map((event, index) => (
         <p key={`steering-${index}`}><strong>You interjected:</strong> {String(event.instruction)}</p>
       ))}
-      {message.events.some((event) => event.event_kind === 'compaction_completed') && (
+      {memoryAvailable && message.events.some((event) => event.event_kind === 'compaction_completed') && (
         <CompactionRecord threadId={threadId} runId={message.run_id} />
       )}
       {message.events.filter((event) => event.event_kind === 'worker_return').map((event, index) => (

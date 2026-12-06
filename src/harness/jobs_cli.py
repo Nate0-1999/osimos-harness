@@ -9,8 +9,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from spine.jobs import WorkflowDefinition
-
+from harness._shared.jobs import WorkflowDefinition
 from harness.bundle import (
     bundle_definition,
     bundle_record,

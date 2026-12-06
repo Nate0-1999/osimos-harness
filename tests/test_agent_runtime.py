@@ -1754,6 +1754,7 @@ async def test_remember_uses_dispatch_and_emits_its_visible_result() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_label_and_split_share_one_two_request_runtime_usage_wall() -> None:
     """F027, A-049, ADR-022, and SPEC B.6 rule 12 are defended here.
     Label fallback and semantic split share usage, emit once, and stop at two model requests.
@@ -1844,6 +1845,7 @@ async def test_a049_label_and_split_share_one_two_request_runtime_usage_wall() -
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_a049_invalid_structured_split_guides_instead_of_failing_the_turn() -> None:
     """F027, A-049, A-050, ADR-022, and SPEC B.6 rule 12 are defended here.
     Malformed model structure is an invalid draft, so it guides with zero writes rather than ERROR.
@@ -1873,6 +1875,7 @@ async def test_a049_invalid_structured_split_guides_instead_of_failing_the_turn(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_f047_split_planner_timeout_ends_once_with_guidance_and_zero_writes() -> None:
     """F047, F039, ADR-022, and SPEC D.2 112 require the over-cap split timeout
     row to end once with no partial save or browser-side terminal fiction.
@@ -1914,6 +1917,7 @@ async def test_f047_split_planner_timeout_ends_once_with_guidance_and_zero_write
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", ["incomplete", "suspended", "interrupted"])
+@pytest.mark.usefixtures("memory_package")
 async def test_f047_nonterminal_split_outcome_uses_the_same_guidance_matrix_row(
     state: str,
 ) -> None:
@@ -1980,6 +1984,7 @@ async def test_a049_split_provider_failure_keeps_runtime_error_semantics() -> No
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("memory_package")
 async def test_remember_label_budget_maps_to_budget_exceeded_with_usage() -> None:
     """ADR-013 is defended by verifying that remember label budget maps to budget exceeded with
     usage; this prevents drift in the streaming model runtime and history boundary.

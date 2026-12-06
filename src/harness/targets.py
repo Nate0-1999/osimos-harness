@@ -550,7 +550,7 @@ PY
 fi
 python3.12 -m venv "$HOME/.local/share/osimos/venv"
 python -m pip install --index-url https://pypi.org/simple \\
-    osimos-harness=={__version__} osimos-memory=={__version__}
+    'osimos-harness[memory]=={__version__}'
 if test -f "$HOME/.nocturne/env" && test ! -e "$HOME/.osimos/env"; then
     if test "$(id -u)" = 0; then
         if test -f /etc/systemd/system/nocturne.service; then
