@@ -465,7 +465,9 @@ def create_app(
             request.url.hostname == _RACK_FRAME_HOST
             and request.query_params.get("rack_module") in _RACK_MODULE_IDS
         )
-        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Referrer-Policy"] = (
+            "origin" if request.scope.get("private_origin") else "no-referrer"
+        )
         if is_rack_frame:
             response.headers["Content-Security-Policy"] = _RACK_FRAME_CSP
         else:
@@ -970,6 +972,10 @@ def create_app(
                         )
                 else:
                     await not_implemented(message, send)
+        except asyncio.CancelledError:
+            if websocket.scope.get("private_origin"):
+                router.cancel()
+            raise
         except WebSocketDisconnect:
             return
         finally:
@@ -999,19 +1005,21 @@ def create_app(
 
     static_root = Path(web_dist) if web_dist is not None else DEFAULT_WEB_DIST
     if (static_root / "index.html").is_file():
+        from fastapi.responses import HTMLResponse
+
+        index = (static_root / "index.html").read_text()
         if not memory_enabled:
-            from fastapi.responses import HTMLResponse
+            index = index.replace("<html", '<html data-memory="off"', 1)
 
-            index = (
-                (static_root / "index.html")
-                .read_text()
-                .replace("<html", '<html data-memory="off"', 1)
+        @app.get("/", response_class=HTMLResponse)
+        @app.get("/index.html", response_class=HTMLResponse)
+        async def app_index(request: Request):
+            html = (
+                index.replace("<html", '<html data-private-phone="on"', 1)
+                if request.scope.get("private_origin")
+                else index
             )
-
-            @app.get("/", response_class=HTMLResponse)
-            @app.get("/index.html", response_class=HTMLResponse)
-            async def standalone_index():
-                return HTMLResponse(index, headers={"Cache-Control": "no-store"})
+            return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
         app.mount("/", StaticFiles(directory=static_root, html=True), name="web")
     else:
@@ -1580,6 +1588,7 @@ def create_dev_app(
     front = FrontServer(home, loop, journal, discovery_root)
 
     def configure_extraction_routes(app: FastAPI) -> None:
+        app.state.t3_front = front
         if memory:
             job_scheduler.mount(app)
 
@@ -1598,10 +1607,18 @@ def create_dev_app(
             picked: bool = False,
             generation: str | None = None,
         ):
-            page = frame_parent(request)
+            private = request.scope.get("private_origin")
+            page = private or frame_parent(request)
+            if private and request.headers.get("origin") != private:
+                raise HTTPException(403)
             try:
                 return await front.frame(
-                    page, str(thread) if thread else None, paired, picked, generation
+                    page,
+                    str(thread) if thread else None,
+                    paired,
+                    picked,
+                    generation,
+                    private=bool(private),
                 )
             except T3Error as exc:
                 raise HTTPException(409, str(exc)) from None
@@ -2494,7 +2511,7 @@ def _build_web(web_root: Path = DEFAULT_WEB_ROOT) -> None:
 
 
 def serve_dev_app() -> FastAPI:
-    return protect_entry(create_dev_app())
+    return protect_entry(create_dev_app(), osimos_home())
 
 
 def main() -> None:

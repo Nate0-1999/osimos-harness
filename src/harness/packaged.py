@@ -1,5 +1,6 @@
 """Installed-wheel or editable-checkout factory for the owner app."""
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,7 @@ from fastapi import FastAPI
 
 from harness.daemon import _build_web, create_dev_app
 from harness.onboarding import check_profile_package, osimos_home, require_writable_working_folder
+from harness.phone import PhoneService
 from harness.private_link import protect_entry
 
 BUNDLED_WEB_DIST = Path(__file__).with_name("_web")
@@ -79,4 +81,10 @@ def create_app() -> FastAPI:
         web_dist,
         missing_web_message=missing_web_message or _SOURCE_BUILD_REMEDY,
     )
-    return protect_entry(app)
+    home = osimos_home()
+    phone = PhoneService(
+        home, int(os.environ.get("OSIMOS_PORT", "8765")), t3=getattr(app.state, "t3_front", None)
+    )
+    app.router.add_event_handler("startup", phone.start)
+    app.router.add_event_handler("shutdown", phone.stop)
+    return protect_entry(app, home)

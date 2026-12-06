@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Documented Serve CLI/HTTP shapes. Two separate loopback TLS ports model two devices."""
+import asyncio
+import contextlib
+import json
+import os
+import signal
+import ssl
+import sys
+from pathlib import Path
+
+root = Path(os.environ["PHONE_FIXTURE"])
+authority = "studio.tail-example.ts.net"
+args = sys.argv[1:]
+https_port = args[1].removeprefix("--https=") if len(args) > 1 else ""
+suffix = "" if https_port == "443" else "-" + https_port
+state = root / ("mapping" + suffix + ".json")
+
+
+async def pump(reader, writer):
+    while data := await reader.read(65536):
+        writer.write(data)
+        await writer.drain()
+
+
+async def forward(ip, port, reader, writer):
+    upstream = None
+    try:
+        head = await reader.readuntil(b"\r\n\r\n")
+        request, *fields = head[:-4].split(b"\r\n")
+        headers = []
+        size = 0
+        upgrade = False
+        host = b""
+        for field in fields:
+            k, v = field.split(b":", 1)
+            key = k.lower()
+            if key == b"host":
+                host = v.strip()
+            if key == b"upgrade":
+                upgrade = v.strip().lower() == b"websocket"
+            if key == b"content-length":
+                size = int(v)
+            if key == b"transfer-encoding":
+                return
+            if key.startswith((b"x-forwarded-", b"tailscale-")) or key in {b"connection", b"forwarded"}:
+                continue
+            headers.append(field)
+        headers.extend([b"X-Forwarded-For: " + ip.encode(), b"X-Forwarded-Host: " + host,
+                        b"X-Forwarded-Proto: https", b"Tailscale-User-Login: owner@example.test",
+                        b"Tailscale-User-Name: Example Owner", b"Tailscale-User-Profile-Pic: ",
+                        b"Connection: " + (b"Upgrade" if upgrade else b"close")])
+        incoming, upstream = await asyncio.open_connection("127.0.0.1", port)
+        upstream.write(b"\r\n".join([request, *headers, b"", b""]))
+        if size:
+            upstream.write(await reader.readexactly(size))
+        await upstream.drain()
+        response = await incoming.readuntil(b"\r\n\r\n")
+        writer.write(response)
+        await writer.drain()
+        if upgrade and b" 101 " in response.split(b"\r\n", 1)[0]:
+            tasks = [asyncio.create_task(pump(reader, upstream)), asyncio.create_task(pump(incoming, writer))]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        else:
+            await pump(incoming, writer)
+    except (ConnectionError, ValueError, asyncio.IncompleteReadError):
+        pass
+    finally:
+        for stream in (upstream, writer):
+            if stream:
+                stream.close()
+
+
+async def serve():
+    target = args[2]
+    assert target.startswith("http://127.0.0.1:")
+    port = int(target.rsplit(":", 1)[1])
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(root / "fixture.crt", root / "fixture.key")
+    stop = asyncio.Event()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
+    async with contextlib.AsyncExitStack() as stack:
+        info = {"pid": os.getpid(), "backend": port}
+        for i, name in enumerate(("phone", "tablet"), 1):
+            async def handle(r, w, ip=f"100.64.0.{i}"):
+                await forward(ip, port, r, w)
+            server = await stack.enter_async_context(await asyncio.start_server(handle, "127.0.0.1", 0, ssl=tls))
+            info[name] = server.sockets[0].getsockname()[1]
+        (root / ("fixture" + suffix + ".json")).write_text(json.dumps(info))
+        state.write_text(json.dumps({"Foreground": {"session-" + https_port: {
+            "TCP": {https_port: {"HTTPS": True}},
+            "Web": {authority + ":" + https_port: {"Handlers": {"/": {"Proxy": target}}}}}}}))
+        print(f"Available within your tailnet:\n\nhttps://{authority}/\n|-- proxy {target}\n\nPress Ctrl+C to exit.", flush=True)
+        try:
+            await stop.wait()
+        finally:
+            state.unlink(missing_ok=True)
+
+if args == ["status", "--json"]:
+    print((root / "status.json").read_text())
+elif args == ["serve", "status", "--json"]:
+    sessions = {}
+    for candidate in root.glob("mapping*.json"):
+        sessions.update(json.loads(candidate.read_text())["Foreground"])
+    print(json.dumps({"Foreground": sessions}))
+elif len(args) == 3 and args[0] == "serve" and args[1] in {"--https=443", "--https=8443"}:
+    asyncio.run(serve())
+else:
+    sys.exit("Unsupported fixture command")

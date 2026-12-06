@@ -72,6 +72,7 @@ import type {
 } from './protocol'
 import {
   RackRuntime,
+  RackApiProvider,
   RACK_MANIFESTS,
   clearRackSelection,
   createHostPluginApi,
@@ -372,6 +373,7 @@ function initialStickyAttunements(): Record<string, StickyAttunementPick> {
 }
 
 function App() {
+  const privatePhone = document.documentElement.dataset.privatePhone === 'on'
   const [phone, setPhone] = useState(() => matchMedia('(max-width: 599px)').matches)
   useEffect(() => {
     const media = matchMedia('(max-width: 599px)')
@@ -380,7 +382,7 @@ function App() {
     return () => media.removeEventListener('change', resize)
   }, [])
   const requestedModule = new URLSearchParams(globalThis.location.search).get('rack_module')
-  const isRemoteModule = isRackModuleId(requestedModule)
+  const isRemoteModule = !privatePhone && isRackModuleId(requestedModule)
   const [keyFile, setKeyFile] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     if (isRemoteModule) return
@@ -410,14 +412,14 @@ function App() {
   return (
     <>
       <RackRuntime>
-        {keyFile !== undefined && (phone && !keyFile ? <PhoneConversation /> : <RackWorkspace isRegressionFixture={isRegressionFixture} keyFile={keyFile} />)}
+        {privatePhone ? <PhoneConversation privatePhone /> : keyFile !== undefined && (phone && !keyFile ? <PhoneConversation /> : <RackWorkspace isRegressionFixture={isRegressionFixture} keyFile={keyFile} />)}
       </RackRuntime>
       <ControlTooltip />
     </>
   )
 }
 
-function PhoneConversation() {
+function PhoneConversation({ privatePhone = false }: { privatePhone?: boolean }) {
   const [t3Ready, setT3Ready] = useState(false)
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [bound, setBound] = useState<string | null>(null)
@@ -428,6 +430,11 @@ function PhoneConversation() {
     setVoice(active)
     if (active) setControlsOpen(false)
   }, [])
+  const gateApi = useMemo(() => createHostPluginApi(RACK_MANIFESTS.gate, null), [])
+  if (privatePhone) return <main className="phone-conversation">
+    <T3Conversation onBound={setBound} onReady={setT3Ready} focused={null}
+      gate={memoryAvailable && <RackApiProvider api={gateApi}><GateModule /></RackApiProvider>} />
+  </main>
   return <main className="phone-conversation">
     <T3Conversation onBound={setBound} onReady={setT3Ready}
       focused={<RackPluginIframe manifest={RACK_MANIFESTS.conversation} conversationMode="focused" theme={initialTheme()} />}

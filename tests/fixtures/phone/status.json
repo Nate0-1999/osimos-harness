@@ -1,0 +1,9 @@
+{
+  "BackendState": "Running",
+  "CertDomains": ["studio.tail-example.ts.net"],
+  "Self": {"ID": "node-studio", "UserID": 1, "DNSName": "studio.tail-example.ts.net."},
+  "Peer": {
+    "nodekey:examplephone": {"ID": "node-phone", "UserID": 1, "DNSName": "phone.tail-example.ts.net.", "TailscaleIPs": ["100.64.0.1"]},
+    "nodekey:exampletablet": {"ID": "node-tablet", "UserID": 1, "DNSName": "tablet.tail-example.ts.net.", "TailscaleIPs": ["100.64.0.2"]}
+  }
+}

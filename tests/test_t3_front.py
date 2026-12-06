@@ -4,12 +4,37 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import NAMESPACE_URL, uuid5
 
+import httpx
 import pytest
 
 from harness.t3_client import T3Error
 from harness.t3_front import FrontServer
 from harness.t3_front_session import FrontSession
 from harness.transcript import TranscriptJournal
+
+
+@pytest.mark.asyncio
+async def test_private_frame_uses_a_separate_chat_grant(tmp_path, monkeypatch):
+    """ADR-018 / SD-171: a phone can ask Harness to edit, never operate the filesystem directly."""
+    from harness.t3_client import T3Client
+
+    front = FrontServer(tmp_path, None, TranscriptJournal(tmp_path / "journal"), tmp_path)
+    client = T3Client(19801)
+    client.call = AsyncMock(return_value={"providers": [{"enabled": True, "instanceId": "osimos"}]})
+    front.client = AsyncMock(return_value=client)
+    issue = AsyncMock(return_value=httpx.Response(200, json={"credential": "fixture"}))
+    monkeypatch.setattr(httpx.AsyncClient, "post", issue)
+    try:
+        frame = await front.frame("https://studio.example.test", None, False, private=True)
+        assert frame["url"].startswith("https://studio.example.test:8443/#")
+        assert set(issue.await_args.kwargs["json"]["scopes"]) == {
+            "orchestration:read",
+            "orchestration:operate",
+        }
+        await front.browser_url()
+        assert "filesystem:write" in issue.await_args.kwargs["json"]["scopes"]
+    finally:
+        await front.close()
 
 
 @pytest.mark.asyncio
