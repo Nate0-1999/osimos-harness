@@ -2732,3 +2732,26 @@ def test_model_browser_without_a_listing_source_is_a_plain_empty_state(tmp_path:
     assert response.status_code == 200
     assert response.json()["models"] == []
     assert "Reconnect" in response.json()["unavailable"]
+
+
+def test_startup_removes_a_symphony_settings_file_no_run_owns(tmp_path: Path) -> None:
+    """ADR-015 is defended by removing, at the next start, the keys a hard-killed Symphony left
+    on disk: its settings file goes, its evidence stays (M8FC).
+    """
+    settings = HarnessSettings(
+        _env_file=None, spine_token="test-token", osimos_home=tmp_path / "home"
+    )
+    left = tmp_path / "home/symphonies/01KILLEDSYMPHONY/env"
+    left.parent.mkdir(parents=True)
+    left.write_text("OPENROUTER_API_KEY='DUMMY-LEFT-BY-A-HARD-KILL'\n")
+    (left.parent / "events.jsonl").write_text("{}\n")
+    app = create_dev_app(
+        tmp_path,
+        settings=settings,
+        spine=FailingPrepareSpine(),  # type: ignore[arg-type]
+        transcript_journal=TranscriptJournal(tmp_path / "transcripts"),
+    )
+
+    with TestClient(app):
+        assert not left.exists()
+        assert (left.parent / "events.jsonl").exists()

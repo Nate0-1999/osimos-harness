@@ -111,6 +111,13 @@ class SymphonyExecution:
         self.model_context = model_context
         self.live = {}
 
+    def remove_unowned_settings(self) -> None:
+        """M8FC: a hard kill skips run()'s cleanup and leaves a run's keys on disk; no run
+        outlives its Osimos (F135), so a settings file no live run owns is removed."""
+        for path in (self.home / "symphonies").glob("*/env"):
+            if path.parent.name not in self.live:
+                path.unlink(missing_ok=True)
+
     def preflight(self, thread_id: str) -> Path:
         root = self.context_factory(thread_id).toolset.location().workspace_root
         _git(root, "rev-parse", "HEAD")
