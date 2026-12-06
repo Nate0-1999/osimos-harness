@@ -7,19 +7,22 @@
     {
       "repo": "harness",
       "base": "61cc6ec4ba00839f326527509f4b8bd19a35e501",
-      "head": "eec7e968ce2fa979e19e65bff529fbaa6e03cae4"
+      "head": "348ebf18c45988ffcfa730db8f0eb3d492684a7f"
     }
   ],
   "unmapped": {
     "harness/tests/test_standalone.py": "Regression cases for Judge, including refusal, inheritance, restart and pin eligibility.",
+    "harness/tests/test_symphony_experience.py": "Regression cases for Judge, including refusal, inheritance, restart and pin eligibility.",
     "harness/verification/m8jp/FL-085.png": "Packet evidence for the installed-wheel walk and verification.",
     "harness/verification/m8jp/FL-089.png": "Packet evidence for the installed-wheel walk and verification.",
     "harness/verification/m8jp/FL-154.png": "Packet evidence for the installed-wheel walk and verification.",
-    "harness/web/dist/assets/index-BXb0BkOK.js": "Generated bundle for the walked judge Settings change.",
-    "harness/web/dist/assets/index-Bn01ucxD.js": "Generated bundle for the walked judge Settings change.",
-    "harness/web/dist/index.html": "Generated bundle for the walked judge Settings change.",
+    "harness/verification/m8jp/SHA256SUMS": "Packet coverage and evidence digests.",
     "harness/verification/m8jp/ledger-report.json": "Packet coverage and evidence digests.",
-    "harness/verification/m8jp/SHA256SUMS": "Packet coverage and evidence digests."
+    "harness/web/dist/assets/index-BXb0BkOK.js": "Generated bundle for the walked judge Settings change.",
+    "harness/web/dist/assets/index-CsMaFfYl.js": "Generated bundle for the walked judge Settings change.",
+    "harness/web/dist/index.html": "Generated bundle for the walked judge Settings change.",
+    "harness/web/tests/judgeRowFixture.mjs": "Regression cases for Judge, including refusal, inheritance, restart and pin eligibility.",
+    "harness/web/tests/standalone.test.mjs": "Regression cases for Judge, including refusal, inheritance, restart and pin eligibility."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
