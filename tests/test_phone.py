@@ -161,8 +161,8 @@ def test_unavailable_private_frame_refuses_cleanly(admitted_native_frame, transp
         assert client.get("/", headers=headers).status_code == 502
     else:
         with pytest.raises(WebSocketDisconnect) as closed:
-            with client.websocket_connect("/ws", headers=headers):
-                pytest.fail("missing upstream accepted")
+            with client.websocket_connect("/ws", headers=headers) as socket:
+                socket.receive_text()
         assert closed.value.code == 1011
 
 
@@ -546,6 +546,11 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
                     async with ws("tablet", frame=True):
                         pytest.fail("second device reached T3")
                 assert refused.value.response.status_code == 403
+                with monkeypatch.context() as unavailable:
+                    unavailable.setattr(t3, "client", AsyncMock(side_effect=T3Error("stopped")))
+                    async with ws("phone", frame=True) as native:
+                        await asyncio.wait_for(native.wait_closed(), 5)
+                        assert native.close_code == 1011
 
                 async def visit(device, path):
                     return await client.get(

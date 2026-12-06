@@ -159,7 +159,7 @@ class PhoneFront:
             authority = self.authority
             if self.frame_parent:
                 if not self.t3 or not self.t3.running:
-                    raise ConnectionError("T3 is stopped")
+                    raise T3Error("T3 is stopped")
                 port = urlsplit((await self.t3.client()).origin).port
                 authority = f"127.0.0.1:{port}"
                 fields = [
@@ -197,9 +197,12 @@ class PhoneFront:
                             )
                         response.headers["Cache-Control"] = "no-store"
                         await response(scope, receive, send)
-        except (OSError, T3Error, httpx.HTTPError, WebSocketException):
+        except (OSError, T3Error, httpx.HTTPError, WebSocketException) as exc:
             if websocket:
                 with contextlib.suppress(RuntimeError, OSError):
+                    if isinstance(exc, T3Error):
+                        # Admission succeeded. Send the unavailable-server code on the wire.
+                        await WebSocket(scope, receive, send).accept()
                     await send({"type": "websocket.close", "code": 1011})
             else:
                 with contextlib.suppress(RuntimeError, OSError):
