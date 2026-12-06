@@ -70,7 +70,7 @@ async def test_private_thread_reuses_pairing_within_the_native_generation(tmp_pa
 async def test_phone_page_continues_a_bound_thread_with_the_harness_file_tool(
     tmp_path, monkeypatch
 ):
-    """SD-133 / SD-171: a phone chat edits the computer's project through Harness."""
+    """ADR-018 / SD-133: a phone chat edits the computer's project through Harness."""
     from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
     from harness.agent import HarnessAgent
@@ -169,7 +169,7 @@ async def test_phone_page_continues_a_bound_thread_with_the_harness_file_tool(
 @pytest.mark.parametrize("method", ["session/new", "session/load"])
 @pytest.mark.parametrize("exists", [False, True])
 async def test_native_worktree_cannot_create_a_journal_or_start_a_turn(tmp_path, method, exists):
-    """SD-133: a T3-managed worktree, even after removal, cannot take over the project edit."""
+    """ADR-018: a T3-managed worktree, even after removal, cannot take over the project edit."""
     journal = TranscriptJournal(tmp_path / "journal")
     front = SimpleNamespace(
         root=tmp_path,

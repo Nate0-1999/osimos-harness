@@ -119,7 +119,7 @@ def admitted_native_frame(admitted_front):
 async def test_private_frame_dispatches_only_the_checked_path(
     admitted_native_frame, monkeypatch, path, allowed
 ):
-    """SD-133: the T3 listener must handle exactly the route the private adapter admitted."""
+    """P2.5: the T3 listener must handle exactly the route the private adapter admitted."""
     front, headers = admitted_native_frame
     front.t3 = SimpleNamespace(
         running=True, client=AsyncMock(return_value=SimpleNamespace(origin="http://127.0.0.1:1"))
@@ -153,7 +153,7 @@ async def test_private_frame_dispatches_only_the_checked_path(
 
 @pytest.mark.parametrize("transport", ["http", "websocket"])
 def test_unavailable_private_frame_refuses_cleanly(admitted_native_frame, transport):
-    """SD-160: loss of the local T3 server must end the private request or socket cleanly."""
+    """P2.5: loss of the local T3 server must end the private request or socket cleanly."""
     front, headers = admitted_native_frame
     front.t3 = SimpleNamespace(running=True, client=AsyncMock(side_effect=T3Error("stopped")))
     client = TestClient(front)
@@ -168,7 +168,7 @@ def test_unavailable_private_frame_refuses_cleanly(admitted_native_frame, transp
 
 @pytest.mark.parametrize("action", ["status", "on"])
 def test_missing_phone_home_has_a_next_step(tmp_path, action, monkeypatch):
-    """SD-160: the Mac switch should explain how to start before a home exists."""
+    """P4.1 / SD-160: the Mac switch should explain how to start before a home exists."""
     home = tmp_path / "missing"
     output = io.StringIO()
     # The directory can also disappear after the CLI has loaded its configuration.
