@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -199,6 +203,54 @@ def launch(draft_id: str, **changes: object) -> SymphonyLaunchPayload:
     }
     value.update(changes)
     return SymphonyLaunchPayload.model_validate(value)
+
+
+@pytest.mark.asyncio
+async def test_fresh_symphony_builds_three_max_judge_charters(tmp_path, monkeypatch):
+    """A-021 / SD-139: a fresh home's signed Symphony must reach dispatch with three Max judges."""
+    from harness.conductor import Conductor
+    from harness.config import HarnessSettings
+    from harness.symphony_runtime import SymphonyExecution
+
+    home, repo = tmp_path / "home", tmp_path / "project"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@localhost",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "Initial checkpoint",
+        ],
+        cwd=repo,
+        check=True,
+    )
+    context = Mock()
+    context.toolset.location.return_value.workspace_root = repo
+    runtime = SymphonyExecution(
+        settings=HarnessSettings(osimos_home=home),
+        home=home,
+        context_factory=lambda _: context,
+        model_context=AsyncMock(return_value=8192),
+    )
+    stack = SimpleNamespace(thread_id=str(uuid4()), symphony_id="fresh", launch=launch("signed"))
+
+    class ReadyForWorkers(Exception):
+        pass
+
+    def check_charters(self, children):
+        assert [charter.model_policy for charter in children[0].search.judge_charters] == [
+            "max"
+        ] * 3
+        raise ReadyForWorkers
+
+    monkeypatch.setattr(Conductor, "expand", check_charters)
+    with pytest.raises(ReadyForWorkers):
+        await runtime.run(stack, AsyncMock())
 
 
 @pytest.mark.asyncio

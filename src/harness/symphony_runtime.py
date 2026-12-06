@@ -367,11 +367,11 @@ class SymphonyExecution:
                             ),
                         )
                         _json(parent / "round-plan.json", plan.model_dump(mode="json"))
+                    judge_policy = self.settings.effective_model_policy_judge
                     charters = tuple(
                         JudgeCharter(
                             **charter.model_dump(),
-                            model_policy=self.settings.model_policy_judge
-                            or self.settings.effective_model_policy_chat,
+                            model_policy=judge_policy,
                         )
                         for charter in stack.launch.judge_charters
                     )

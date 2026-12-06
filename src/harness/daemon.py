@@ -1083,7 +1083,7 @@ def create_dev_app(
     role_policies = {
         "chat": configured.effective_model_policy_chat,
         "subagent": configured.model_policy_subagent or configured.effective_model_policy_chat,
-        "judge": configured.model_policy_judge or configured.effective_model_policy_chat,
+        "judge": "max" if configured.model_policy_judge is None else configured.model_policy_judge,
     }
     policy_errors: dict[str, str] = {}
     saved_policies = {}
@@ -1091,6 +1091,9 @@ def create_dev_app(
         saved_policies = json.loads(role_policy_path.read_text())
         for role in role_policies:
             if role in saved_policies:
+                if role == "judge":
+                    role_policies[role] = saved_policies[role]
+                    continue
                 parsed = parse_model_policy(saved_policies[role])
                 if parsed.kind == "pinned":
                     try:
@@ -1102,13 +1105,9 @@ def create_dev_app(
                         )
                         continue
                 role_policies[role] = saved_policies[role]
-    inherited_roles = {
-        role
-        for role in ("subagent", "judge")
-        if role not in saved_policies and getattr(configured, f"model_policy_{role}") is None
-    }
-    for role in inherited_roles:
-        role_policies[role] = role_policies["chat"]
+    inherit_subagent = "subagent" not in saved_policies and configured.model_policy_subagent is None
+    if inherit_subagent:
+        role_policies["subagent"] = role_policies["chat"]
     for role, policy in role_policies.items():
         setattr(configured, f"model_policy_{role}", policy)
     discovery_root = Path.cwd() if seed_discovery_root is None else Path(seed_discovery_root)
@@ -1788,15 +1787,17 @@ def create_dev_app(
 
         @app.get("/v1/model-policies")
         async def agent_model_policies():
-            policies = dict(role_policies)
+            policies = {**role_policies, "judge": configured.effective_model_policy_judge}
+            errors = dict(policy_errors)
+            if policies["judge"] != role_policies["judge"]:
+                errors["judge"] = "Your judge policy cannot be used for a Symphony. Using Max."
             if not memory:
-                return {"policies": policies, "policy_errors": policy_errors}
+                return {"policies": policies, "policy_errors": errors}
             curator_error = None
             try:
                 policies["curator"] = await owned_spine.curator_model_policy(principal_id)
             except SpineClientError:
                 curator_error = "Curator settings are unavailable from this Palace."
-            errors = dict(policy_errors)
             try:
                 policies["extractor"] = await owned_spine.extractor_model_policy(principal_id)
             except SpineClientError:
@@ -1815,15 +1816,7 @@ def create_dev_app(
             if not memory and role in {"curator", "extractor"}:
                 raise HTTPException(404, "Memory is not connected.")
             try:
-                parsed = parse_model_policy(body.policy)
-                if str(parsed.value).startswith("subscription:"):
-                    raise ValueError("Subscription choices belong to one conversation.")
-                if parsed.kind == "pinned" and configured.model_choices.excluded(
-                    configured.model_choices.bans(), str(parsed.value)
-                ):
-                    raise ValueError("This model is banned. Lift its ban in model settings.")
-                if role not in {"curator", "extractor"} and parsed.kind == "pinned":
-                    completion_router.model_for(str(parsed.value))
+                configured.validate_role_policy(role, body.policy, completion_router.model_for)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             if role in {"curator", "extractor"}:
@@ -1846,16 +1839,13 @@ def create_dev_app(
             temporary.replace(role_policy_path)
             saved_policies.update(updated)
             role_policies[role] = body.policy
-            inherited_roles.discard(role)
-            if role == "chat":
-                for inherited in inherited_roles:
-                    role_policies[inherited] = body.policy
-                    setattr(configured, f"model_policy_{inherited}", body.policy)
+            if role == "chat" and inherit_subagent and "subagent" not in saved_policies:
+                role_policies["subagent"] = configured.model_policy_subagent = body.policy
             policy_errors.pop(role, None)
             setattr(configured, f"model_policy_{role}", body.policy)
             if role == "chat" and isinstance(model_resolver, ModelPolicyResolver):
                 model_resolver.set_policy(body.policy)
-            return {"policies": role_policies}
+            return {"policies": {**role_policies, "judge": configured.effective_model_policy_judge}}
 
         @app.get("/v1/subscription-sources")
         async def subscription_sources():

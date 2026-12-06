@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 
 import pytest
 
@@ -8,6 +9,80 @@ from harness.cli import main
 from harness.config import HarnessSettings
 from harness.daemon import create_dev_app
 from harness.onboarding import OnboardingError
+
+
+@pytest.mark.parametrize("legacy", [None, "elbow", "floor:25", "slope:1", "budget:1"])
+def test_judge_choice_survives_chat_edits_and_refused_saves(tmp_path, legacy):
+    """A-021 / SD-139: signing a Symphony must reach its judges on fresh and upgraded homes."""
+    from fastapi.testclient import TestClient
+    from pydantic import SecretStr
+
+    path = tmp_path / "model-policies.json"
+    if legacy:
+        path.write_text(json.dumps({"judge": legacy}))
+    settings = HarnessSettings(osimos_home=tmp_path, openai_api_key=SecretStr("test"))
+    with TestClient(create_dev_app(settings=settings)) as client:
+        url = "/v1/model-policies"
+        loaded = client.get(url).json()
+        assert loaded["policies"]["judge"] == "max"
+        assert bool(loaded["policy_errors"].get("judge")) == bool(legacy)
+        assert client.put(f"{url}/chat", json={"policy": "floor:30"}).is_success
+        saved = path.read_bytes()
+        assert json.loads(saved).get("judge") == legacy
+        for refused in ("elbow", "floor:30", "slope:1", "budget:1"):
+            assert client.put(f"{url}/judge", json={"policy": refused}).status_code == 422
+            assert path.read_bytes() == saved
+        assert client.get(url).json()["policies"] == {
+            "chat": "floor:30",
+            "subagent": "floor:30",
+            "judge": "max",
+        }
+        for accepted in ("max", "pinned:openai:gpt-4o-mini"):
+            assert client.put(f"{url}/judge", json={"policy": accepted}).is_success
+            assert client.get(url).json()["policy_errors"] == {}
+            assert json.loads(path.read_bytes())["judge"] == accepted
+    with TestClient(
+        create_dev_app(
+            settings=HarnessSettings(osimos_home=tmp_path, openai_api_key=SecretStr("test"))
+        )
+    ) as restarted:
+        pin = "pinned:openai:gpt-4o-mini"
+        for banned, expected in ((False, pin), (True, "max"), (False, pin)):
+            assert restarted.put(
+                "/v1/model-bans", json={"target": "model:openai:gpt-4o-mini", "banned": banned}
+            ).is_success
+            assert restarted.get(url).json()["policies"]["judge"] == expected
+            assert json.loads(path.read_bytes())["judge"] == pin
+
+
+@pytest.mark.parametrize("source", ["environment", "file"])
+@pytest.mark.parametrize(
+    "policy", ["not-a-policy", "pinned:", "", "pinned:subscription:codex", "pinned:openai:gpt-4o"]
+)
+def test_unusable_judge_uses_max_without_overwriting_its_source(
+    tmp_path, monkeypatch, source, policy
+):
+    """A-021 / SD-139: an unusable judge setting must not stop Settings or a signed Symphony."""
+    from fastapi.testclient import TestClient
+
+    path = tmp_path / "model-policies.json"
+    if source == "file":
+        path.write_text(json.dumps({"judge": policy}))
+    else:
+        monkeypatch.setenv("MODEL_POLICY_JUDGE", policy)
+    saved = path.read_bytes() if path.exists() else None
+    settings = HarnessSettings(osimos_home=tmp_path, openai_api_key=None)
+    with TestClient(create_dev_app(settings=settings)) as client:
+        response = client.get("/v1/model-policies")
+        assert response.is_success
+        assert (
+            response.json()["policies"]["judge"] == settings.effective_model_policy_judge == "max"
+        )
+        assert response.json()["policy_errors"] == {
+            "judge": "Your judge policy cannot be used for a Symphony. Using Max."
+        }
+        assert client.put("/v1/model-policies/judge", json={"policy": policy}).status_code == 422
+        assert (path.read_bytes() if path.exists() else None) == saved
 
 
 @pytest.mark.parametrize("mode", ["local", "remote"])

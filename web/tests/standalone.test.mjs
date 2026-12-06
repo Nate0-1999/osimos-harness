@@ -40,6 +40,36 @@ async function screen(t, active = 'work') {
   return page
 }
 
+async function loadJudge(page, props, policy = 'max', errors = {}) {
+  await page.evaluate(async args => {
+    const { load } = await import('/tests/judgeRowFixture.mjs')
+    load(...args)
+  }, [props, policy, errors])
+  return page.locator('fieldset').filter({ has: page.getByLabel('Judge token-cost policy') })
+}
+
+/** A-021 / SD-139: every visible Judge row names the model a signed Symphony will use. */
+test('Judge offers Pinned and Max and names the Max model in each policy view', async t => {
+  for (const props of [{}, { level: 'Symphony' }, { roleFilter: 'judge' }]) {
+    const page = await screen(t)
+    const row = await loadJudge(page, props)
+    await row.getByText('Max · Fixture Expert', { exact: false }).waitFor()
+    assert.deepEqual(await row.locator('option').allTextContents(), ['Pinned', 'Max'])
+  }
+})
+
+/** A-021 / FL-154: the fallback notice belongs only to the current judge selection. */
+test('reloading an eligible judge removes the previous fallback notice', async t => {
+  const page = await screen(t)
+  const props = { roleFilter: 'judge' }
+  const notice = 'Your judge policy cannot be used for a Symphony. Using Max.'
+  const row = await loadJudge(page, props, 'max', { judge: notice })
+  await row.getByText(notice, { exact: true }).waitFor()
+  await loadJudge(page, props, 'pinned:openrouter:fixture/expert')
+  await row.getByText('Pinned · Fixture Expert', { exact: false }).waitFor()
+  assert.equal(await row.getByText(notice).count(), 0)
+})
+
 /** SD-178 / P4.1 keeps standalone modules, layers and settings local to the installed product. */
 test('standalone Stage and Settings hide Memory, Jobs and Spend', async t => {
   const page = await screen(t)
