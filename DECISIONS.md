@@ -4709,3 +4709,7 @@ When the Memory package is installed, Harness uses Memory’s portable modules d
 ## M8MS7 — Deliver the person's original text [P2]
 
 The command sends its text, origin and save-anyway choice to Memory. A failed connection can queue that request. The outbox records when delivery starts so a lost reply or a restart cannot reinforce the same fact twice. Settings offers an existing home prompt edit to Memory before first display or use.
+
+## M8IC2 — Pair the phone with the computer's conversation [P2.5]
+
+The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. When the thread list replaces the first frame during startup, the selected thread receives its own pairing token so it can finish opening. [SD-133, SD-160, SD-171, SD-172]
