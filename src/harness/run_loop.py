@@ -800,7 +800,10 @@ class RunLoop:
                     or self._symphony_experience.is_trigger(prompt)
                 )
                 model_resolution = (
-                    None if local_symphony else await self._resolution_for_thread(thread_id)
+                    None
+                    if local_symphony
+                    or (turn.image is None and remember_command_text(prompt) is not None)
+                    else await self._resolution_for_thread(thread_id)
                 )
 
                 async with self._lock:
@@ -1171,6 +1174,8 @@ class RunLoop:
         try:
             if self._spend_walls is not None:
                 await self._spend_walls.check_current()
+            if active.turn.image is None and remember_command_text(active.turn.prompt) is not None:
+                model_resolution = None
             if (
                 model_resolution is not None
                 and model_resolution.model.startswith("subscription:")

@@ -71,3 +71,28 @@ test('each ingest candidate can be approved or rejected alone', async () => {
   assert.match(source, /data-testid="seed-memory-approve"[\s\S]*?decideCandidate\(card\.item_uid, 'approve'\)/u)
   assert.match(source, /queue\.batch\.decide/u)
 })
+
+/** ADR-024: global ingestion has no originating thread even while a chat is selected. */
+test('Stage posts only the document and batch identity', async (t) => {
+  const storage = new Map()
+  const events = new EventTarget()
+  globalThis.window = globalThis
+  globalThis.localStorage = {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)}
+  globalThis.addEventListener = events.addEventListener.bind(events)
+  globalThis.dispatchEvent = events.dispatchEvent.bind(events)
+  const { createServer } = await import('vite')
+  const server = await createServer({configFile: false, server: {middlewareMode: true, ws: false, watch: null}, optimizeDeps: {noDiscovery: true}, logLevel: 'silent'})
+  t.after(() => server.close())
+  const { createHostPluginApi, RACK_MANIFESTS } = await server.ssrLoadModule('/src/rack.tsx')
+  const { useHarnessStore } = await server.ssrLoadModule('/src/store.ts')
+  useHarnessStore.setState({selectedThreadId: 'open-chat'})
+  let posted
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/v1/seeds')
+    posted = JSON.parse(options.body)
+    return Response.json({cards: [], duplicate_count: 0})
+  })
+  const doc = {batch_uid: 'doc-batch', source_name: 'notes.md', markdown: '# Dock'}
+  await createHostPluginApi(RACK_MANIFESTS.palace_queue).events.dispatch({type: 'seed.upload', ...doc})
+  assert.deepEqual(posted, doc)
+})

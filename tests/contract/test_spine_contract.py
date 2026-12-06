@@ -500,3 +500,80 @@ async def test_reconnected_cut_delivers_one_card_and_one_learner_notice(tmp_path
     assert (
         uid == queued.payload["event_uid"] and learned["memory_id"] == fact["outcome"]["memory_id"]
     )
+
+
+async def test_client_remembers_raw_fact_over_http(spine_client):
+    """ADR-013 / SD-177: the raw command must reach the same Memory writer over HTTP."""
+    person = "remember-" + uuid4().hex
+    thread = uuid4()
+    saved = await spine_client.remember(
+        dict(
+            principal_id=person,
+            project_key=person,
+            machine_id="contract",
+            thread_id=str(thread),
+            text=RUN_FACT,
+        )
+    )
+    assert saved["ok"] and saved["label"] == "Lighthouse lamp"
+    rows = await spine_client.list_memories(ListMemoriesParams(project_key=person, status="active"))
+    assert [r.origin_thread_id for r in rows.items] == [thread]
+
+
+async def test_client_seeds_raw_document_over_http(spine_client):
+    """A-033 / SD-177: a document client receives actual pending cards from the raw route."""
+    person = "seed-" + uuid4().hex
+    batch = str(uuid4())
+    result = await spine_client.seed_document(
+        dict(
+            principal_id=person,
+            machine_id="contract",
+            batch_uid=batch,
+            markdown="# Dock\n" + RUN_FACT,
+            source_name="dock.md",
+        )
+    )
+    assert result["batch_uid"] == batch
+    [card] = result["cards"]
+    assert (card["state"], card["candidate"]["body"]) == ("pending", RUN_FACT)
+
+
+@pytest.mark.parametrize("shape", ["single", "split"])
+async def test_replay_prepared_outbox_over_http(tmp_path, spine_client, shape):
+    """A-079: a previous-release queued fact or family reaches Memory without another draft."""
+    from harness.agent import HarnessAgent
+    from harness.envelope import EnvelopeFactory
+    from harness.memory_outbox import MemoryOutbox
+
+    person = "old-" + uuid4().hex
+    thread = uuid4()
+    common = dict(
+        principal_id=person,
+        machine_id="old-machine",
+        editor="user",
+        project_key=person,
+        origin_thread_id=str(thread),
+        origin_path="dock",
+        origin_location="/scratch/dock",
+        thread_origin=str(thread),
+    )
+    children = [
+        dict(body=s, label=label, keywords=["dock", "lamp"])
+        for s, label in [(RUN_FACT, "Lamp"), (CAS_ORIGINAL, "Hours")]
+    ]
+    if shape == "single":
+        req = {**common, **children[0], "kind": "fact", "force": True}
+    else:
+        req = {**common, "source_body": HARD_SOURCE, "children": children}
+    box = MemoryOutbox(tmp_path, ids=EnvelopeFactory(machine_id="desk"))
+    box.enqueue("remember", "Ready", {"request": req, "shape": shape})
+    ctx = MemoryToolContext(
+        spine=spine_client, principal_id=person, machine_id="current", agent_id="osimos"
+    )
+    assert await box.flush(lambda item: HarnessAgent.replay_remember(ctx, item.payload)) == 1
+    assert not box.returned()
+    rows = await spine_client.list_memories(ListMemoriesParams(project_key=person, status="active"))
+    assert {r.label for r in rows.items} == ({"Lamp"} if shape == "single" else {"Lamp", "Hours"})
+    assert all(
+        r.origin_thread_id == thread and r.origin_location == "/scratch/dock" for r in rows.items
+    )
