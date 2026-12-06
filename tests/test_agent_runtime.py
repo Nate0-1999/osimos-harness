@@ -27,7 +27,7 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.usage import RequestUsage, RunUsage
 
-from harness.agent import REMEMBER_SPLIT_GUIDANCE, HarnessAgent, RememberResult
+from harness.agent import HarnessAgent, RememberResult
 from harness.agent_runtime import (
     PydanticAITurnRunner,
     _cacheable_prefix_tokens,
@@ -44,8 +44,6 @@ from harness.receipt_queue import SpendReceiptQueue
 from harness.run_protocol import DynamicSystemInstructions, UsageSnapshot
 from harness.spine_client import (
     MemoryKind,
-    MemorySplitRequest,
-    MemorySplitResponse,
     SearchResponse,
     SimilarityMemoryCard,
     SpendEventsRequest,
@@ -1430,11 +1428,8 @@ def test_cacheable_prefix_uses_only_the_terminal_provider_response() -> None:
 
 
 @pytest.mark.asyncio
-async def test_remember_dispatch_receives_the_same_thread_model_and_routing_settings() -> None:
-    """ADR-013 is defended by verifying that remember dispatch receives the same thread model
-    and routing settings; this prevents drift in the streaming model runtime and history
-    boundary.
-    """
+async def test_remember_dispatch_leaves_the_thread_model_unused() -> None:
+    """ADR-013 / SD-177: dispatching a Memory command needs no chat model or key."""
     marker = FunctionModel(function=lambda _messages, _info: ModelResponse(parts=[TextPart("x")]))
 
     class RememberSpyAgent:
@@ -1472,17 +1467,9 @@ async def test_remember_dispatch_receives_the_same_thread_model_and_routing_sett
 
     assert outcome.stop_reason is StopReason.END_TURN
     assert emitted.texts == ["remembered"]
-    assert spy.selected_names == [resolution.model]
+    assert spy.selected_names == []
     assert len(spy.dispatch_calls) == 1
-    assert spy.dispatch_calls[0]["model"] is marker
-    assert spy.dispatch_calls[0]["model_settings"] == {
-        "extra_body": {"session_id": "thread-remember"},
-        "openrouter_usage": {"include": True},
-        "openrouter_cache_instructions": True,
-        "openrouter_cache_messages": True,
-        "openrouter_cache_tool_definitions": True,
-        "openrouter_provider": {"sort": "price"},
-    }
+    assert set(spy.dispatch_calls[0]) == {"context"}
 
 
 @pytest.mark.asyncio
@@ -1751,300 +1738,6 @@ async def test_remember_uses_dispatch_and_emits_its_visible_result() -> None:
     assert emitted.events == [{"event_kind": "remember_refused"}]
     assert emitted.usages == []
     assert model.last_model_request_parameters is None
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_a049_label_and_split_share_one_two_request_runtime_usage_wall() -> None:
-    """F027, A-049, ADR-022, and SPEC B.6 rule 12 are defended here.
-    Label fallback and semantic split share usage, emit once, and stop at two model requests.
-    """
-    source_id = UUID("52345678-1234-5678-1234-567812345678")
-    child_one_id = UUID("62345678-1234-5678-1234-567812345678")
-    child_two_id = UUID("72345678-1234-5678-1234-567812345678")
-    now = datetime(2026, 8, 9, 12, tzinfo=UTC)
-
-    def unit(memory_id: UUID, label: str, body: str, status: str) -> dict[str, object]:
-        return {
-            "memory_id": memory_id,
-            "principal_id": "principal-1",
-            "label": label,
-            "body": body,
-            "kind": "fact",
-            "keywords": ["fact", "garden"],
-            "project_key": None,
-            "thread_origin": str(THREAD_UUID),
-            "origin_thread_id": THREAD_UUID,
-            "origin_path": "/workspace/notes.md",
-            "pin": False,
-            "status": status,
-            "revision": 1,
-            "stats": {},
-            "bias": 0.0,
-            "embedding_model": "text-embedding-3-small",
-            "created_at": now,
-            "updated_at": now,
-        }
-
-    class SplitSpine:
-        def __init__(self) -> None:
-            self.requests: list[MemorySplitRequest] = []
-
-        async def search(self, request):
-            return SearchResponse(results=[])
-
-        async def create_memory_split(self, request: MemorySplitRequest) -> MemorySplitResponse:
-            self.requests.append(request)
-            return MemorySplitResponse(
-                source=unit(source_id, "Split source", request.source_body, "tombstoned"),
-                created=[
-                    unit(child_one_id, "First fact", "Fact one.", "active"),
-                    unit(child_two_id, "Second fact", "Fact two.", "active"),
-                ],
-            )
-
-    outputs = [
-        {"label": "L" * 65, "keywords": ["fact", "garden"]},
-        {
-            "candidates": [
-                {"label": "First fact", "body": "Fact one.", "keywords": ["fact", "one"]},
-                {"label": "Second fact", "body": "Fact two.", "keywords": ["fact", "two"]},
-            ],
-        },
-    ]
-
-    async def respond(_messages, _info) -> ModelResponse:
-        return ModelResponse(parts=[TextPart(json.dumps(outputs.pop(0)))])
-
-    spine = SplitSpine()
-    emitted = RecordingEmitter()
-    spend = RecordingSpend()
-    runner = PydanticAITurnRunner(
-        HarnessAgent(settings(), model=FunctionModel(function=respond)),
-        lambda _: context(spine),
-        spend,
-    )
-
-    outcome = await runner.run(
-        thread_id="thread-1",
-        prompt="/remember Fact one. Fact two.",
-        message_history=(),
-        emit=emitted,
-    )
-
-    assert outcome.stop_reason is StopReason.END_TURN
-    assert outcome.usage.requests == 2
-    assert emitted.texts == ["Remembered 2 linked memories: 'First fact', 'Second fact'."]
-    assert len(spine.requests) == 1
-    assert outputs == []
-    assert len(spend.requests) == 1
-    receipt_events = spend.requests[0].events
-    assert len({event.ref for event in receipt_events}) == 2
-    assert {event.memory_id for event in receipt_events} == {source_id}
-    assert {event.purpose for event in receipt_events} == {"remember"}
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_a049_invalid_structured_split_guides_instead_of_failing_the_turn() -> None:
-    """F027, A-049, A-050, ADR-022, and SPEC B.6 rule 12 are defended here.
-    Malformed model structure is an invalid draft, so it guides with zero writes rather than ERROR.
-    """
-    outputs = [json.dumps({"label": "L" * 65, "keywords": ["fact", "garden"]}), "not-json"]
-
-    async def respond(_messages, _info) -> ModelResponse:
-        return ModelResponse(parts=[TextPart(outputs.pop(0))])
-
-    emitted = RecordingEmitter()
-    runner = PydanticAITurnRunner(
-        HarnessAgent(settings(), model=FunctionModel(function=respond)),
-        lambda _: context(),
-    )
-
-    outcome = await runner.run(
-        thread_id="thread-1",
-        prompt="/remember Fact one. Fact two.",
-        message_history=(),
-        emit=emitted,
-    )
-
-    assert outcome.stop_reason is StopReason.END_TURN
-    assert outcome.usage.requests == 2
-    assert emitted.texts == [REMEMBER_SPLIT_GUIDANCE]
-    assert outputs == []
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_f047_split_planner_timeout_ends_once_with_guidance_and_zero_writes() -> None:
-    """F047, F039, ADR-022, and SPEC D.2 112 require the over-cap split timeout
-    row to end once with no partial save or browser-side terminal fiction.
-    """
-    cancelled = asyncio.Event()
-
-    async def never_finishes(_messages, _info) -> ModelResponse:
-        try:
-            await asyncio.Future()
-        finally:
-            cancelled.set()
-
-    emitted = RecordingEmitter()
-    runner = PydanticAITurnRunner(
-        HarnessAgent(
-            settings(memory_max_tokens=1, remember_split_timeout_seconds=0.01),
-            model=FunctionModel(function=never_finishes),
-        ),
-        lambda _: context(),
-    )
-
-    outcome = await asyncio.wait_for(
-        runner.run(
-            thread_id="thread-1",
-            prompt="/remember Fact one. Fact two. Fact three.",
-            message_history=(),
-            emit=emitted,
-        ),
-        timeout=1,
-    )
-
-    assert outcome.stop_reason is StopReason.END_TURN
-    assert outcome.message_history == ()
-    assert len(emitted.texts) == 1
-    assert "took too long" in emitted.texts[0]
-    assert "composer" in emitted.texts[0]
-    assert cancelled.is_set()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("state", ["incomplete", "suspended", "interrupted"])
-@pytest.mark.usefixtures("memory_package")
-async def test_f047_nonterminal_split_outcome_uses_the_same_guidance_matrix_row(
-    state: str,
-) -> None:
-    """F047, F039, ADR-022, and SPEC D.2 112 require every nonterminal split
-    provider state to converge on the same one-voice, zero-write outcome.
-    """
-    output = {
-        "candidates": [
-            {"label": "First fact", "body": "Fact one.", "keywords": ["fact", "one"]},
-            {"label": "Second fact", "body": "Fact two.", "keywords": ["fact", "two"]},
-        ],
-    }
-
-    async def nonterminal(_messages, _info) -> ModelResponse:
-        return ModelResponse(
-            parts=[TextPart(json.dumps(output))],
-            finish_reason="length",
-            state=state,  # type: ignore[arg-type]
-        )
-
-    emitted = RecordingEmitter()
-    outcome = await PydanticAITurnRunner(
-        HarnessAgent(
-            settings(memory_max_tokens=1),
-            model=FunctionModel(function=nonterminal),
-        ),
-        lambda _: context(),
-    ).run(
-        thread_id="thread-1",
-        prompt="/remember Fact one. Fact two.",
-        message_history=(),
-        emit=emitted,
-    )
-
-    assert outcome.stop_reason is StopReason.END_TURN
-    assert emitted.texts == [REMEMBER_SPLIT_GUIDANCE]
-
-
-@pytest.mark.asyncio
-async def test_a049_split_provider_failure_keeps_runtime_error_semantics() -> None:
-    """F027, A-049, A-050, ADR-022, and SPEC B.6 rule 12 are defended here.
-    Provider transport failure is not an invalid draft and must retain the ordinary ERROR outcome.
-    """
-
-    def fail_split(_messages, _info):
-        raise RuntimeError("split provider failed")
-
-    runner = PydanticAITurnRunner(
-        HarnessAgent(
-            settings(memory_max_tokens=1),
-            model=FunctionModel(function=fail_split),
-        ),
-        lambda _: context(),
-    )
-
-    outcome = await runner.run(
-        thread_id="thread-1",
-        prompt="/remember Fact one. Fact two.",
-        message_history=(),
-        emit=RecordingEmitter(),
-    )
-
-    assert outcome.stop_reason is StopReason.ERROR
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_remember_label_budget_maps_to_budget_exceeded_with_usage() -> None:
-    """ADR-013 is defended by verifying that remember label budget maps to budget exceeded with
-    usage; this prevents drift in the streaming model runtime and history boundary.
-    """
-    runner = PydanticAITurnRunner(
-        HarnessAgent(
-            settings(run_total_tokens_limit=1),
-            model=TestModel(
-                call_tools=[],
-                custom_output_text=json.dumps(
-                    {
-                        "label": "Durable label",
-                        "keywords": ["durable", "fact"],
-                    }
-                ),
-            ),
-        ),
-        lambda _: context(),
-    )
-    emitted = RecordingEmitter()
-
-    history = (ModelRequest(parts=[UserPromptPart("existing conversation")]),)
-    outcome = await runner.run(
-        thread_id="thread-1",
-        prompt="/remember a durable fact",
-        message_history=history,
-        emit=emitted,
-    )
-
-    assert outcome.stop_reason is StopReason.BUDGET_EXCEEDED
-    assert outcome.message_history == history
-    assert outcome.usage.requests == 1
-    assert outcome.usage.input_tokens > 0
-    assert outcome.usage.output_tokens > 0
-    assert emitted.usages[-1] == outcome.usage
-    assert emitted.texts == []
-
-
-@pytest.mark.asyncio
-async def test_remember_label_provider_failure_maps_to_error() -> None:
-    """ADR-013 is defended by verifying that remember label provider failure maps to error;
-    this prevents drift in the streaming model runtime and history boundary.
-    """
-
-    def fail_label(_messages, _info):
-        raise RuntimeError("label provider failed")
-
-    runner = PydanticAITurnRunner(
-        HarnessAgent(settings(), model=FunctionModel(function=fail_label)),
-        lambda _: context(),
-    )
-
-    outcome = await runner.run(
-        thread_id="thread-1",
-        prompt="/remember a durable fact",
-        message_history=(),
-        emit=RecordingEmitter(),
-    )
-
-    assert outcome.stop_reason is StopReason.ERROR
 
 
 @pytest.mark.asyncio

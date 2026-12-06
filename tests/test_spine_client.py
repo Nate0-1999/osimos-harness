@@ -160,6 +160,8 @@ def test_client_exposes_all_spine_routes() -> None:
         "create_extraction",
         "backfill_projects",
         "create_seed",
+        "remember",
+        "seed_document",
         "approval_queue",
         "curator_activity",
         "curator_model_policy",

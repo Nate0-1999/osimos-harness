@@ -95,6 +95,7 @@ from harness.resources import ResourceWatch
 from harness.run_loop import ProjectBindingConflict, PromptIdConflict, RunLoop, ThreadWorkspaceMoved
 from harness.run_protocol import RunEmitter, TurnOutcome, UsageSnapshot
 from harness.seed import SeedUploadRequest
+from harness.seed_identity import seed_batch_uid
 from harness.seed_jump_start import AgentFileOffers, discover_agent_files
 from harness.spend import cache_savings
 from harness.spend_walls import SpendLimits, SpendWalls
@@ -1054,6 +1055,7 @@ def create_dev_app(
         spine = SpineClient(
             configured.spine_url, token.get_secret_value(), principal_id=configured.principal_id
         )
+        spine.prompt_home = home
     memory = spine is not None
     if not memory:
         configured.osimos_palace_mode = "standalone"
@@ -2287,15 +2289,6 @@ def create_dev_app(
         if not memory:
             return
 
-        from harness.seed import SeedIngestionService
-
-        seed_ingestion = SeedIngestionService(
-            agent=owned_agent,
-            spine=owned_spine,
-            principal_id=principal_id,
-            machine_id=machine_id,
-        )
-
         @app.post("/v1/approval-queue/{item_uid}/decisions")
         async def decide_queue_item(
             item_uid: str, body: QueueDecisionIntent
@@ -2372,7 +2365,23 @@ def create_dev_app(
         @app.post("/v1/seeds")
         async def ingest_seed(upload: SeedUploadRequest):
             try:
-                return await seed_ingestion.ingest(upload)
+                data = upload.model_dump(mode="json")
+                if upload.batch_uid == seed_batch_uid(upload.source_name, upload.markdown):
+                    data["batch_uid"] = str(
+                        seed_batch_uid(
+                            upload.source_name, upload.markdown, principal_id=principal_id
+                        )
+                    )
+                return await owned_spine.seed_document(
+                    {
+                        **data,
+                        **configured.fact_limits(),
+                        "principal_id": principal_id,
+                        "machine_id": machine_id,
+                    }
+                )
+            except SpineProblemError as exc:
+                raise HTTPException(exc.status_code, exc.problem.detail) from exc
             except ValueError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

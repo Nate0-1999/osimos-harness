@@ -795,6 +795,7 @@ function dispatchRackAction<Action extends RackAction>(
             batch_uid: action.batch_uid,
             source_name: action.source_name,
             markdown: action.markdown,
+            thread_id: getRackSnapshot().selectedThreadId,
           }),
         }) as Promise<RackActionResult<Action>>
       case 'queue.batch.decide':

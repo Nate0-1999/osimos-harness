@@ -65,6 +65,16 @@ class HarnessSettings(BaseSettings):
     toolset_fence_reads: bool = False
     toolset: Literal["pydantic", "none"] = "pydantic"
 
+    def fact_limits(self):
+        return self.model_dump(
+            include={
+                "label_max",
+                "memory_max_tokens",
+                "run_request_limit",
+                "run_total_tokens_limit",
+            }
+        )
+
     @field_validator("spine_token")
     @classmethod
     def strip_memory_token(cls, value: SecretStr | None) -> SecretStr | None:

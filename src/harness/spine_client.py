@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from hashlib import sha256
 from typing import Annotated, Any, Literal, Never
 from uuid import UUID
 
@@ -1238,6 +1239,8 @@ class SpineClient:
         self._projections: dict = {}
         self._graph_lock = asyncio.Lock()
         self._spend_lock = asyncio.Lock()
+        self.prompt_home = None
+        self._imported_fact_prompts = set()
         self._owned_queue_items: set[str] = set()
         self._owned_queue_batches: set[UUID] = set()
         self.on_busy: Callable[[str], Awaitable[None]] | None = None
@@ -1779,6 +1782,40 @@ class SpineClient:
         )
         return _expect_success(response, status=200, adapter=_PROJECT_BACKFILL_RESPONSE)
 
+    async def _import_fact_prompts(self, principal_id):
+        if self.prompt_home is None or principal_id in self._imported_fact_prompts:
+            return
+        from harness._shared.prompt import PromptEdit
+        from harness.prompt_run import HomePrompts
+
+        edits = HomePrompts(self.prompt_home).read()
+        for key, edit in edits.items():
+            if key.startswith(("remember.", "seed.")):
+                await self.save_agent_prompt(principal_id, key, PromptEdit(**edit), if_absent=True)
+        self._imported_fact_prompts.add(principal_id)
+
+    async def remember(self, body):
+        await self._import_fact_prompts(body["principal_id"])
+        response = await self._request("POST", "v1/remember", json_body=body, timeout=1800)
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
+
+    async def seed_document(self, body):
+        await self._import_fact_prompts(body["principal_id"])
+        try:
+            response = await self._request("POST", "v1/seeds", json_body=body, timeout=1800)
+        except SpineTransportError:
+            pending = await self.approval_queue(body["principal_id"], birthplace="seed")
+            digest = sha256(body["markdown"].encode()).hexdigest()
+            cards = [
+                card.model_dump(mode="json")
+                for card in pending.cards
+                if str(card.batch_uid) == str(body["batch_uid"]) and card.source_sha256 == digest
+            ]
+            if not cards:
+                raise
+            return {"batch_uid": str(body["batch_uid"]), "cards": cards, "duplicate_count": 0}
+        return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
+
     async def create_seed(self, request: SeedRequest) -> SeedResponse:
         response = await self._request("POST", "v1/seeds", json_body=_request_body(request))
         return _expect_success(response, status=200, adapter=_SEED_RESPONSE)
@@ -1813,16 +1850,17 @@ class SpineClient:
         return _expect_success(response, status=200, adapter=_CURATOR_ACTIVITY)
 
     async def agent_prompts(self, principal_id):
+        await self._import_fact_prompts(principal_id)
         response = await self._request(
             "GET", "v1/agent-prompts", params={"principal_id": principal_id}
         )
         return _expect_success(response, status=200, adapter=TypeAdapter(list[dict[str, Any]]))
 
-    async def save_agent_prompt(self, principal_id, prompt_id, edit):
+    async def save_agent_prompt(self, principal_id, prompt_id, edit, *, if_absent=False):
         response = await self._request(
             "PUT",
             f"v1/agent-prompts/{prompt_id}",
-            params={"principal_id": principal_id},
+            params={"principal_id": principal_id, **({"if_absent": "true"} if if_absent else {})},
             json_body=edit.model_dump(),
         )
         return _expect_success(response, status=200, adapter=TypeAdapter(dict[str, Any]))
@@ -1966,7 +2004,15 @@ class SpineClient:
                         headers=headers,
                         timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
                     )
-                    if response.status_code not in {429, 503}:
+                    if (
+                        path == "v1/remember"
+                        or (
+                            path == "v1/seeds"
+                            and "markdown" in (json_body or {})
+                            and "candidates" not in json_body
+                        )
+                        or response.status_code not in {429, 503}
+                    ):
                         recovered = True
                         return response
                     if path == "v1/conversation-extractions" and response.status_code == 503:

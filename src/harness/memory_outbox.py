@@ -150,7 +150,10 @@ class MemoryOutbox:
         for path in self._paths():
             item = QueuedWrite.model_validate_json(path.read_text("utf-8"))
             try:
-                refusal = await push(item)
+                if item.kind == "remember":
+                    refusal = await self._deliver_remember(path, item, push)
+                else:
+                    refusal = await push(item)
             except ExtractorSettingsUnchanged:
                 continue
             except ExtractorSettingsError as exc:
@@ -173,6 +176,24 @@ class MemoryOutbox:
             path.unlink()
             done += 1
         return done
+
+    async def _deliver_remember(self, path, item, push):
+        # A-079: a crash after sending may already have reinforced the memory.
+        uncertain = "Memory may already have saved this note. Check Memory before trying again."
+        if item.payload.get("sending"):
+            return uncertain
+        item.payload["sending"] = True
+        self._write(path, item.model_dump_json())
+        try:
+            return await push(item)
+        except SpineClientError as exc:
+            if never_reached_palace(exc):
+                del item.payload["sending"]
+                self._write(path, item.model_dump_json())
+                raise
+            if isinstance(exc, SpineProblemError):
+                return exc.problem.detail or exc.problem.title
+            return uncertain
 
     def _paths(self) -> list[Path]:
         return sorted(self.root.glob("*.json"))

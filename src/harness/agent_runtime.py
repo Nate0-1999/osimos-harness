@@ -224,9 +224,12 @@ class PydanticAITurnRunner:
         is_browser_consent = browser_open_web_command(prompt)
         context: MemoryToolContext | None = None
         account: Callable[[str], str | None] = _no_account
-        remembered_memory_id: UUID | None = None
-        selected_model = self._agent.model_for(
-            model_resolution.model if model_resolution is not None else None
+        selected_model = (
+            None
+            if is_remember
+            else self._agent.model_for(
+                model_resolution.model if model_resolution is not None else None
+            )
         )
         model_settings = _model_settings(model_resolution, thread_id)
 
@@ -636,23 +639,20 @@ class PydanticAITurnRunner:
                     model_visible=False,
                 )
             if is_remember:
-                with capture_run_messages() as captured:
-                    dispatched = await self._agent.dispatch(
-                        prompt,
-                        context=context,
-                        model=selected_model,
-                        model_settings=model_settings,
-                        usage=run_usage,
-                        raise_model_errors=True,
-                        captured_messages=captured,
+                dispatched = await self._agent.dispatch(prompt, context=context)
+                usage = dispatched.usage
+                await bridge.publish_usage(usage)
+                if dispatched.limit_reached:
+                    await emit.event(
+                        _turn_limit_event(
+                            self._agent.usage_limits, reached=dispatched.limit_reached
+                        )
                     )
-                remembered_memory_id = dispatched.memory_id
+                    return TurnOutcome(StopReason.BUDGET_EXCEEDED, prior_history, usage)
                 if not dispatched.ok:
                     # F165: a refused /remember hands its text back to the composer.
                     await emit.event({"event_kind": "remember_refused"})
                 await emit.text(dispatched.message)
-                usage = _failure_usage(run_usage, captured, ())
-                await bridge.publish_usage(usage)
                 return TurnOutcome(StopReason("end_turn"), prior_history, usage)
 
             crossings = getattr(context.toolset, "crossings", None)
@@ -939,8 +939,8 @@ class PydanticAITurnRunner:
                 prior_history=prior_history,
                 context=context,
                 emit=emit,
-                purpose="remember" if is_remember else "building",
-                memory_id=remembered_memory_id,
+                purpose="building",
+                memory_id=None,
             )
             await self._record_spend(
                 boundary_messages,

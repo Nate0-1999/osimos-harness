@@ -7,10 +7,10 @@ from harness.agent_prompts import PROMPTS, HomePrompts
 
 
 @pytest.mark.usefixtures("memory_package")
-def test_saved_divider_survives_default_updates_and_runs_hold_their_words(tmp_path):
+def test_saved_workspace_prompt_survives_default_updates_and_runs_hold_their_words(tmp_path):
     """P2 / SD-178: an upgrade must never erase the owner's reviewed divider wording."""
     store = HomePrompts(tmp_path)
-    divider = PROMPTS["remember.divide"]
+    divider = PROMPTS["chat.workspace"]
     before = store.read()
     store.save(divider, "Keep the schedule together.", divider.digest)
     during = store.read()
@@ -31,12 +31,12 @@ def test_every_shipped_prompt_matches_its_pre_editor_literal():
 
 
 @pytest.mark.usefixtures("memory_package")
-def test_running_turn_keeps_the_divider_when_settings_change(tmp_path):
+def test_running_turn_keeps_its_prompt_when_settings_change(tmp_path):
     """P2 / SD-177 / P2: a divider retry must use the same instructions as its first request."""
     from harness.prompt_run import prompt_snapshot, wording
 
     store = HomePrompts(tmp_path)
-    prompt = PROMPTS["remember.divide"]
+    prompt = PROMPTS["chat.workspace"]
     with prompt_snapshot(tmp_path):
         store.save(prompt, "Keep the dates together.", prompt.digest)
         with prompt_snapshot(tmp_path):
@@ -215,64 +215,6 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_remember_keeps_divider_edits_in_the_initial_and_retry_requests(tmp_path):
-    """P2 / SD-176: the divider must keep its saved wording through a bad reply."""
-    from pydantic_ai.messages import ModelResponse, TextPart
-    from pydantic_ai.models.function import FunctionModel
-
-    from harness.agent import HarnessAgent
-    from tests.test_agent import FakeSpine, context, settings
-
-    store = HomePrompts(tmp_path)
-    divider = PROMPTS["remember.divide"]
-    retry = PROMPTS["remember.retry"]
-    calls = []
-
-    def respond(messages, info):
-        calls.append((info.instructions, messages[-1].parts[-1].content))
-        store.save(divider, "Use the newly saved words.", divider.digest)
-        return ModelResponse(parts=[TextPart('{"candidates":[]}')])
-
-    agent = HarnessAgent(
-        settings(osimos_home=tmp_path, memory_max_tokens=5), model=FunctionModel(respond)
-    )
-    store.save(divider, "Separate the two dates.", divider.digest)
-    store.save(retry, "Read the dates again.", retry.digest)
-    result = await agent.remember(
-        "The team meets on Mondays and the council meets on Friday.",
-        context=context(FakeSpine(outcome=None)),
-    )
-    assert len(calls) == 2 and all("Separate the two dates." in c[0] for c in calls)
-    assert "Read the dates again." in calls[1][1]
-    assert "Divide a memory" in result.message and "Retry the divider" in result.message
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("memory_package")
-async def test_standalone_label_agent_sends_the_configured_home_prompt(tmp_path):
-    """P2 / SD-177: the standalone label agent must use its owner's home on its next request."""
-    from pydantic_ai.messages import ModelResponse, TextPart
-    from pydantic_ai.models.function import FunctionModel
-
-    from harness.agent import HarnessAgent
-    from tests.test_agent import settings
-
-    requests = []
-
-    def reply(messages, info):
-        requests.append(info.instructions)
-        return ModelResponse(parts=[TextPart('{"label":"date","keywords":["date"]}')])
-
-    agent = HarnessAgent(settings(osimos_home=tmp_path), model=FunctionModel(reply))
-    prompt = PROMPTS["remember.draft"]
-    for saved in ("Use the earliest date.", "Emphasize the weekday."):
-        HomePrompts(tmp_path).save(prompt, saved, prompt.digest)
-        await agent.label_agent.run("The next review is on Monday.")
-        assert saved in requests[-1]
-
-
-@pytest.mark.asyncio
 async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, monkeypatch):
     """P2 / SD-177: a standalone manager must send the saved tool description."""
     from pydantic_ai.messages import ModelResponse, TextPart
@@ -312,8 +254,6 @@ async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, mon
         "chat.memory",
         "compaction.ask",
         "permission.write",
-        "seed.split",
-        "seed.verdict",
         "worker.task",
     ],
 )
@@ -323,11 +263,6 @@ async def test_model_entry_point_uses_the_configured_prompt(tmp_path, prompt_id)
     from pydantic_ai.messages import ModelResponse, TextPart
     from pydantic_ai.models.function import FunctionModel
     from pydantic_ai.usage import RunUsage
-
-    if prompt_id.startswith("seed."):
-        ExtractionCandidateDraft = pytest.importorskip(
-            "spine.extraction.facts"
-        ).ExtractionCandidateDraft
 
     from harness.agent import HarnessAgent
     from tests.test_agent import FakeSpine, context, settings
@@ -356,13 +291,6 @@ async def test_model_entry_point_uses_the_configured_prompt(tmp_path, prompt_id)
         await agent.judge_boundary("Review", **options)
     elif prompt_id == "compaction.ask":
         await agent.compaction_questions("Review", on_result=None, **options)
-    elif prompt_id == "seed.split":
-        await agent.split_seed("dates.md", "Monday")
-    elif prompt_id == "seed.verdict":
-        fact = ExtractionCandidateDraft(
-            label="Day", body="Monday", kind="fact", keywords=["review", "date"]
-        )
-        await agent.propose_extraction_verdict(fact, [])
     else:
         await agent.worker_agent.run("Review", deps=deps)
     assert len(observed) == 1 and "Review the supplied dates." in observed[0]

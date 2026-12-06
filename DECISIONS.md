@@ -4705,3 +4705,7 @@ SD-176–178. A run reads the home prompt edits once. Structured agents keep the
 The bare wheel starts chat with a local journal. The `memory` extra pins the matching Memory release. An existing Palace profile requires that wheel before startup can migrate or write the home. The daemon owns the capability that selects Memory workers, prompts and screens. [SD-178]
 
 When the Memory package is installed, Harness uses Memory’s portable modules directly so exceptions and typed values cross the package boundary intact. Standalone Harness uses byte-identical private copies of those six modules. [P4.1]
+
+## M8MS7 — Deliver the person's original text [P2]
+
+The command sends its text, origin and save-anyway choice to Memory. A failed connection can queue that request. The outbox records when delivery starts so a lost reply or a restart cannot reinforce the same fact twice. Settings offers an existing home prompt edit to Memory before first display or use.

@@ -15,20 +15,17 @@ if TYPE_CHECKING:
     from harness.context_window import ContextCut, ReturnShare
     from harness.toolset import StandardToolset
 
-from harness.memory_outbox import MemoryOutbox, QueuedForPalace, never_reached_palace
+from harness.memory_outbox import MemoryOutbox
 from harness.progressive_prompt import workspace_location_path
 from harness.spine_client import (
     CreatedMemoryResponse,
     CreateMemoryConflictError,
     CreateMemoryRequest,
     CreateMemoryResponse,
-    CreateMemorySplitResponse,
     DuplicateMemoryConflict,
     LabelConflict,
     ListMemoriesParams,
     MemoryKind,
-    MemorySplitChild,
-    MemorySplitRequest,
     MemoryStatus,
     MemoryUnit,
     PagedMemoryListResponse,
@@ -53,9 +50,7 @@ class SpineGateway(Protocol):
 
     async def create_memory(self, request: CreateMemoryRequest) -> CreateMemoryResponse: ...
 
-    async def create_memory_split(
-        self, request: MemorySplitRequest
-    ) -> CreateMemorySplitResponse: ...
+    async def remember(self, request: dict) -> dict: ...
 
     async def search(self, request: SearchRequest) -> SearchResponse: ...
 
@@ -240,92 +235,6 @@ async def edit_memory(
         return render_spine_error("edit", exc)
 
     return f"memory updated: {_render_unit(updated)}"
-
-
-async def create_remembered_memory(
-    context: MemoryToolContext,
-    *,
-    label: str,
-    body: str,
-    keywords: list[str],
-    force: bool = False,
-    queued: CreateMemoryRequest | None = None,
-) -> CreateMemoryResponse:
-    """Create the user-authored fact in the thread's authoritative project.
-
-    ``queued`` replays an outbox request exactly as it was made (M4BW).
-    """
-
-    request = queued or CreateMemoryRequest(
-        principal_id=context.principal_id,
-        label=label,
-        body=body,
-        kind=MemoryKind.FACT,
-        keywords=keywords,
-        project_key=context.project_key,
-        thread_origin=str(context.thread_id) if context.thread_id is not None else None,
-        origin_thread_id=context.thread_id,
-        origin_path=context.current_origin_path(),
-        origin_location=context.current_origin_location(),
-        editor="user",
-        machine_id=context.machine_id,
-        force=force,
-    )
-    try:
-        return await context.spine.create_memory(request)
-    except SpineClientError as exc:
-        _queue_unreached(context, exc, queued, label, "single", request)
-        raise
-
-
-async def create_remembered_memory_split(
-    context: MemoryToolContext,
-    *,
-    source_body: str,
-    children: list[MemorySplitChild],
-    queued: MemorySplitRequest | None = None,
-) -> CreateMemorySplitResponse:
-    """Atomically create one user-authored split family in the thread's project."""
-
-    request = queued or MemorySplitRequest(
-        principal_id=context.principal_id,
-        source_body=source_body,
-        project_key=context.project_key,
-        children=children,
-        thread_origin=str(context.thread_id) if context.thread_id is not None else None,
-        origin_thread_id=context.thread_id,
-        origin_path=context.current_origin_path(),
-        origin_location=context.current_origin_location(),
-        editor="user",
-        machine_id=context.machine_id,
-    )
-    try:
-        return await context.spine.create_memory_split(request)
-    except SpineClientError as exc:
-        label = ", ".join(child.label for child in request.children)
-        _queue_unreached(context, exc, queued, label, "split", request)
-        raise
-
-
-def _queue_unreached(
-    context: MemoryToolContext,
-    exc: SpineClientError,
-    queued: object | None,
-    label: str,
-    shape: str,
-    request: CreateMemoryRequest | MemorySplitRequest,
-) -> None:
-    """A-079: a /remember the Palace provably never received waits in the outbox.
-
-    A request that may have landed (a timeout) still fails loudly: a resend must never make
-    the Palace count the fact twice (owner, FL-173).
-    """
-
-    if queued is None and context.outbox is not None and never_reached_palace(exc):
-        context.outbox.enqueue(
-            "remember", label, {"shape": shape, "request": request.model_dump(mode="json")}
-        )
-        raise QueuedForPalace(len(context.outbox.waiting())) from exc
 
 
 async def _resolve_active_memory(

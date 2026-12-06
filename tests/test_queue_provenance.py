@@ -260,13 +260,12 @@ def test_seed_route_returns_omitted_parameters(tmp_path, monkeypatch):
     """ADR-022: the HTTP caller receives the retry detail alongside the seed review result."""
     from unittest.mock import AsyncMock
 
-    from harness.seed import RetriedSeedResponse, SeedIngestionService
-
-    app = _app(tmp_path, monkeypatch, machine_id="fixture", spine=DecisionSpine())
-    result = RetriedSeedResponse(
-        batch_uid=BATCH_UID, cards=[], duplicate_count=1, omitted_parameters=["temperature"]
+    spine = DecisionSpine()
+    result = dict(
+        batch_uid=str(BATCH_UID), cards=[], duplicate_count=1, omitted_parameters=["temperature"]
     )
-    monkeypatch.setattr(SeedIngestionService, "ingest", AsyncMock(return_value=result))
+    spine.seed_document = AsyncMock(return_value=result)
+    app = _app(tmp_path, monkeypatch, machine_id="fixture", spine=spine)
     with TestClient(app) as client:
         response = client.post(
             "/v1/seeds",
@@ -278,3 +277,4 @@ def test_seed_route_returns_omitted_parameters(tmp_path, monkeypatch):
         )
     assert response.status_code == 200
     assert response.json()["omitted_parameters"] == ["temperature"]
+    assert spine.seed_document.await_args.args[0]["markdown"] == "Keep this."
