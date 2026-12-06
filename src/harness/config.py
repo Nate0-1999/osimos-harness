@@ -11,6 +11,11 @@ from harness._shared.model_policy import HomeModelChoices, parse_model_policy
 from harness.checkpoints import DEFAULT_MAX_BYTES, DEFAULT_MAX_FILES, DEFAULT_TIMEOUT_SECONDS
 
 
+def effective_judge_policy(policy: str | None) -> str:
+    """A-021: judges use their own pin or Max, independent of the chat policy."""
+    return policy if policy and parse_model_policy(policy).kind in {"pinned", "max"} else "max"
+
+
 class HarnessSettings(BaseSettings):
     """Spine access, provider keys, model selection, and bounded-run defaults."""
 

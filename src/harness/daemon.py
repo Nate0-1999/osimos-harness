@@ -37,7 +37,7 @@ from harness.agent_prompts import MEMORY_PROMPT_IDS, PROMPTS, HomePrompts
 from harness.agent_runtime import PydanticAITurnRunner
 from harness.checkpoints import WorkspaceCheckpoints
 from harness.commands import browser_open_web_command
-from harness.config import HarnessSettings
+from harness.config import HarnessSettings, effective_judge_policy
 from harness.context_window import (
     ContextWindowSnapshot,
     ContextWindowTracker,
@@ -1083,7 +1083,7 @@ def create_dev_app(
     role_policies = {
         "chat": configured.effective_model_policy_chat,
         "subagent": configured.model_policy_subagent or configured.effective_model_policy_chat,
-        "judge": configured.model_policy_judge or configured.effective_model_policy_chat,
+        "judge": effective_judge_policy(configured.model_policy_judge),
     }
     policy_errors: dict[str, str] = {}
     saved_policies = {}
@@ -1102,13 +1102,13 @@ def create_dev_app(
                         )
                         continue
                 role_policies[role] = saved_policies[role]
-    inherited_roles = {
-        role
-        for role in ("subagent", "judge")
-        if role not in saved_policies and getattr(configured, f"model_policy_{role}") is None
-    }
-    for role in inherited_roles:
-        role_policies[role] = role_policies["chat"]
+    judge = saved_policies.get("judge", configured.model_policy_judge)
+    if judge and judge != effective_judge_policy(judge):
+        role_policies["judge"] = "max"
+        policy_errors["judge"] = "Your judge policy cannot be used for a Symphony. Using Max."
+    inherit_subagent = "subagent" not in saved_policies and configured.model_policy_subagent is None
+    if inherit_subagent:
+        role_policies["subagent"] = role_policies["chat"]
     for role, policy in role_policies.items():
         setattr(configured, f"model_policy_{role}", policy)
     discovery_root = Path.cwd() if seed_discovery_root is None else Path(seed_discovery_root)
@@ -1815,6 +1815,8 @@ def create_dev_app(
                 raise HTTPException(404, "Memory is not connected.")
             try:
                 parsed = parse_model_policy(body.policy)
+                if role == "judge" and body.policy != effective_judge_policy(body.policy):
+                    raise ValueError("Choose Max or Pinned for the judge.")
                 if str(parsed.value).startswith("subscription:"):
                     raise ValueError("Subscription choices belong to one conversation.")
                 if parsed.kind == "pinned" and configured.model_choices.excluded(
@@ -1845,11 +1847,8 @@ def create_dev_app(
             temporary.replace(role_policy_path)
             saved_policies.update(updated)
             role_policies[role] = body.policy
-            inherited_roles.discard(role)
-            if role == "chat":
-                for inherited in inherited_roles:
-                    role_policies[inherited] = body.policy
-                    setattr(configured, f"model_policy_{inherited}", body.policy)
+            if role == "chat" and inherit_subagent and "subagent" not in saved_policies:
+                role_policies["subagent"] = configured.model_policy_subagent = body.policy
             policy_errors.pop(role, None)
             setattr(configured, f"model_policy_{role}", body.policy)
             if role == "chat" and isinstance(model_resolver, ModelPolicyResolver):

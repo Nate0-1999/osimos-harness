@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 
 import pytest
 
@@ -8,6 +9,44 @@ from harness.cli import main
 from harness.config import HarnessSettings
 from harness.daemon import create_dev_app
 from harness.onboarding import OnboardingError
+
+
+@pytest.mark.parametrize("legacy", [None, "elbow", "floor:25", "slope:1", "budget:1"])
+def test_judge_choice_survives_chat_edits_and_refused_saves(tmp_path, legacy):
+    """A-021 / SD-139: signing a Symphony must reach its judges on fresh and upgraded homes."""
+    from fastapi.testclient import TestClient
+    from pydantic import SecretStr
+
+    path = tmp_path / "model-policies.json"
+    if legacy:
+        path.write_text(json.dumps({"judge": legacy}))
+    settings = HarnessSettings(osimos_home=tmp_path, openai_api_key=SecretStr("test"))
+    with TestClient(create_dev_app(settings=settings)) as client:
+        url = "/v1/model-policies"
+        loaded = client.get(url).json()
+        assert loaded["policies"]["judge"] == "max"
+        assert bool(loaded["policy_errors"].get("judge")) == bool(legacy)
+        assert client.put(f"{url}/chat", json={"policy": "floor:30"}).is_success
+        saved = path.read_bytes()
+        assert json.loads(saved).get("judge") == legacy
+        for refused in ("elbow", "floor:30", "slope:1", "budget:1"):
+            assert client.put(f"{url}/judge", json={"policy": refused}).status_code == 422
+            assert path.read_bytes() == saved
+        assert client.get(url).json()["policies"] == {
+            "chat": "floor:30",
+            "subagent": "floor:30",
+            "judge": "max",
+        }
+        for accepted in ("max", "pinned:openai:gpt-4o-mini"):
+            assert client.put(f"{url}/judge", json={"policy": accepted}).is_success
+            assert client.get(url).json()["policy_errors"] == {}
+            assert json.loads(path.read_bytes())["judge"] == accepted
+    with TestClient(
+        create_dev_app(
+            settings=HarnessSettings(osimos_home=tmp_path, openai_api_key=SecretStr("test"))
+        )
+    ) as restarted:
+        assert restarted.get(url).json()["policies"]["judge"] == "pinned:openai:gpt-4o-mini"
 
 
 @pytest.mark.parametrize("mode", ["local", "remote"])

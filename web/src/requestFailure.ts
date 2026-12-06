@@ -10,6 +10,8 @@ export class RequestFailure extends Error {
 // These are the Palace/Harness API's authored messages, not exception strings. New API
 // copy belongs here too until the protocol distinguishes public copy from diagnostics.
 const PUBLIC_MESSAGES = new Set([
+  'Your judge policy cannot be used for a Symphony. Using Max.',
+  'Choose Max or Pinned for the judge.',
   'Curator settings are unavailable from this Palace.',
   'Extractor settings are unavailable from this Palace.',
   "Memory's model key is not set. Set SPINE_OPENAI_API_KEY in Memory.",
