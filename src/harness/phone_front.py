@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import posixpath
+import secrets
 import time
 from urllib.parse import quote, urlsplit
 
@@ -10,7 +11,7 @@ import httpx
 from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import Response, StreamingResponse
-from starlette.websockets import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
@@ -52,7 +53,7 @@ def _headers(raw, upgrade=False):
 
 class PhoneFront:
     def __init__(self, authority, daemon_port, *, frame_parent=None, t3=None):
-        self.authority = authority
+        self.authority = authority.lower()
         self.port = daemon_port
         self.addresses = set()
         self.valid_until = 0.0
@@ -137,6 +138,7 @@ class PhoneFront:
             return
         task = asyncio.current_task()
         self.active.add(task)
+        socket = WebSocket(scope, receive, send) if websocket else None
         try:
             # Host, browser Origin and Fetch Metadata must survive unchanged.
             # Reject attempts to nominate them as hop-by-hop headers.
@@ -178,8 +180,8 @@ class PhoneFront:
                 else scope["raw_path"]
             )
             target = raw_path + (b"?" + scope["query_string"] if scope["query_string"] else b"")
-            if websocket:
-                await self.socket(WebSocket(scope, receive, send), target, fields, authority, port)
+            if socket is not None:
+                await self.socket(socket, target, fields, authority, port)
             else:
                 request = Request(scope, receive)
                 url = httpx.URL(f"http://127.0.0.1:{port}").copy_with(raw_path=target)
@@ -195,15 +197,25 @@ class PhoneFront:
                             response.raw_headers = hosting_answer(
                                 response.raw_headers, self.frame_parent, private=True
                             )
+                            if (
+                                path == "/api/auth/browser-session"
+                                and request.method == "POST"
+                                and upstream.is_success
+                                and "set-cookie" in upstream.headers
+                            ):
+                                # Confirm the exchange without exposing T3's credential.
+                                response.set_cookie(
+                                    "__Host-osimos-t3-pair", secrets.token_hex(16), secure=True
+                                )
                         response.headers["Cache-Control"] = "no-store"
                         await response(scope, receive, send)
-        except (OSError, T3Error, httpx.HTTPError, WebSocketException) as exc:
-            if websocket:
+        except (OSError, T3Error, httpx.HTTPError, WebSocketException):
+            if socket is not None:
                 with contextlib.suppress(RuntimeError, OSError):
-                    if isinstance(exc, T3Error):
+                    if self.frame_parent and socket.application_state == WebSocketState.CONNECTING:
                         # Admission succeeded. Send the unavailable-server code on the wire.
-                        await WebSocket(scope, receive, send).accept()
-                    await send({"type": "websocket.close", "code": 1011})
+                        await socket.accept()
+                    await socket.close(code=1011)
             else:
                 with contextlib.suppress(RuntimeError, OSError):
                     await Response(status_code=502)(scope, receive, send)
@@ -260,4 +272,4 @@ class PhoneFront:
                 if code in (1000, 1008, 1013):
                     await socket.close(code, upstream.close_reason or "")
                 else:
-                    await socket.close(1001)
+                    await socket.close(1011 if self.frame_parent and code != 1001 else 1001)

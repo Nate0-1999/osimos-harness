@@ -96,6 +96,29 @@ def test_front_strips_forwarding_metadata_before_dispatch(admitted_front):
     assert "cookie" not in observed
 
 
+@pytest.mark.parametrize("port", ["", ":8443"])
+def test_mixed_case_configured_phone_authority(admitted_front, port):
+    """P2.5: a mixed-case Serve name must admit its canonical browser host."""
+    template, headers = admitted_front
+    front = PhoneFront(AUTHORITY.upper() + port, 1)
+    front.proof, front.addresses, front.valid_until = (
+        template.proof,
+        template.addresses,
+        template.valid_until,
+    )
+    headers.update(host=AUTHORITY + port, origin="https://" + AUTHORITY + port)
+    headers["x-forwarded-host"] = AUTHORITY + port
+
+    async def echo(socket, *args):
+        await socket.accept()
+        await socket.send_text("admitted")
+        await socket.close()
+
+    front.socket = echo
+    with TestClient(front).websocket_connect("/ws", headers=headers) as connection:
+        assert connection.receive_text() == "admitted"
+
+
 @pytest.fixture
 def admitted_native_frame(admitted_front):
     front, headers = admitted_front
@@ -434,6 +457,9 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
         if scope["type"] == "websocket":
             ws = WebSocket(scope, receive, send)
             await ws.accept()
+            if scope["query_string"] == b"fixture-failure":
+                await ws.close(1011)
+                return
             if ws.headers["host"].startswith("127.0.0.1:"):
                 await ws.send_text("native socket")
             event = await ws.receive()
@@ -442,6 +468,11 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
                 await ws.send_bytes(await ws.receive_bytes())
                 await ws.close(1013, "snapshot resync required")
         else:
+            if scope["path"] == "/api/auth/browser-session":
+                response = PlainTextResponse("paired")
+                response.set_cookie("t3_session", "fixture", httponly=True)
+                await response(scope, receive, send)
+                return
             native = scope["path"] == "/api/auth/session" and Headers(scope=scope)[
                 "host"
             ].startswith("127.0.0.1:")
@@ -514,13 +545,13 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
             tls.check_hostname = False
             tls.verify_mode = ssl.CERT_NONE
 
-            def ws(device, frame=False):
+            def ws(device, frame=False, query=""):
                 authority = AUTHORITY + (":8443" if frame else "")
                 listener_info = (
                     json.loads((tmp_path / "fixture-8443.json").read_text()) if frame else info
                 )
                 return connect(
-                    "wss://" + authority + "/ws",
+                    "wss://" + authority + "/ws" + query,
                     host="127.0.0.1",
                     port=listener_info[device],
                     ssl=tls,
@@ -546,8 +577,36 @@ async def test_one_phone_all_transports_revoke_and_off(tmp_path, monkeypatch, ca
                     async with ws("tablet", frame=True):
                         pytest.fail("second device reached T3")
                 assert refused.value.response.status_code == 403
+                frame_info = json.loads((tmp_path / "fixture-8443.json").read_text())
+                receipts = []
+                for _ in range(2):
+                    paired = await client.post(
+                        f"https://127.0.0.1:{frame_info['phone']}/api/auth/browser-session",
+                        headers={"host": AUTHORITY + ":8443"},
+                    )
+                    assert paired.cookies["t3_session"] == "fixture"
+                    receipts.append(paired.cookies["__Host-osimos-t3-pair"])
+                assert receipts[0] != receipts[1]
+                async with ws("phone", frame=True, query="?fixture-failure") as native:
+                    await asyncio.wait_for(native.wait_closed(), 5)
+                    assert native.close_code == 1011
                 with monkeypatch.context() as unavailable:
                     unavailable.setattr(t3, "client", AsyncMock(side_effect=T3Error("stopped")))
+                    async with ws("phone", frame=True) as native:
+                        await asyncio.wait_for(native.wait_closed(), 5)
+                        assert native.close_code == 1011
+                # T3 discovery can succeed just before its listener goes away.
+                with socket.socket() as offline, monkeypatch.context() as unavailable:
+                    offline.bind(("127.0.0.1", 0))
+                    unavailable.setattr(
+                        t3,
+                        "client",
+                        AsyncMock(
+                            return_value=SimpleNamespace(
+                                origin=f"http://127.0.0.1:{offline.getsockname()[1]}"
+                            )
+                        ),
+                    )
                     async with ws("phone", frame=True) as native:
                         await asyncio.wait_for(native.wait_closed(), 5)
                         assert native.close_code == 1011
