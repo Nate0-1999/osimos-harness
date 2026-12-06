@@ -38,6 +38,27 @@ async def test_private_frame_uses_a_separate_chat_grant(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_private_thread_pick_can_finish_pairing_after_initial_frame_is_replaced(tmp_path):
+    """ADR-018: a fresh phone must pair even when its catalog arrives during the first page load."""
+    from harness.t3_client import T3Client
+
+    journal = TranscriptJournal(tmp_path / "journal")
+    front = FrontServer(tmp_path, None, journal, tmp_path)
+    client = T3Client(19801)
+    client.environment_id = "environment"
+    front.client = AsyncMock(return_value=client)
+    front.browser_url = AsyncMock(return_value="new-private-pair")
+    front.sync_thread = AsyncMock()
+    journal.append_message("one", {"message_id": "first"}, parent_id=None)
+    journal.bind_front_window("one", "environment")
+    result = await front.frame(
+        "https://studio.example.test", "one", True, generation=client.generation, private=True
+    )
+    assert result["url"] == "new-private-pair"
+    assert front.browser_url.await_args.args[1] == "/environment/one"
+
+
+@pytest.mark.asyncio
 async def test_voice_refuses_an_unknown_journal_before_opening_the_front(tmp_path):
     """ADR-018: dictation needs a known thread so speech reaches the selected conversation."""
     front = FrontServer(tmp_path, None, TranscriptJournal(tmp_path / "journal"), tmp_path)
