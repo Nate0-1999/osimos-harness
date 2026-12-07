@@ -6,8 +6,8 @@
   "diffs": [
     {
       "repo": "harness",
-      "base": "61cc6ec4ba00839f326527509f4b8bd19a35e501",
-      "head": "accb918a12949ddb585093b4aceac7c95566bde7"
+      "base": "f999604d557e3501423bcd845ebbff44bbac98a8",
+      "head": "bb3762c8e68d0bf5a14e2359165380847598d52c"
     }
   ],
   "unmapped": {
@@ -27,8 +27,8 @@
     "harness/verification/m8ic2/FL-120.png": "Installed-wheel evidence and packet coverage in report 407.",
     "harness/verification/m8ic2/SHA256SUMS": "Installed-wheel evidence and packet coverage in report 407.",
     "harness/verification/m8ic2/ledger-report.json": "Installed-wheel evidence and packet coverage in report 407.",
-    "harness/web/dist/assets/index-BXb0BkOK.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
-    "harness/web/dist/assets/index-_7AC5-Hn.js": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
+    "harness/web/dist/assets/index-CksunUnK.js": "Main’s generated web bundle was rebuilt from the merged source. The repeat build matched.",
+    "harness/web/dist/assets/index-CsMaFfYl.js": "Main’s generated web bundle was rebuilt from the merged source. The repeat build matched.",
     "harness/web/dist/index.html": "Rebuilt web assets for the private T3 entry. Both screenshots in report 407 use the installed bundle.",
     "harness/web/tests/test_private_phone.py": "Local regression or disposable device fixture for the phone walk in report 407."
   },
@@ -113,7 +113,7 @@
       "verdict": "PASS",
       "screenshot": "FL-120.png",
       "flag": "",
-      "observed": "On the installed desktop wheel, the Conversation settings opened Deck, then Focused in the same module. The Focused composer was visible. The separate private bookmark walk shows native T3."
+      "observed": "Audited return-3 walk. On the installed desktop wheel, the Conversation settings opened Deck, then Focused in the same module. The Focused composer was visible. The separate private bookmark walk shows native T3."
     },
     "FL-166": {
       "label": "A prompt when the app's memory use passes a threshold of the local system's memory, memory-leak guards, and no proceeding without write access at startup.",
