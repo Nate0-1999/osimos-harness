@@ -16,7 +16,7 @@ import { distinctThreadTitles } from './threadTitles'
 const needsThread = 'Send a message in T3 or pick a thread in Threads first.'
 type Prompt = { id: string; thread: string }
 
-export function T3Conversation({ onBound, onReady, focused, gate, instanceId, spatialContext = null, attunement = null }: {
+export function T3Conversation({ onBound, onReady, focused, gate, instanceId, spatialContext = null, attunement = null, privatePhone = false }: {
   onBound: (id: string | null) => void
   onReady: (ready: boolean) => void
   focused: ReactNode
@@ -24,6 +24,7 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   instanceId?: string
   spatialContext?: SpatialSelectionContext | null
   attunement?: AttunementTarget | null
+  privatePhone?: boolean
 }) {
   const api = useMemo(() => createHostPluginApi(RACK_MANIFESTS.conversation, spatialContext, instanceId, attunement),
     [spatialContext, instanceId, attunement])
@@ -34,6 +35,8 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   const backgroundUpdated = background && snapshot.catalog.find(row => row.thread_id === background)?.updated_at
   const ready = selected !== null && (background !== null || snapshot.threads[selected]?.awaitingSnapshot === false)
   const target = ready ? selected : null
+  // The socket opens after the catalog loads. Pair directly into its selected thread.
+  const waitingForSelection = privatePhone && (snapshot.connection !== 'connected' || (selected !== null && !ready))
   const [screen, setScreen] = useState<{url: string; load: number} | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -42,6 +45,8 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   const cursor = useRef<string | null>(null)
   const paired = screen !== null
   const generation = useRef<string | null>(null)
+  const receiptBeforePairing = useRef<string | undefined>(undefined)
+  const openingDeadline = useRef<AbortSignal | null>(null)
 
   useEffect(() => {
     onReady(paired)
@@ -58,6 +63,11 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
   }, [])
 
   useEffect(() => {
+    if (!generation.current && waitingForSelection && retry === 0) {
+      // Give the computer's selection first chance, then open T3 on its own.
+      const timer = window.setTimeout(() => setRetry(n => n + 1), 2000)
+      return () => clearTimeout(timer)
+    }
     if (generation.current && (target === null || (at.current === target && picked.current !== target))) return
     let active = true
     let timer: number | undefined
@@ -65,11 +75,16 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
     if (target) query.set('thread', target)
     const explicitPick = target !== null && target === picked.current
     if (explicitPick) query.set('picked', 'true')
-    if (generation.current) {
+    const receipt = privatePhone
+      ? document.cookie.split('; ').find(cookie => cookie.startsWith('__Host-osimos-t3-pair='))
+      : undefined
+    if (generation.current && (!privatePhone || (receipt && receipt !== receiptBeforePairing.current))) {
       query.set('paired', 'true')
       query.set('generation', generation.current)
     }
-    fetch('/v1/t3/front/frame?' + query, { method: 'POST' }).then(async res => {
+    const signal = privatePhone && !generation.current
+      ? (openingDeadline.current ??= AbortSignal.timeout(30_000)) : undefined
+    fetch('/v1/t3/front/frame?' + query, { method: 'POST', signal }).then(async res => {
       const result = await res.json()
       if (!res.ok) throw new Error(result.detail || 'T3 could not start.')
       if (!active) return
@@ -81,14 +96,15 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
       // A prompt already received when the person picked cannot undo that newer choice.
       if (explicitPick || generation.current !== result.generation) cursor.current = result.prompt?.id ?? null
       generation.current = result.generation
+      if (privatePhone && result.url && new URL(result.url).hash) receiptBeforePairing.current = receipt
       at.current = target
       if (target) picked.current = null
       onBound(result.bound ? target : null)
       setError('')
       if (result.url) setScreen(current => ({url: result.url, load: (current?.load ?? 0) + 1}))
-    }).catch((e: Error) => { if (active) { setError(e.message); onBound(null) } })
+    }).catch((e: Error) => { if (active) { setError(signal?.aborted ? 'T3 took too long to open.' : e.message); onBound(null) } })
     return () => { active = false; clearTimeout(timer) }
-  }, [target, retry, onBound])
+  }, [target, retry, onBound, waitingForSelection, privatePhone])
 
   useEffect(() => {
     if (!paired) return
@@ -147,7 +163,8 @@ export function T3Conversation({ onBound, onReady, focused, gate, instanceId, sp
       allow="clipboard-read; clipboard-write; microphone" />}
     {!screen && !error && <p role="status">Getting T3 ready…</p>}
     {error && <p role="status">{error.split(/(?<=\.) /, 1)[0]} <Button type="button" onClick={() => {
-      at.current = null; generation.current = null; setScreen(null); setError(''); setRetry(n => n + 1)
+      at.current = null; generation.current = null; openingDeadline.current = null
+      setScreen(null); setError(''); setRetry(n => n + 1)
     }}>Retry</Button></p>}
     {!screen && focused}
     <div className="t3-decision"><RackApiProvider api={api}><BoundaryCards inConversation /></RackApiProvider></div>

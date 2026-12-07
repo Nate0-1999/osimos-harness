@@ -4729,3 +4729,7 @@ saw a tracked .env.example as unchanged; since SD-174 only Linux lists that file
 for a file's name masked the model libraries' `credentials` packages and broke `import
 harness` inside the fence. A Symphony settings file no live run owns is removed at start.
 Report 383 lists what stops working and what the list does not hold.
+
+## M8IC2 — Pair the phone with the computer's conversation [P2.5]
+
+The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. The phone gives the selected thread two seconds to arrive before opening T3. A later selection can reuse the pairing once the browser receives T3’s session cookie. [SD-133, SD-160, SD-171, SD-172]

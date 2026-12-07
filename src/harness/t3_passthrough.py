@@ -12,11 +12,13 @@ from urllib.parse import urlsplit
 _LIMIT = 64 * 1024
 
 
-def hosting_answer(headers: list[tuple[bytes, bytes]], page: str) -> list[tuple[bytes, bytes]]:
+def hosting_answer(
+    headers: list[tuple[bytes, bytes]], page: str, *, private=False
+) -> list[tuple[bytes, bytes]]:
     """Only the two loopback names of this Osimos daemon may embed the shared front."""
     # M8TT: T3's page also names T3 Connect and Axiom; it may connect to this address alone.
     port = urlsplit(page).port
-    parents = f"http://127.0.0.1:{port} http://localhost:{port}"
+    parents = page if private else f"http://127.0.0.1:{port} http://localhost:{port}"
     ours = f"frame-ancestors {parents}; connect-src 'self'".encode("ascii")
     answer = []
     for name, value in headers:

@@ -33,6 +33,7 @@ class FrontSession:
         self.card = None
         self.card_answered = False
         self.node = None
+        self.worktree_refused = False
 
     async def send(self, **message):
         self.writer.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
@@ -100,6 +101,30 @@ class FrontSession:
                     if start + 256 < len(sessions):
                         result["nextCursor"] = str(start + 256)
                 elif method in {"session/new", "session/load"}:
+                    cwd = Path(params["cwd"]).resolve()
+                    self.worktree_refused = cwd.is_relative_to(
+                        (self.front.root / "state/worktrees").resolve()
+                    )
+                    if self.worktree_refused:
+                        self.cwd = self.workspace_root = self.thread = None
+                        self.session = (
+                            params["sessionId"] if method == "session/load" else str(uuid4())
+                        )
+                        result = dict(MODELS)
+                        if method == "session/new":
+                            result["sessionId"] = self.session
+                        await self.send(id=rid, result=result)
+                        continue
+                    if not cwd.is_dir():
+                        self.session = self.cwd = self.workspace_root = self.thread = None
+                        await self.send(
+                            id=rid,
+                            error={
+                                "code": -32602,
+                                "message": "This project folder is unavailable.",
+                            },
+                        )
+                        continue
                     # Native and imported windows can name the same journal two ways.
                     imported = None
                     try:
@@ -125,7 +150,7 @@ class FrontSession:
                     except DamagedConversation as exc:
                         await self.send(id=rid, error={"code": -32602, "message": str(exc)})
                         continue
-                    self.cwd = Path(params["cwd"]).resolve(strict=True)
+                    self.cwd = cwd
                     workspace = self.workspace_for(self.cwd)
                     self.workspace_root = str(workspace)
                     if method == "session/new":
@@ -193,7 +218,13 @@ class FrontSession:
                     await self.cancel()
                     continue
                 elif method == "session/prompt":
-                    if self.turn is not None and not self.turn.done():
+                    if self.worktree_refused:
+                        await self.text(
+                            "A worktree conversation is unavailable here. "
+                            "Use the project's own folder."
+                        )
+                        await self.send(id=rid, result={"stopReason": "refusal"})
+                    elif self.turn is not None and not self.turn.done():
                         await self.send(
                             id=rid, error={"code": -32600, "message": "A turn is already running."}
                         )

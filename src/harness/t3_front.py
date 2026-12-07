@@ -13,6 +13,7 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 
 from harness.envelope import StopReason
+from harness.phone_front import FRAME_PORT
 from harness.t3_client import TERMINAL, T3Client, T3Error, new_id
 from harness.t3_front_session import FrontSession
 from harness.t3_passthrough import T3PassThrough
@@ -102,7 +103,7 @@ class FrontServer(T3Server):
         await client.authenticate(code, scopes=" ".join([*BROWSER_SCOPES, "access:write"]))
         return client
 
-    async def browser_url(self, origin=None, route="/"):
+    async def browser_url(self, origin=None, route="/", *, private=False):
         client = await self.client()
         config = await client.call("server.getConfig", {})
         enabled = [row["instanceId"] for row in config["providers"] if row["enabled"]]
@@ -115,7 +116,12 @@ class FrontServer(T3Server):
             response = await http.post(
                 client.origin + "/api/auth/pairing-token",
                 headers={"Authorization": f"Bearer {client.session}"},
-                json={"scopes": BROWSER_SCOPES, "label": "Osimos conversation window"},
+                json={
+                    "scopes": ["orchestration:read", "orchestration:operate"]
+                    if private
+                    else BROWSER_SCOPES,
+                    "label": "Osimos phone" if private else "Osimos conversation window",
+                },
             )
         if response.status_code != 200:
             raise T3Error("T3 could not pair the conversation window.")
@@ -126,7 +132,7 @@ class FrontServer(T3Server):
             + urlencode({"token": response.json()["credential"]})
         )
 
-    async def frame(self, page, thread, paired, picked=False, generation=None):
+    async def frame(self, page, thread, paired, picked=False, generation=None, *, private=False):
         cursor = self.last_prompt
         try:
             client = await self.client()
@@ -134,7 +140,10 @@ class FrontServer(T3Server):
             return {"preparing": True}
         paired = paired and generation == client.generation
         async with self.syncing:
-            await self.through.start(urlsplit(client.origin).port, page, self.root / "frame-port")
+            if not private:
+                await self.through.start(
+                    urlsplit(client.origin).port, page, self.root / "frame-port"
+                )
             row = next(
                 (
                     r
@@ -148,10 +157,14 @@ class FrontServer(T3Server):
             native = self.journal.front_thread(thread, client.environment_id) if row else None
         route = f"/{client.environment_id}/{quote(native, safe='')}" if native else "/"
         # Keep native T3's session cookie on the same site as its embedding page.
-        origin = f"http://{urlsplit(page).hostname}:{self.through.port}"
+        origin = (
+            f"https://{urlsplit(page).hostname}:{FRAME_PORT}"
+            if private
+            else f"http://{urlsplit(page).hostname}:{self.through.port}"
+        )
         url = origin + route if paired and native else None
         if not paired:
-            url = await self.browser_url(origin, route)
+            url = await self.browser_url(origin, route, private=private)
         return {
             "url": url,
             "bound": bool(native),
