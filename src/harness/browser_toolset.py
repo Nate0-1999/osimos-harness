@@ -218,6 +218,11 @@ class BrowserToolset:
             cwd = self._location().cwd.resolve()
             if not path.is_relative_to(cwd):
                 raise ToolsetError(f"file URL is outside the current agent location: {url}")
+            from harness.pydantic_harness_adapter import key_refusal
+
+            if refusal := key_refusal(path):
+                # WALL credentials / M8FC: a page is one more way to read a key file.
+                raise ToolsetError(refusal)
             return
         if scheme in {"http", "https"}:
             if _is_loopback(parsed.hostname):

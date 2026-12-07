@@ -4710,6 +4710,26 @@ When the Memory package is installed, Harness uses Memory’s portable modules d
 
 The command sends its text, origin and save-anyway choice to Memory. A failed connection can queue that request. The outbox records when delivery starts so a lost reply or a restart cannot reinforce the same fact twice. Settings offers an existing home prompt edit to Memory before first display or use.
 
+## M8FC — No tool reads the owner's keys or sign-ins, on either host [P4.2]
+
+SD-157, ADR-015, F217, Decisions 078 and 079. One list feeds Seatbelt and bubblewrap: the env
+and vault of every home and profile Osimos knows (a pre-adoption ~/.nocturne kept for the way back still holds
+keys), each Symphony's settings file, ~/.ssh, ~/.aws, ~/.gnupg, ~/.kube,
+~/.config/gcloud, ~/.codex, ~/.claude, ~/.claude.json, and on Linux only, the workspace files
+the read tools refuse by name: on macOS a project's own .env stays readable to the shell, as
+published, so a program that loads it starts (SD-174). No card lifts it. The owner's part of
+it also binds read, grep, find, ls, edit and write, by resolved path and with no card; edit and write need the credentials card for an
+existing workspace key file, or a new file in a key folder, as read does; a folder search
+skips key files and does not list inside a key folder; a browser page address never opens
+one. A path is compared with the list as a Mac's disk compares names, whatever its case or
+accent form, and a Symphony's settings file is on it before it exists (bubblewrap can only
+mask what exists). Seatbelt follows names, so it also refuses renaming or
+linking a listed path or a folder above it. It denies contents, not size and dates, so git
+saw a tracked .env.example as unchanged; since SD-174 only Linux lists that file. A folder is hidden for its own name only; hiding one
+for a file's name masked the model libraries' `credentials` packages and broke `import
+harness` inside the fence. A Symphony settings file no live run owns is removed at start.
+Report 383 lists what stops working and what the list does not hold.
+
 ## M8IC2 — Pair the phone with the computer's conversation [P2.5]
 
 The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. The phone gives the selected thread two seconds to arrive before opening T3. A later selection can reuse the pairing once the browser receives T3’s session cookie. [SD-133, SD-160, SD-171, SD-172]
