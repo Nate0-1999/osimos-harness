@@ -9,6 +9,7 @@ from typing import Any, override
 
 from openai import APIError, APITimeoutError
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
+from pydantic_ai.messages import ModelResponse, ThinkingPart
 from pydantic_ai.models import DEFAULT_HTTP_TIMEOUT
 from pydantic_ai.models.openrouter import (
     OpenRouterModel,
@@ -54,6 +55,40 @@ class PreservingOpenRouterModel(OpenRouterModel):
     @override
     def _streamed_response_cls(self):  # type: ignore[no-untyped-def]
         return PreservingOpenRouterStreamedResponse
+
+    @override
+    async def _completions_create(self, messages, stream, model_settings, model_request_parameters):
+        # M8TK: the workspace prompt can change even between a tool call and its result.
+        extra_body = model_settings.get("extra_body") or {}
+        if (
+            self.profile.get("anthropic_binds_thinking_blocks")
+            and "thinking" not in extra_body
+            and any(
+                isinstance(part, ThinkingPart) and part.signature
+                for message in messages
+                if isinstance(message, ModelResponse)
+                for part in message.parts
+            )
+        ):
+            headers = dict(model_settings.get("extra_headers") or {})
+            beta = "thinking-binding-controls-2026-08-01"
+            headers["anthropic-beta"] = ",".join(
+                filter(None, (headers.get("anthropic-beta"), beta))
+            )
+            model_settings = {
+                **model_settings,
+                "extra_headers": headers,
+                "extra_body": {
+                    **extra_body,
+                    "thinking": {
+                        "type": "adaptive",
+                        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+                    },
+                },
+            }
+        return await super()._completions_create(
+            messages, stream, model_settings, model_request_parameters
+        )
 
     @override
     async def request(self, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
