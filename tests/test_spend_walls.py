@@ -54,6 +54,106 @@ class Emitter:
 
 
 @pytest.mark.asyncio
+async def test_swarm_receipt_at_the_workflow_cap_stops_the_next_call(tmp_path):
+    """ADR-024 / M8SR: unattended corrections stop buying calls at the workflow wall."""
+    from harness.spend_walls import workflow_budget
+    from harness.swarm import SwarmRequest, current
+    from harness.transcript import TranscriptJournal
+
+    request = SwarmRequest(
+        {"thread_id": "t", "run_id": "r", "request": {"sender": "local"}},
+        TranscriptJournal(tmp_path),
+    )
+    calls = []
+
+    def respond(messages, info):
+        calls.append(True)
+        return ModelResponse(parts=[TextPart("return")], provider_details={"cost": "0.02"})
+
+    walls = SpendWalls(tmp_path / "limits", None, None)
+    model = SpendWallModel(FunctionModel(respond))
+    token = current.set(request)
+    try:
+        with walls.bind("r", Emitter()), workflow_budget(Decimal("0.02")):
+            await model.request([], None, ModelRequestParameters())
+            with pytest.raises(ValueError, match="reached its.*wall"):
+                await asyncio.wait_for(model.request([], None, ModelRequestParameters()), 0.5)
+    finally:
+        current.reset(token)
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_swarm_reports_the_last_underway_receipt_after_the_wall(tmp_path):
+    """ADR-024 / F262: a refused worker call must let an underway sibling finish and count."""
+    from pydantic_ai.messages import ToolCallPart
+
+    from harness.spend_walls import workflow_budget
+    from harness.swarm import SwarmRequest, current
+    from harness.transcript import TranscriptJournal
+
+    request = SwarmRequest(
+        {"thread_id": "t", "run_id": "r", "request": {"sender": "local"}},
+        TranscriptJournal(tmp_path),
+    )
+    pieces = [
+        dict(id=name, brief=name, private_check=name, waits_on=[], may_write=[])
+        for name in ("early", "late")
+    ]
+    steps = iter(
+        [
+            ToolCallPart("choose_skill", {"name": "enhanced-planning"}),
+            ToolCallPart("save_plan", {"plan": pieces}),
+            ToolCallPart("delegate_task", {}),
+        ]
+    )
+
+    def manager(messages, info):
+        return ModelResponse([next(steps)])
+
+    started = []
+    late_started = asyncio.Event()
+    refused = asyncio.Event()
+
+    async def worker(brief, *, worker_id):
+        async def respond(messages, info):
+            started.append(brief)
+            if brief == "early":
+                await late_started.wait()
+                cost = "0.10"
+            else:
+                late_started.set()
+                await refused.wait()
+                await asyncio.sleep(0.01)
+                cost = "0.02"
+            return ModelResponse([TextPart(brief)], provider_details={"cost": cost})
+
+        model = SpendWallModel(FunctionModel(respond))
+        await model.request([], None, ModelRequestParameters())
+        if brief == "early":
+            try:
+                await model.request([], None, ModelRequestParameters())
+            except ValueError:
+                refused.set()
+                raise
+        return brief
+
+    walls = SpendWalls(tmp_path / "limits", None, None)
+    token = current.set(request)
+    try:
+        with walls.bind("r", Emitter()), workflow_budget(Decimal("0.10")):
+            with pytest.raises(ValueError, match="workflow wall"):
+                await asyncio.wait_for(
+                    request.manage("two", worker, model=FunctionModel(manager)), 5
+                )
+            assert request.pieces["late"].output == "late"
+            assert request.spend_stop == "Run spend $0.12 reached its $0.10 workflow wall."
+            assert sorted(started) == ["early", "late"]
+    finally:
+        current.reset(token)
+
+
+@pytest.mark.asyncio
 async def test_run_wall_stops_next_model_request_and_resumes_after_explicit_raise(tmp_path):
     """ADR-024: a reached wall must stop purchases, retain the run, and honor new authority."""
     gateway, emitter = Gateway(), Emitter()

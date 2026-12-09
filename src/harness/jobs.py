@@ -150,6 +150,8 @@ class JobScheduler:
         for run in snapshot["runs"]:
             if run["state"] == "running" and (result := pending.get(run["run_id"])):
                 run.update(state="awaiting acknowledgement", verdict=result["verdict"])
+                if run.get("request") and result.get("needs_person"):
+                    run["request"]["needs_person"] = True
             elif run["run_id"] in self.active:
                 run.update(self.active[run["run_id"]])
         snapshot["scheduler_error"] = self.error
@@ -317,9 +319,14 @@ class JobScheduler:
                     if run is not None and run["state"] == "running":
                         await self._deliver(run_id, result)
                     else:
-                        if not run or (run["state"], run["verdict"]) != (
+                        if not run or (
+                            run["state"],
+                            run["verdict"],
+                            bool((run.get("request") or {}).get("needs_person")),
+                        ) != (
                             result["state"],
                             result["verdict"],
+                            bool(result.get("needs_person")),
                         ):
                             result["resolution"] = (
                                 f"The Palace kept {run['state']}: {run['verdict']}"
@@ -388,7 +395,9 @@ class JobScheduler:
 
     async def _deliver(self, run_id, result):
         try:
-            await self._finish(run_id, result["state"], result["verdict"])
+            await self._finish(
+                run_id, result["state"], result["verdict"], result.get("needs_person", False)
+            )
         except SpineClientError:
             return
         if result.get("swarm_thread"):
@@ -411,7 +420,7 @@ class JobScheduler:
             # A-121: a damaged trace belongs to the journal reader. Jobs still delivers.
             return
 
-    async def _finish(self, run_id, state, verdict):
+    async def _finish(self, run_id, state, verdict, needs_person=False):
         await self.spine.job_write(
             "POST",
             f"v1/job-runs/{run_id}/finish",
@@ -419,6 +428,7 @@ class JobScheduler:
                 "machine_id": self.settings.machine_id,
                 "state": state,
                 "verdict": verdict,
+                **({"needs_person": True} if needs_person else {}),
             },
         )
 
@@ -443,7 +453,17 @@ class JobScheduler:
 
         state, verdict = "failed", "Workflow did not complete."
         crossings = sealed = None
-        swarm = SwarmRequest(run, self.journal, home=self.home) if run.get("request") else None
+        swarm = (
+            SwarmRequest(
+                run,
+                self.journal,
+                home=self.home,
+                max_pieces=definition.max_pieces,
+                max_attempts=definition.max_attempts,
+            )
+            if run.get("request")
+            else None
+        )
         try:
             if swarm:
                 swarm.edge(run_id, "request", "start")
@@ -488,7 +508,7 @@ class JobScheduler:
                 )
                 result = await asyncio.shield(done)
             if swarm and result["stop_reason"] == "end_turn" and swarm.answer:
-                state, verdict = "completed", swarm.answer
+                state, verdict = "failed" if swarm.needs_person else "completed", swarm.answer
             elif not swarm and result["stop_reason"] == "end_turn":
                 marker = f"OSIMOS_JOB_CHECK_{run_id}"
                 await self.toolset_for(thread_id).move(Path(definition.folder))
@@ -521,12 +541,17 @@ class JobScheduler:
         except Exception as exc:
             verdict = f"Workflow failed: {exc}"
         finally:
+            if swarm and swarm.spend_stop and state != "cancelled":
+                state, verdict = "failed", swarm.partial_answer(swarm.spend_stop)
+            elif swarm and state == "failed" and not swarm.needs_person:
+                verdict = swarm.partial_answer(verdict)
             result = {
                 "job_id": run["job_id"],
                 "name": definition.name,
                 "state": state,
                 "verdict": verdict,
                 **({"swarm_thread": thread_id} if swarm else {}),
+                **({"needs_person": True} if swarm and swarm.needs_person else {}),
             }
             if crossings is not None:
                 crossings.thread.difference_update(definition.allow)

@@ -1,7 +1,6 @@
 """M8WA: exercise the manager tools with a scripted model and real request journal."""
 
 import asyncio
-import inspect
 from types import SimpleNamespace
 
 import pytest
@@ -12,143 +11,82 @@ from harness.transcript import TranscriptJournal
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "case",
+    "case, message",
     [
-        "before_skill",
-        "second_plan",
-        "dependency",
-        "write",
-        "duplicate_id",
-        "unknown",
-        "already_sent",
-        "different_step",
-        "unreturned",
-        "twice",
-        "no_evidence",
-        "empty_failure",
-        "failed_check",
-        "both_failed_then_plan",
-        "mixed_checks_then_plan",
-        "failed_then_delegate",
-        "missing_check",
-        "success",
+        ("before_skill", "Choose the planning skill"),
+        ("second_plan", "save the plan once"),
+        ("empty", "between 1 and"),
+        ("too_many", "between 1 and"),
+        ("cycle", "dependency cycle"),
+        ("missing", "must name a saved piece"),
+        ("write", "text-only"),
+        ("duplicate_id", "distinct piece IDs"),
+        ("unreturned", "once with evidence"),
+        ("unknown", "once with evidence"),
+        ("no_evidence", "once with evidence"),
+        ("twice", "once with evidence"),
+        ("already_sent", "before dispatching ready work"),
+        ("missing_check", "check every return"),
     ],
 )
-async def test_manager_accepts_only_two_independently_checked_returns(tmp_path, monkeypatch, case):
-    """A-090: a manager cannot deliver work outside the approved cut or without both checks."""
+async def test_manager_enforces_the_saved_plan_and_checks(tmp_path, monkeypatch, case, message):
+    """A-090 / M8SR: a model cannot dispatch a cycle, judge missing work or change the cut."""
     request = swarm.SwarmRequest(
         {"thread_id": "t", "run_id": "r", "request": {"sender": "local"}},
         TranscriptJournal(tmp_path),
+        max_pieces=1 if case == "too_many" else 2,
     )
-    first = swarm.Piece(
-        id="a",
-        brief="Rehearsal source",
-        private_check="secret rehearsal criterion",
-        waits_on=[],
-        may_write=[],
-    )
-    second = swarm.Piece(
-        id="b",
-        brief="Guide source",
-        private_check="secret guide criterion",
-        waits_on=[],
-        may_write=[],
-    )
-    sent = []
-
-    async def worker(brief, *, worker_id):
-        sent.append((worker_id, brief))
-        return "" if case == "empty_failure" else "evidence"
+    pieces = [
+        swarm.Piece(id=key, brief=key, private_check="private", waits_on=[], may_write=[])
+        for key in ("a", "b")
+    ]
+    if case == "cycle":
+        pieces[0].waits_on, pieces[1].waits_on = ["b"], ["a"]
+    if case == "missing":
+        pieces[0].waits_on = ["other"]
+    if case == "write":
+        pieces[0].may_write = ["file"]
+    if case == "duplicate_id":
+        pieces[1].id = "a"
 
     class Model:
         def __init__(self, *, tools, **kwargs):
             self.tools = {tool.__name__: tool for tool in tools}
 
-        async def run(self, prompt, **kwargs):
-            async def call(name, *args):
-                value = self.tools[name](*args)
-                return await value if inspect.isawaitable(value) else value
+        def output_validator(self, validator):
+            self.finish = validator
+            return validator
 
+        async def run(self, prompt, **kwargs):
             if case != "before_skill":
-                await call("choose_skill", "enhanced-planning")
-            if case == "dependency":
-                first.waits_on = ["b"]
-            if case == "write":
-                first.may_write = ["file"]
-            if case == "duplicate_id":
-                second.id = "a"
-            await call("save_plan", first, second)
+                await self.tools["choose_skill"]("enhanced-planning")
+            await self.tools["save_plan"]([] if case == "empty" else pieces)
             if case == "second_plan":
-                await call("save_plan", first, second)
+                await self.tools["save_plan"](pieces)
+            check = self.tools["check_piece"]
             if case == "unreturned":
-                await call("check_piece", "a", True, "proof")
-                pytest.fail("The manager accepted a check before dispatch.")
+                await check("a", True, "proof")
+            dispatch = self.tools["delegate_task"]
             ctx = SimpleNamespace(run_step=3)
-            await call("delegate_task", ctx, "other" if case == "unknown" else "a")
-            if case == "different_step":
-                ctx.run_step += 1
-            await call("delegate_task", ctx, "a" if case == "already_sent" else "b")
-            await call(
-                "check_piece",
-                "a",
-                case
-                not in {
-                    "empty_failure",
-                    "failed_check",
-                    "both_failed_then_plan",
-                    "mixed_checks_then_plan",
-                    "failed_then_delegate",
-                },
-                "" if case == "no_evidence" else "original result",
+            await dispatch(ctx)
+            if case == "already_sent":
+                await dispatch(ctx)
+            await check(
+                "other" if case == "unknown" else "a",
+                True,
+                "" if case == "no_evidence" else "proof",
             )
-            if case == "failed_then_delegate":
-                await call("delegate_task", ctx, "a")
-            if case != "missing_check":
-                await call(
-                    "check_piece",
-                    "a" if case == "twice" else "b",
-                    case != "both_failed_then_plan",
-                    "second result",
-                )
-            if case in {"both_failed_then_plan", "mixed_checks_then_plan"}:
-                await call("save_plan", first, second)
-            return SimpleNamespace(output="joined answer")
+            if case == "twice":
+                await check("a", True, "repeated")
+            self.finish("unchecked answer")
+
+    async def worker(brief, *, worker_id):
+        return "returned"
 
     monkeypatch.setattr(swarm, "Agent", Model)
-    if case == "success":
-        await request.manage("two notes", worker)
-        assert request.answer == "joined answer"
-        assert [brief for _, brief in sent] == [first.brief, second.brief]
-        assert len({key for key, _ in sent}) == 2
-    else:
-        if case in {"before_skill", "second_plan", "dependency", "write", "duplicate_id"}:
-            reason = "independent text-only pieces"
-        elif case in {"unknown", "already_sent", "different_step"}:
-            reason = "Dispatch both distinct pieces"
-        elif case in {"unreturned", "twice", "no_evidence"}:
-            reason = "Check each returned piece once"
-        elif case in {"empty_failure", "failed_check"}:
-            reason = "Failed piece checks"
-        elif case == "both_failed_then_plan":
-            reason = "^Failed piece checks: a: original result; b: second result$"
-        elif case in {"mixed_checks_then_plan", "failed_then_delegate"}:
-            reason = "^Failed piece checks: a: original result$"
-        else:
-            reason = "did not accept both"
-        with pytest.raises(ValueError, match=reason):
-            await request.manage("two notes", worker)
-        assert request.answer is None
-    if case in ("empty_failure", "failed_check"):
-        import json
-
-        rows = [
-            json.loads(s)["edge"]
-            for s in request.journal.path_for_thread("t").read_text().splitlines()
-        ]
-        assert [(e["piece_id"], e["outcome"]) for e in rows if e["kind"] == "check"] == [
-            ("a", "failed"),
-            ("b", "passed"),
-        ]
+    with pytest.raises(swarm.ModelRetry, match=message):
+        await request.manage("notes", worker)
+    assert request.answer is None
 
 
 @pytest.mark.asyncio
@@ -204,9 +142,9 @@ async def test_native_worker_context_and_sibling_cleanup(tmp_path, worker_fails)
         if "choose_skill" not in called:
             parts = [tool("choose_skill", {"name": "enhanced-planning"}, "choose")]
         elif "save_plan" not in called:
-            parts = [tool("save_plan", dict(first=pieces[0], second=pieces[1]), "save")]
+            parts = [tool("save_plan", dict(plan=pieces), "save")]
         elif "delegate_task" not in called:
-            parts = [tool("delegate_task", dict(piece_id=id), "worker-" + id) for id in ("a", "b")]
+            parts = [tool("delegate_task", {}, "dispatch")]
         elif "check_piece" not in called:
             parts = [
                 tool(
