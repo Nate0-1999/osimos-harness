@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "507e0b36544da7a75b48634879d723b97d354727",
-      "head": "b2c91d983b212e72d4c8e80f23a8bd14809fcc30"
+      "head": "3b2696d7c8210a0b810e8bb3d6e9429a124215ae"
     }
   ],
   "unmapped": {
@@ -20,7 +20,10 @@
     "harness/tests/test_agent_prompts.py": "Test or expected prompt fixture for FL-182 and the existing spend wall.",
     "harness/tests/test_spend_walls.py": "Test or expected prompt fixture for FL-182 and the existing spend wall.",
     "harness/tests/test_swarm_manager.py": "Test or expected prompt fixture for FL-182 and the existing spend wall.",
-    "harness/tests/test_swarm_waves.py": "Test or expected prompt fixture for FL-182 and the existing spend wall."
+    "harness/tests/test_swarm_waves.py": "Test or expected prompt fixture for FL-182 and the existing spend wall.",
+    "harness/verification/m8sr/FL-182.png": "Packet coverage evidence for FL-182.",
+    "harness/verification/m8sr/SHA256SUMS": "Packet coverage evidence for FL-182.",
+    "harness/verification/m8sr/ledger-report.json": "Packet coverage evidence for FL-182."
   },
   "unmapped_instruction": "add a row or declare no feature impact (give a reason for each path)",
   "rows": {
@@ -38,7 +41,7 @@
       "protected": true,
       "verdict": "OUTSIDE-WALK",
       "flag": "",
-      "observed": "M8CD: Reported refusal tests cover frozen law drift and guard citations. M8SR exports only the new flag ID and its Garden commit."
+      "observed": "M8CD: Law drift and guard citation refusal tests. This packet exported the F262 ruling and verified both products against Garden."
     },
     "FL-198": {
       "label": "Context overwhelm protections: a query or a sub-agent return may take up at most n% of the compaction limit, the share chosen by the sending agent within bounds that are system parameters; a security module shows it.",
@@ -63,7 +66,7 @@
       "verdict": "PASS",
       "screenshot": "FL-182.png",
       "flag": "",
-      "observed": "Jobs saved the failed stamp and its reason alongside the accepted Willow gate. Both stamp attempts are visible in the Profiler. The saved run marks needs_person true."
+      "observed": "Jobs saved the failed stamp and its reason alongside the accepted Willow gate. Both stamp attempts are visible in the Profiler. The saved run marks needs_person true. The gate follow-up at Harness 3b2696d7 exercised the spend boundary with two local workers. test_swarm_reports_the_last_underway_receipt_after_the_wall verified that the underway return finished, only two calls started and the final stop reason reported $0.12 against $0.10. The Jobs capture is from the installed-wheel walk."
     },
     "FL-183": {
       "label": "Agent workflows can be set up on cron jobs.",
