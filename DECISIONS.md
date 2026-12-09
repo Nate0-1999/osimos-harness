@@ -4741,3 +4741,4 @@ A successful write added a directory entry to the next request's system prompt. 
 ## M8SR — Keep each piece with its worker through correction [P4.2]
 
 Request workflows default to twelve pieces and two tries per piece, including the first try. One dispatch starts all ready briefs. Each correction carries the worker’s previous return and the manager’s observed defect. Attempt IDs distinguish the tries in the request journal. On partial delivery, the saved answer uses the accepted worker text and the observed reasons.
+Under Decision 121, once recorded spend reaches the workflow cap, no new manager or worker call starts, every call already underway finishes and is counted, and the run stops with the final recorded total in its answer.

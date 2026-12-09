@@ -210,8 +210,9 @@ class SwarmRequest:
             try:
                 outputs = await asyncio.gather(*tasks)
             finally:
-                for task in tasks:
-                    task.cancel()
+                if not self.spend_stop:
+                    for task in tasks:
+                        task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
                 dispatching = False
             return dict(zip((w.plan.id for w in ready), outputs, strict=True))
