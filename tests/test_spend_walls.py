@@ -54,6 +54,36 @@ class Emitter:
 
 
 @pytest.mark.asyncio
+async def test_swarm_receipt_at_the_workflow_cap_stops_the_next_call(tmp_path):
+    """ADR-024 / M8SR: unattended corrections stop buying calls at the workflow wall."""
+    from harness.spend_walls import workflow_budget
+    from harness.swarm import SwarmRequest, current
+    from harness.transcript import TranscriptJournal
+
+    request = SwarmRequest(
+        {"thread_id": "t", "run_id": "r", "request": {"sender": "local"}},
+        TranscriptJournal(tmp_path),
+    )
+    calls = []
+
+    def respond(messages, info):
+        calls.append(True)
+        return ModelResponse(parts=[TextPart("return")], provider_details={"cost": "0.02"})
+
+    walls = SpendWalls(tmp_path / "limits", None, None)
+    model = SpendWallModel(FunctionModel(respond))
+    token = current.set(request)
+    try:
+        with walls.bind("r", Emitter()), workflow_budget(Decimal("0.02")):
+            await model.request([], None, ModelRequestParameters())
+            with pytest.raises(ValueError, match="reached its.*wall"):
+                await asyncio.wait_for(model.request([], None, ModelRequestParameters()), 0.5)
+    finally:
+        current.reset(token)
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_run_wall_stops_next_model_request_and_resumes_after_explicit_raise(tmp_path):
     """ADR-024: a reached wall must stop purchases, retain the run, and honor new authority."""
     gateway, emitter = Gateway(), Emitter()

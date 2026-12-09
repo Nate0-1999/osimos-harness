@@ -217,6 +217,7 @@ async def test_proxy_preserves_memory_refusals_and_forwards_a_restore(tmp_path):
 @pytest.mark.asyncio
 async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, monkeypatch):
     """P2 / SD-177: a standalone manager must send the saved tool description."""
+    from pydantic_ai.exceptions import UnexpectedModelBehavior
     from pydantic_ai.messages import ModelResponse, TextPart
     from pydantic_ai.models.function import FunctionModel
 
@@ -237,15 +238,15 @@ async def test_standalone_swarm_sends_the_edited_check_description(tmp_path, mon
         TranscriptJournal(tmp_path),
         home=tmp_path,
     )
-    with pytest.raises(ValueError, match="did not accept both"):
+    with pytest.raises(UnexpectedModelBehavior, match="output retries"):
         await manager.manage("Review dates", None, model=FunctionModel(reply))
     from harness.prompt_run import prompt_snapshot
 
     with prompt_snapshot(tmp_path):
         HomePrompts(tmp_path).save(prompt, "Changed during the run.", prompt.digest)
-        with pytest.raises(ValueError, match="did not accept both"):
+        with pytest.raises(UnexpectedModelBehavior, match="output retries"):
             await manager.manage("Review again", None, model=FunctionModel(reply))
-    assert descriptions == ["Check the dates against the journal."] * 2
+    assert descriptions == ["Check the dates against the journal."] * 4
 
 
 @pytest.mark.parametrize(

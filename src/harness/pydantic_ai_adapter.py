@@ -537,8 +537,8 @@ class WorkspaceCapability(Capability[MemoryToolContext]):
 
 
 def swarm_delegate(dispatch):
-    async def delegate_task(ctx: RunContext, piece_id: str) -> str:
-        return await dispatch(ctx.run_step, piece_id)
+    async def delegate_task(ctx: RunContext) -> dict[str, str]:
+        return await dispatch(ctx.run_step)
 
     delegate_task.__doc__ = wording("swarm.pair")
     return delegate_task

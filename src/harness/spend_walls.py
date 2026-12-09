@@ -97,6 +97,15 @@ class SpendWalls:
         cost, _ = _native_cost(_provider_details(response))
         async with self._condition:
             run.costs.append(cost)
+            request = swarm_request.get()
+            budget = _workflow_budget.get()
+            if request is not None and budget is not None and not request.spend_stop:
+                if None in run.costs:
+                    request.spend_stop = "The provider did not report a price for this request."
+                elif (total := sum(run.costs, Decimal(0))) >= budget:
+                    request.spend_stop = f"Run spend ${total} reached its ${budget} workflow wall."
+                if request.spend_stop:
+                    request.point("spend_wall", "stopped", evidence=request.spend_stop)
             ref = response.provider_response_id or f"unattributed:{id(response)}"
             if self.gateway is not None:
                 self._pending[(run.run_id, ref)] = (response.timestamp, cost)
@@ -105,6 +114,9 @@ class SpendWalls:
         announced = False
         async with self._condition:
             while True:
+                request = swarm_request.get()
+                if request is not None and request.spend_stop:
+                    raise ValueError(request.spend_stop)
                 reason = await self._reason(run)
                 if reason is None:
                     if announced:

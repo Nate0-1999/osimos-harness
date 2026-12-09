@@ -300,7 +300,7 @@ PROMPTS = {
         Prompt(
             "swarm.plan",
             "Swarm planner",
-            "Plan and check two pieces",
+            "Plan and check the pieces",
             resources.files("harness")
             .joinpath("resources/swarm-planning.md")
             .read_text(encoding="utf-8"),
@@ -310,7 +310,7 @@ PROMPTS = {
             "swarm.dispatch",
             "Swarm planner",
             "Dispatch the saved plan",
-            "Plan saved. Call delegate_task twice in the same model response.",
+            "Plan saved. Call delegate_task to send all ready pieces.",
             stop="Call delegate_task",
         ),
         Prompt(
@@ -505,16 +505,16 @@ PROMPTS = {
         Prompt(
             "swarm.save",
             "Swarm planner",
-            "Save two briefs",
-            "Save two independent briefs and their private acceptance checks before dispatch.",
-            context="save_plan(first, second)",
+            "Save the briefs",
+            "Save the text briefs, dependencies and private acceptance checks before dispatch.",
+            context="save_plan(plan)",
         ),
         Prompt(
             "swarm.pair",
             "Swarm planner",
-            "Send both pieces",
-            "Run one saved public brief. Send both piece IDs in the same model response.",
-            context="delegate_task(piece_id)",
+            "Send ready pieces",
+            "Send all ready pieces together, including any corrections.",
+            context="delegate_task()",
         ),
         Prompt(
             "swarm.check",

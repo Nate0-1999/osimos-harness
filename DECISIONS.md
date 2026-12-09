@@ -4737,3 +4737,7 @@ The bookmark and its T3 frame share one approved device and use separate HTTPS o
 ## M8TK — Resume chat after its workspace changes [P3, ADR-014]
 
 A successful write added a directory entry to the next request's system prompt. OpenRouter replayed thinking signed under the old listing, and Claude refused the tool result and the next turn. For OpenRouter models whose SDK profile declares thinking binding, request the provider's mismatch-only drop when sending signed history. The provider can validate the original signature even after Harness has removed old memory instructions from history. This keeps valid thinking and avoids a second model request.
+
+## M8SR — Keep each piece with its worker through correction [P4.2]
+
+Request workflows default to twelve pieces and two tries per piece, including the first try. One dispatch starts all ready briefs. Each correction carries the worker’s previous return and the manager’s observed defect. Attempt IDs distinguish the tries in the request journal. On partial delivery, the saved answer uses the accepted worker text and the observed reasons.
