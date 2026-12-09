@@ -4733,3 +4733,7 @@ Report 383 lists what stops working and what the list does not hold.
 ## M8IC2 — Pair the phone with the computer's conversation [P2.5]
 
 The bookmark and its T3 frame share one approved device and use separate HTTPS origins. The frame receives only chat read and operate permissions. The phone gives the selected thread two seconds to arrive before opening T3. A later selection can reuse the pairing once the browser receives T3’s session cookie. [SD-133, SD-160, SD-171, SD-172]
+
+## M8TK — Resume chat after its workspace changes [P3, ADR-014]
+
+A successful write added a directory entry to the next request's system prompt. OpenRouter replayed thinking signed under the old listing, and Claude refused the tool result and the next turn. For OpenRouter models whose SDK profile declares thinking binding, request the provider's mismatch-only drop when sending signed history. The provider can validate the original signature even after Harness has removed old memory instructions from history. This keeps valid thinking and avoids a second model request.
