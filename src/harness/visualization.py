@@ -382,6 +382,23 @@ def _profile_row(fold: dict, row: dict) -> None:
             ):
                 fold.setdefault("request_turn", message["run_id"])
         run = fold["runs"].get(message.get("run_id"))
+        sources = message.get("injection_sources")
+        if (
+            run is not None
+            and run["end"] is None
+            and message.get("role") == "assistant"
+            and isinstance(sources, dict)
+        ):
+            # The answer records the IDs actually delivered, including gate edits and turns
+            # whose re-score left the block unchanged and emitted no new panel state.
+            cards = {card["memory_id"]: card for card in run["memories"] or ()}
+            run["memories"] = [
+                cards.get(mid)
+                or fold["cards"].get(mid)
+                or {"memory_id": mid, "label": mid, "body": ""}
+                for ids in sources.values()
+                for mid in ids
+            ]
         for step in message.get("events") or () if run is not None else ():
             if step.get("event_kind") in {"symphony_started", "symphony_state"}:
                 # A Symphony works after its launch turn has returned; its state is rewritten
@@ -404,12 +421,30 @@ def _profile_row(fold: dict, row: dict) -> None:
         fold["open"] = payload["run_id"]
         fold["runs"][payload["run_id"]] = _profile_run(at, payload.get("resolved_model"))
         return
+    if kind == "memory.panel.update" and payload.get("action") == "state":
+        selected = []
+        for item in payload["items"]:
+            memory = item["memory"]
+            card = {key: memory[key] for key in ("memory_id", "label", "body")}
+            card["score"] = item.get("score")
+            # Only this reading proves its score. Reused details on another turn have no score.
+            fold["cards"][card["memory_id"]] = {**card, "score": None}
+            if item["in_context"]:
+                selected.append(card)
+        run = fold["runs"].get(fold["open"])
+        if run is not None and run["end"] is None and payload["result"] == "rescored":
+            run["memories"] = selected
+        return
     run = fold["runs"].get(payload.get("run_id"))
     if run is None:
         return
-    if kind == "gate.open":
+    if kind == "gate.open" and payload.get("stage", "review") == "review":
+        for card in (*payload.get("injected", []), *payload.get("near_misses", [])):
+            fold["cards"][card["memory_id"]] = {
+                key: card[key] for key in ("memory_id", "label", "body")
+            }
         run["memories"] = [
-            {key: card.get(key) for key in ("memory_id", "label", "body", "score")}
+            {**fold["cards"][card["memory_id"]], "score": card.get("score")}
             for card in payload.get("injected", [])
         ]
     elif kind == "gate.dismiss":
@@ -588,7 +623,7 @@ def agent_profile(
         return {"now": time.time(), "runs": [], "run": None, "unavailable": True}
     size = path.stat().st_size if path.exists() else 0
     if fold is None or fold["offset"] > size:
-        fold = folds[thread_id] = {"offset": 0, "open": None, "runs": {}, "tasks": {}}
+        fold = folds[thread_id] = {"offset": 0, "open": None, "runs": {}, "tasks": {}, "cards": {}}
     if size > fold["offset"]:
         with path.open("rb") as handle:
             handle.seek(fold["offset"])
