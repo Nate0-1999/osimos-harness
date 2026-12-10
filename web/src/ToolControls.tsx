@@ -72,8 +72,8 @@ export function ToolsetSettings() {
   }
   return <section>
     <h2>Workspace tools</h2>
-    <label>Toolset<Select aria-label="Workspace toolset" data-tooltip-detail="Applies at the next turn. Memory tools stay available." disabled={!loaded} value={selection} onChange={(event) => void change(event.target.value)}>
-      <option value="pydantic">Pydantic · files, shell, browser, skills and delegation</option>
+    <label className="theme-control">Toolset<Select aria-label="Workspace toolset" data-tooltip-detail="Pydantic includes files, shell, browser, skills and delegation. Applies at the next turn. Memory tools stay available." disabled={!loaded} value={selection} onChange={(event) => void change(event.target.value)}>
+      <option value="pydantic">Pydantic</option>
       <option value="none">Off</option>
     </Select></label>
     <p role="status">{status}</p>
