@@ -12,6 +12,7 @@ type Category = 'system' | 'history' | 'memory' | 'tools'
 
 interface Observation {
   model: string
+  threadCount: number | null
   used_tokens: number
   context_tokens: number
   threshold_tokens: number
@@ -33,7 +34,10 @@ const CATEGORY_LABELS: Record<Category, string> = {
   system: 'System', history: 'History', memory: 'Memory', tools: 'Tools',
 }
 const CATEGORIES: Category[] = memoryAvailable ? ['system', 'history', 'memory', 'tools'] : ['system', 'history', 'tools']
-export function ContextBars({ workerSnapshot }: { workerSnapshot?: JsonValue } = {}) {
+export function ContextBars({ workerSnapshot, showThreadTotal = false }: {
+  workerSnapshot?: JsonValue
+  showThreadTotal?: boolean
+} = {}) {
   const { events, query } = useRackPlugin()
   const rack = useRackSnapshot()
   const [scope, setScope] = useState<Scope>('ATTUNED')
@@ -89,6 +93,9 @@ export function ContextBars({ workerSnapshot }: { workerSnapshot?: JsonValue } =
     <section className={`context-bars${collapsed ? ' context-bars--collapsed' : ''}`} aria-label="Context usage">
       <header className="context-bars__header">
         <div>
+          {showThreadTotal && visibleObservation?.threadCount != null && (
+            <span>Total of {visibleObservation.threadCount} {visibleObservation.threadCount === 1 ? 'thread' : 'threads'}</span>
+          )}
           <strong title={visibleObservation === null ? 'Waiting for a model response' : undefined}>
             {visibleObservation === null ? '—' : `${formatHumanCount(visibleObservation.used_tokens)} / ${formatHumanCount(visibleObservation.context_tokens)}`}
           </strong>
@@ -141,6 +148,7 @@ function parseObservation(value: JsonValue | null): Observation | null {
   const memoryAllocation = parseMemoryAllocation(item.memory_allocation)
   return {
     model: item.model,
+    threadCount: value.scope === 'GLOBAL' && Array.isArray(value.observations) ? value.observations.length : null,
     used_tokens: item.used_tokens,
     context_tokens: item.context_tokens,
     threshold_tokens: item.threshold_tokens,

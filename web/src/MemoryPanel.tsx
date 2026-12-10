@@ -618,7 +618,7 @@ export function MemoryTrace() {
   }
   return <section className="memory-panel__content" aria-label="Selected conversation memory trace">
     <h2>Memory trace</h2>
-    <ContextBars />
+    <ContextBars showThreadTotal />
     {error && <p role="alert">{error}</p>}
     {panel.lastResponse?.action === 'error' && <p role="alert">{serverMessage(panel.lastResponse.message, 'The memory change was not saved. Refresh and try again.')}</p>}
     {items.length === 0 && <p>Send a prompt to see the memories considered for it.</p>}

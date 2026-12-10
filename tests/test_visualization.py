@@ -829,3 +829,55 @@ def test_a_failed_sub_agent_ends_its_bar(tmp_path):
     run = agent_profile(journal, tmp_path, {}, "thread")["run"]
     (worker,) = run["children"]
     assert worker["end"] - run["start"] == 3
+
+
+def test_profiler_replays_each_turns_delivered_memories(tmp_path):
+    """SD-191 / A-036: a new score can change the delivered block without opening a gate."""
+    import json
+    from types import SimpleNamespace
+
+    from harness.visualization import agent_profile
+
+    path = tmp_path / "thread.jsonl"
+    journal = SimpleNamespace(path_for_thread=lambda _: path, require_available=lambda _: None)
+    card = {"memory_id": "m", "label": "Coffee", "body": "Light roast."}
+    other = {**card, "memory_id": "near"}
+    folds = {}
+
+    def append(**row):
+        with path.open("a") as handle:
+            record = {"thread_id": "thread", "captured_at": "2026-12-10T12:00:00Z", **row}
+            handle.write(json.dumps(record) + "\n")
+
+    def event(kind, **payload):
+        append(record_type="event", event={"type": kind, "payload": payload})
+
+    def delivered(run_id, ids):
+        append(
+            record_type="message",
+            message={"role": "assistant", "run_id": run_id, "injection_sources": {"batch": ids}},
+        )
+
+    def memories(run_id):
+        return agent_profile(journal, tmp_path, folds, "thread", run_id)["run"]["given"]["memories"]
+
+    event("run.started", run_id="first")
+    delivered("first", [])
+    event("run.done", run_id="first")
+    event("run.started", run_id="second")
+    event(
+        "memory.panel.update",
+        action="state",
+        result="rescored",
+        items=[
+            {"memory": other, "in_context": False, "score": 0.4},
+            {"memory": card, "in_context": True, "score": 0.8},
+        ],
+    )
+    delivered("second", ["m"])
+    event("run.done", run_id="second")
+    assert memories("second") == [{**card, "score": 0.8}]
+    assert memories("first") == []
+    event("run.started", run_id="third")
+    delivered("third", ["m"])
+    assert memories("third") == [{**card, "score": None}]

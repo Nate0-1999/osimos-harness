@@ -210,7 +210,7 @@ function GoingIn({ agent, onClose }: { agent: Agent; onClose: () => void }) {
       <dd>{given.memories === null
         ? agent.kind === 'sub_agent' ? 'None: a sub-agent is given no memories.'
           : judged ? 'None: a judge is given no memories.'
-            : agent.kind === 'kickoff' ? 'None in the record: this run opened no memory gate.' : 'None in the record.'
+            : 'The journal has no memory details for this run.'
         : given.memories.length === 0 ? 'None: no memory was injected.'
           : given.memories.map((memory) => <MemoryCard key={memory.memory_id} memoryId={memory.memory_id} label={memory.label}
             body={memory.body} score={memory.score} tone="injected" />)}</dd>

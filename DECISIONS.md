@@ -4737,3 +4737,7 @@ The bookmark and its T3 frame share one approved device and use separate HTTPS o
 ## M8TK — Resume chat after its workspace changes [P3, ADR-014]
 
 A successful write added a directory entry to the next request's system prompt. OpenRouter replayed thinking signed under the old listing, and Claude refused the tool result and the next turn. For OpenRouter models whose SDK profile declares thinking binding, request the provider's mismatch-only drop when sending signed history. The provider can validate the original signature even after Harness has removed old memory instructions from history. This keeps valid thinking and avoids a second model request.
+
+## M8PM — Replay each turn's delivered memories [P2.5, A-036]
+
+Use the assistant message's injection source IDs to identify its final memories. Gate and panel rows supply the card text, and a score belongs to the reading that recorded it. A missing record and a recorded empty block have distinct Profiler states. The Palace trace takes its thread count from the same global snapshot as its totals.
