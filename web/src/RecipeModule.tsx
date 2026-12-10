@@ -124,7 +124,7 @@ export function RecipeModule() {
                   style={{ gridColumn: 1, gridRow: index + 2 }}
                   onInspect={inspect}
                 >
-                  <span>{node.node_id} · 1 {node.kind === 'search' ? 'search packet' : 'packet'}</span>
+                  <span>{node.node_id}{node.kind === 'search' && ' · search packet'}</span>
                   <strong>{node.motivation ?? node.label}</strong>
                 </RecipeCell>
               ))}
@@ -137,7 +137,6 @@ export function RecipeModule() {
                   style={{ gridColumn: 2, gridRow: index + 2 }}
                   onInspect={inspect}
                 >
-                  <span>Own work</span>
                   <strong>{node.label}</strong>
                 </RecipeCell>
               ))}
