@@ -85,10 +85,10 @@ export function SecurityModule() {
       {snapshot && (
         <div className="security-scroll">
           <table data-testid="security-cuts">
-            <thead><tr><th>When</th><th>Kind</th><th>Source</th><th>Size</th><th>Share</th><th>Action</th></tr></thead>
+            {cuts.length > 0 && <thead><tr><th>When</th><th>Kind</th><th>Source</th><th>Size</th><th>Share</th><th>Action</th></tr></thead>}
             <tbody>
               {cuts.length === 0
-                ? <tr><td colSpan={6} className="security-empty">Run a tool or sub-agent to record any context cuts here.</td></tr>
+                ? <tr><td colSpan={6} className="security-empty">Tool and sub-agent cuts appear here.</td></tr>
                 : cuts.map((cut, index) => (
                   <tr key={index} data-action={cut.action}>
                     <td>{new Date(cut.at).toLocaleTimeString()}</td>
