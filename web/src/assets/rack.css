@@ -3516,21 +3516,17 @@ button.rack-module__resize-handle--nw {
 
 .stage-library ul {
   display: grid;
-  gap: 0.25rem;
   padding: 0;
   list-style: none;
 }
 
 .stage-library li {
   min-height: 2.15rem;
-  padding-left: 0.55rem;
-  border: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .stage-library li button {
   align-self: stretch;
-  min-width: 4.8rem;
-  border-left: 1px solid var(--line);
 }
 
 .stage-library :is(li, header) button:disabled {
