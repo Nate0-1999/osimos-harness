@@ -573,7 +573,13 @@ function RackWorkspace({ isRegressionFixture, keyFile }: { isRegressionFixture: 
     viewportSize.width,
     viewportSize.height,
   ))
-  const reviewModule = layer.modules.find(module => module.conversation_mode === 't3' &&
+  const [requestedReview, setRequestedReview] = useState<string | null>(null)
+  useEffect(() => {
+    const show = (event: Event) => setRequestedReview((event as CustomEvent<string>).detail)
+    window.addEventListener('osimos.memory.review', show)
+    return () => window.removeEventListener('osimos.memory.review', show)
+  }, [])
+  const reviewModule = openGate && openGate.run_id === requestedReview ? undefined : layer.modules.find(module => module.conversation_mode === 't3' &&
     (sheetMode || !offscreenModules.includes(module)))?.instance_id
   const selectedColorway = colorways.find((colorway) => colorway.id === theme) ?? null
   const stageCanvasStyle = {

@@ -18,6 +18,9 @@ MODELS = {
 }
 
 
+MEMORY_REVIEW = "Review the memories in Osimos"
+
+
 class FrontSession:
     def __init__(self, front, native, reader, writer):
         self.front, self.reader, self.writer = front, reader, writer
@@ -32,6 +35,7 @@ class FrontSession:
         self.cancel_sent = False
         self.card = None
         self.card_answered = False
+        self.review_run = None
         self.node = None
         self.worktree_refused = False
 
@@ -63,7 +67,17 @@ class FrontSession:
                 method = request.get("method")
                 if method is None:
                     # A T3 acknowledgement never decides a Deck card.
-                    if request.get("id") == self.card:
+                    if self.card and request.get("id") == self.card:
+                        if (
+                            not self.card_answered
+                            and self.review_run
+                            and request.get("result", {}).get("action") == "accept"
+                        ):
+                            self.front.last_prompt = {
+                                "id": self.card,
+                                "thread": self.thread,
+                                "review": self.review_run,
+                            }
                         self.card_answered = True
                     continue
                 params = request.get("params", {})
@@ -329,7 +343,7 @@ class FrontSession:
                         else:
                             await self.dismiss_card(client)
                 elif envelope.type == "gate.open":
-                    await self.show_card("Review the memories in Osimos")
+                    await self.show_card(MEMORY_REVIEW)
                 elif envelope.type == "gate.dismiss":
                     await self.dismiss_card(client)
                 elif envelope.type == "run.done":
@@ -368,6 +382,7 @@ class FrontSession:
             return
         call_id = str(uuid4())
         self.card = call_id
+        self.review_run = self.run if title == MEMORY_REVIEW else None
         self.card_answered = False
         call = {"toolCallId": call_id, "title": title, "kind": "other"}
         await self.update(sessionUpdate="tool_call", **call, status="pending")
