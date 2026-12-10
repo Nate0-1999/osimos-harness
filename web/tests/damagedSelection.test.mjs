@@ -9,7 +9,7 @@ registerHooks({ resolve(specifier, context, next) {
 const { useHarnessStore } = await import('../src/store.ts')
 const { HarnessSocketClient } = await import('../src/socket.ts')
 
-/** SD-191 / PLAN M8T3: Channel Stack follows a native rename while its thread stays selected. */
+/** P4 / SD-191: Channel Stack follows a native rename while its thread stays selected. */
 test('a catalog poll updates the already named selected thread', () => {
   const thread_id = '90000000-0000-4000-8000-000000000001'
   useHarnessStore.setState({ catalog: [{ thread_id, title: 'First prompt' }], selectedThreadId: thread_id })
