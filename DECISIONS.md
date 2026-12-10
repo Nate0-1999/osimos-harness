@@ -4737,3 +4737,7 @@ The bookmark and its T3 frame share one approved device and use separate HTTPS o
 ## M8TK — Resume chat after its workspace changes [P3, ADR-014]
 
 A successful write added a directory entry to the next request's system prompt. OpenRouter replayed thinking signed under the old listing, and Claude refused the tool result and the next turn. For OpenRouter models whose SDK profile declares thinking binding, request the provider's mismatch-only drop when sending signed history. The provider can validate the original signature even after Harness has removed old memory instructions from history. This keeps valid thinking and avoids a second model request.
+
+## M8T3 — Follow the visible T3 conversation [P4, ADR-018]
+
+T3 can reopen a thread without changing its last-visit time. Osimos reads the displayed route through a companion frame on T3’s origin and resolves it against the journal’s recorded binding. T3’s explicit rename flag distinguishes a chosen title from a shortened prompt. A memory-card acknowledgement identifies the waiting run so Osimos can foreground its review. The decision still comes from the review itself. [SD-191]

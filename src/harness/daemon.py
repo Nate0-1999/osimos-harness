@@ -1624,8 +1624,11 @@ def create_dev_app(
                 raise HTTPException(409, str(exc)) from None
 
         @app.get("/v1/t3/front/frame")
-        async def front_frame_state():
-            return {"running": front.running, "prompt": front.last_prompt}
+        async def front_frame_state(native: UUID | None = None, environment: UUID | None = None):
+            state = {"running": front.running, "prompt": front.last_prompt}
+            if native and environment:
+                state["selected"] = front.selected_journal(str(environment), str(native))
+            return state
 
         @app.post("/v1/t3/front/state")
         async def scoped_front_state(request: Request, thread: UUID):

@@ -9,6 +9,14 @@ registerHooks({ resolve(specifier, context, next) {
 const { useHarnessStore } = await import('../src/store.ts')
 const { HarnessSocketClient } = await import('../src/socket.ts')
 
+/** P4 / SD-191: Channel Stack follows a native rename while its thread stays selected. */
+test('a catalog poll updates the already named selected thread', () => {
+  const thread_id = '90000000-0000-4000-8000-000000000001'
+  useHarnessStore.setState({ catalog: [{ thread_id, title: 'First prompt' }], selectedThreadId: thread_id })
+  useHarnessStore.getState().markThread(thread_id, { title: 'Apricot field notes' })
+  assert.equal(useHarnessStore.getState().catalog[0].title, 'Apricot field notes')
+})
+
 /** A-121: a restored selection cannot open damaged or hidden archived work. */
 test('catalog refresh selects visible healthy work and both selection entries refuse damage', () => {
   const ids = [1, 2, 3].map(n => '90000000-0000-4000-8000-00000000000' + n)

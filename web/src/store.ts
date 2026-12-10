@@ -800,8 +800,7 @@ export const useHarnessStore = create<HarnessStoreState>()(
       markThread: (threadId, mark) => {
         set((state) => ({
           catalog: state.catalog.map((entry) => {
-            // M8TS: a first prompt typed in T3 names the open thread, as one typed here does.
-            const title = entry.title === 'New thread' ? mark.title : entry.title
+            const title = mark.title
             return entry.thread_id === threadId
               && (entry.model !== mark.model || entry.effort !== mark.effort || entry.policy !== mark.policy || entry.title !== title)
               ? { ...entry, title, model: mark.model ?? null, effort: mark.effort ?? null, policy: mark.policy ?? null }

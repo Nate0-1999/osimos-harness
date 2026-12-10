@@ -95,9 +95,10 @@ class HydratedTranscript:
     compaction_histories: Mapping[str, list[Any]] = field(default_factory=dict)
     repository: str | None = None
     model_history: tuple[object, ...] = ()
+    title: str | None = None
 
     def conversation_title(self, fallback: str | None = None) -> str:
-        return _conversation_title(self.messages, fallback)
+        return self.title or _conversation_title(self.messages, fallback)
 
 
 def _conversation_title(messages, fallback: str | None = None) -> str:
@@ -795,6 +796,10 @@ class TranscriptJournal:
         with self._lock:
             self._append(thread_id, {"version": 1, "record_type": "thread_archive"})
 
+    def rename_thread(self, thread_id: str, title: str) -> None:
+        with self._lock:
+            self._append(thread_id, {"version": 1, "record_type": "thread_title", "title": title})
+
     @staticmethod
     def _outstanding_proposed_response(
         messages: tuple[dict[str, Any], ...],
@@ -1318,6 +1323,7 @@ class TranscriptJournal:
         compaction_histories: dict[str, list[Any]] = {}
 
         unreadable = False
+        title = None
         for raw in rows:
             try:
                 row = json.loads(raw.decode("utf-8"))
@@ -1436,6 +1442,11 @@ class TranscriptJournal:
                         author = event.get("agent_id")
                         if isinstance(run_id, str) and isinstance(author, str):
                             run_authors[run_id] = author
+            elif row.get("record_type") == "thread_title":
+                if not isinstance(row.get("title"), str) or not row["title"].strip():
+                    unreadable = True
+                    continue
+                title = row["title"]
             elif row.get("record_type") == "thread_context":
                 candidate_project = row.get("project_key")
                 try:
@@ -1564,6 +1575,7 @@ class TranscriptJournal:
                     current_location,
                     compaction_histories,
                     repository,
+                    title=title,
                 )
             # WALL files / D.2 082: reject an unsafe journal before appending.
             raise TranscriptJournalUnavailable(
@@ -1618,6 +1630,7 @@ class TranscriptJournal:
             compaction_histories,
             repository,
             history,
+            title,
         )
 
     def _existing_attachments(self, thread_id: str) -> Mapping[str, ImageAttachment]:

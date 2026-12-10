@@ -16,6 +16,67 @@ from harness.transcript import TranscriptJournal
 
 
 @pytest.mark.asyncio
+async def test_first_frame_opens_the_empty_workspace_thread(tmp_path):
+    """ADR-018 / SD-191: first launch must pair directly into a usable native conversation."""
+    journal = TranscriptJournal(tmp_path / "journal")
+    journal.append_thread_context("first", "project")
+    front = FrontServer(tmp_path, None, journal, tmp_path)
+    client = SimpleNamespace(
+        generation="one",
+        environment_id="local",
+        origin="http://localhost:19001",
+        orchestration_get=AsyncMock(side_effect=[{"projects": []}, {"items": []}]),
+        call=AsyncMock(side_effect=[{}, {}, {"thread": {"title": "New thread"}, "runs": []}]),
+    )
+    front.client = AsyncMock(return_value=client)
+    front.through.start = AsyncMock()
+    front.browser_url = AsyncMock()
+    frame = await front.frame("http://localhost:19000", "first", False)
+    assert frame["bound"] and front.browser_url.await_args.args[1] == "/local/first"
+    assert not journal.read_messages("first")
+
+
+@pytest.mark.asyncio
+async def test_memory_card_acknowledgement_requests_the_same_threads_review(tmp_path):
+    """SPEC C.6 / SD-191: the native button brings the waiting review forward without consenting."""
+    front = FrontServer(tmp_path, AsyncMock(), TranscriptJournal(tmp_path / "journal"), tmp_path)
+    reader = asyncio.StreamReader()
+    session = FrontSession(front, "native", reader, None)
+    session.thread, session.run = "thread", "run"
+    session.send = AsyncMock()
+    await session.show_card("Review the memories in Osimos")
+    reply = {
+        "id": session.card,
+        "result": {"action": "accept", "content": {"review": "Review in Osimos"}},
+    }
+    reader.feed_data(json.dumps(reply).encode() + b"\n")
+    reader.feed_eof()
+    await session.serve()
+    assert front.last_prompt == {"id": session.card, "thread": "thread", "review": "run"}
+    assert not front.loop.mock_calls
+
+
+@pytest.mark.asyncio
+async def test_only_a_native_rename_replaces_the_catalog_title(tmp_path):
+    """P4 / SD-191: a sidebar rename survives restart without copying a native placeholder."""
+    journal = TranscriptJournal(tmp_path / "journal")
+    journal.append_thread_context("thread", "project")
+    journal.bind_front_window("thread", "env")
+    projection = {"thread": {"title": "Native placeholder"}, "runs": []}
+    client = SimpleNamespace(
+        environment_id="env",
+        call=AsyncMock(return_value=projection),
+        orchestration_get=AsyncMock(return_value={"items": []}),
+    )
+    front = FrontServer(tmp_path, None, journal, tmp_path)
+    await front.sync_thread(client, journal.catalog()[0])
+    assert journal.catalog()[0].title == "New thread"
+    projection["thread"] = {"title": "Marble notebook", "titleRenamed": True}
+    await front.sync_thread(client, journal.catalog()[0])
+    assert TranscriptJournal(tmp_path / "journal").catalog()[0].title == "Marble notebook"
+
+
+@pytest.mark.asyncio
 async def test_private_frame_uses_a_separate_chat_grant(tmp_path, monkeypatch):
     """ADR-018 / SD-171: a phone can ask Harness to edit, never operate the filesystem directly."""
     from harness.t3_client import T3Client
@@ -258,6 +319,7 @@ async def test_t3_cannot_recreate_or_load_damaged_session(tmp_path, imported, mo
     assert "error" in prompt
     front.loop.submit.assert_not_awaited()
     front.running = True
+    front.native_threads = {}
     front.syncing = asyncio.Lock()
     front.sync_thread = AsyncMock(return_value=True)
 

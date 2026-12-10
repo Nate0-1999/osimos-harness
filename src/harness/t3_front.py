@@ -44,6 +44,7 @@ class FrontServer(T3Server):
         self.syncing = asyncio.Lock()
         self.through = T3PassThrough()
         self.last_prompt = None
+        self.native_threads = {}
 
     def _settings(self):
         # The entire inventory at the pin. No native binary discovery on this server.
@@ -77,6 +78,7 @@ class FrontServer(T3Server):
             self.sync.cancel()
             await asyncio.gather(self.sync, return_exceptions=True)
             self.sync = None
+        self.native_threads.clear()
         if self.listener is None:
             self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
             # macOS sockaddr_un has a 104-byte path, including the terminator.
@@ -153,7 +155,7 @@ class FrontServer(T3Server):
                 None,
             )
             if row:
-                await self.sync_thread(client, row, opened=picked)
+                await self.sync_thread(client, row, opened=True)
             native = self.journal.front_thread(thread, client.environment_id) if row else None
         route = f"/{client.environment_id}/{quote(native, safe='')}" if native else "/"
         # Keep native T3's session cookie on the same site as its embedding page.
@@ -188,18 +190,39 @@ class FrontServer(T3Server):
             raise T3Error("The voice message could not be confirmed.")
         await client.message(native, message_id, text, {"instanceId": "osimos", "model": "default"})
 
+    def selected_journal(self, environment, native):
+        if not self._client or self._client.environment_id != environment:
+            return None
+        for row in self.journal.catalog():
+            if (
+                not row.archived
+                and not row.damage
+                and self.native_threads.get(row.thread_id) == native
+            ):
+                return row.thread_id
+        return None
+
     async def follow_catalog(self, client):
         """Use T3's published project and session imports while its window is available."""
         seen = {}
         while self.running:
+            titles = {}
+            if self.native_threads:
+                try:
+                    shell = await client.orchestration_get("shell")
+                    titles = {t["id"]: t["title"] for t in shell["threads"]}
+                except (OSError, T3Error, httpx.HTTPError, TimeoutError):
+                    await asyncio.sleep(3)
+                    continue
             for row in self.journal.catalog():
-                if row.damage or row.archived or seen.get(row.thread_id) == row.updated_at:
+                stamp = (row.updated_at, titles.get(self.native_threads.get(row.thread_id)))
+                if row.damage or row.archived or seen.get(row.thread_id) == stamp:
                     continue
                 try:
                     async with self.syncing:
                         settled = await self.sync_thread(client, row)
                     if settled:
-                        seen[row.thread_id] = row.updated_at
+                        seen[row.thread_id] = stamp
                 except (OSError, T3Error, httpx.HTTPError, TimeoutError) as exc:
                     logging.getLogger(__name__).warning(
                         "T3 conversation sync: %s", type(exc).__name__
@@ -214,9 +237,10 @@ class FrontServer(T3Server):
         users = [m for m in history.messages if m["role"] == "user"]
         if not users and native is None and not opened:
             return True
-        if users and (
+        busy = bool(users) and (
             users[-1].get("state") not in StopReason or history.messages[-1]["role"] != "assistant"
-        ):
+        )
+        if busy and native is None:
             return False
         if native is None:
             root = row.workspace_root or str(self.default_root)
@@ -259,8 +283,15 @@ class FrontServer(T3Server):
                 ),
             )
             self.journal.bind_front_window(row.thread_id, client.environment_id)
+        self.native_threads[row.thread_id] = native
         projection = await client.call("orchestration.getThreadProjection", {"threadId": native})
-        if any(r["status"] not in TERMINAL for r in projection["runs"]):
+        thread = projection["thread"]
+        title = thread["title"]
+        old_marker = "Out of step · open in Nocturne · "
+        plain_title = title.removeprefix(OUT_OF_STEP).removeprefix(old_marker)
+        if thread.get("titleRenamed") and title == plain_title and title != row.title:
+            self.journal.rename_thread(row.thread_id, title)
+        if busy or any(r["status"] not in TERMINAL for r in projection["runs"]):
             return False
         transcript = await client.orchestration_get(f"threads/{quote(native, safe='')}/transcript")
         visible = [
@@ -268,9 +299,6 @@ class FrontServer(T3Server):
             for row in transcript["items"]
             if row["item"]["type"] == "user_message"
         ]
-        title = projection["thread"]["title"]
-        old_marker = "Out of step · open in Nocturne · "
-        plain_title = title.removeprefix(OUT_OF_STEP).removeprefix(old_marker)
         if visible != [m["content"] for m in users[: len(visible)]]:
             if not title.startswith(OUT_OF_STEP):
                 await client.dispatch(

@@ -11,6 +11,19 @@ from urllib.parse import urlsplit
 
 _LIMIT = 64 * 1024
 
+# Osimos's companion frame shares T3's origin. Report only the public route
+# of the native frame named by its parent, never a pairing fragment or query.
+_ROUTE_READER = b"""<!doctype html><meta charset=utf-8><script>
+addEventListener('message', event => {
+  if (event.source !== parent || !Number.isInteger(event.data?.frame)) return;
+  try {
+    const path = parent.frames[event.data.frame].location.pathname;
+    const match = /^\\/([a-f0-9-]{36})\\/([a-f0-9-]{36})\\/?$/i.exec(path);
+    parent.postMessage({route: match ? match[1] + '/' + match[2] : null}, event.origin);
+  } catch {} // The frame may still be navigating between origins.
+});
+</script>"""
+
 
 def hosting_answer(
     headers: list[tuple[bytes, bytes]], page: str, *, private=False
@@ -156,6 +169,19 @@ class T3PassThrough:
             return
         if _values(headers, b"transfer-encoding"):
             await self._refuse(writer, b"411 Length Required")
+            return
+        if first == b"GET /_osimos/thread-route HTTP/1.1":
+            answer = hosting_answer(
+                [
+                    (b"Content-Type", b"text/html; charset=utf-8"),
+                    (b"Content-Security-Policy", b"default-src 'none'; script-src 'unsafe-inline'"),
+                    (b"Content-Length", str(len(_ROUTE_READER)).encode()),
+                    (b"Connection", b"close"),
+                ],
+                self.page,
+            )
+            writer.write(_join(b"HTTP/1.1 200 OK", answer) + _ROUTE_READER)
+            await writer.drain()
             return
         lengths = _values(headers, b"content-length")
         if len(lengths) > 1 or (lengths and not lengths[0].isdigit()):
