@@ -3,6 +3,8 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
+from harness.t3_passthrough import _ROUTE_READER
+
 
 def install_t3_surface(app: FastAPI) -> None:
     @app.post("/v1/t3/front/frame")
@@ -21,3 +23,7 @@ def install_t3_surface(app: FastAPI) -> None:
     @app.get("/__scenario__/t3", response_class=HTMLResponse)
     async def surface() -> str:
         return "<!doctype html><title>T3 fixture</title><main>T3 fixture surface</main>"
+
+    @app.get("/_osimos/thread-route", response_class=HTMLResponse)
+    async def route_reader() -> HTMLResponse:
+        return HTMLResponse(_ROUTE_READER)
