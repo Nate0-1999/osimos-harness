@@ -107,7 +107,7 @@ def test_missing_memory_refuses_configured_home_before_profile_upgrade(
     if uv_tool:
         (prefix / "uv-receipt.toml").touch()
     remedy = (
-        f"uv tool install 'osimos-harness[memory]=={__version__}'"
+        "uv tool install 'osimos-harness[memory]'"
         if uv_tool
         else f"pipx inject osimos-harness 'osimos-memory=={__version__}'"
     )
