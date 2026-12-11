@@ -86,12 +86,14 @@ export function MemoryRestore() {
           ['Pins undone', preview.manifest.pins_undone],
         ] as const).map(([heading, memories]) => <section key={heading}>
           <h3>{heading} · {memories.length}</h3>
-          {memories.length === 0 ? <p>Choose a backup with changes to fill this list.</p> : <ul>{memories.map((memory) => <li key={memory.memory_id}>
+          {memories.length > 0 && <ul>{memories.map((memory) => <li key={memory.memory_id}>
             <strong>{memory.label}</strong>
           </li>)}</ul>}
         </section>)}
-        <h3>Records · now → after restore</h3>
-        <ul>{preview.manifest.event_counts.map((count) => <li key={count.table}>{EVENT_NAMES[count.table] ?? 'Other records'}: {count.current} → {count.candidate}</li>)}</ul>
+        <section>
+          <h3>Records · now → after restore</h3>
+          <ul>{preview.manifest.event_counts.map((count) => <li key={count.table}>{EVENT_NAMES[count.table] ?? 'Other records'}: {count.current} → {count.candidate}</li>)}</ul>
+        </section>
         <p>Stop Osimos, then run the copied restore command.</p>
         <Button type="button" data-tooltip-detail="Copy the command for this backup; it rechecks the list and asks before restoring." onClick={() => {
           setCopyStatus('')
