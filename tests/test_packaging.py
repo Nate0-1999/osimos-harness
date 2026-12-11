@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -151,12 +152,16 @@ def test_editable_checkout_without_node_returns_one_plain_remedy(
     assert "\n" not in refusal
 
 
-def test_mixed_distribution_owners_stop_before_initialization(tmp_path, monkeypatch):
+@pytest.mark.parametrize("installer", ["pipx", "uv tool"])
+def test_mixed_distribution_owners_stop_before_initialization(tmp_path, monkeypatch, installer):
     """P4.1 keeps a wheel collision from changing a home through either console script."""
     import io
 
     from harness.cli import main
 
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    if installer == "uv tool":
+        (tmp_path / "uv-receipt.toml").touch()
     # Add the old wheel's metadata alongside this environment's editable pair.
     (tmp_path / "nocturne_harness-0.1.117.dist-info").mkdir()
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -165,7 +170,7 @@ def test_mixed_distribution_owners_stop_before_initialization(tmp_path, monkeypa
     error = io.StringIO()
     assert main(["init", "--offline"], stderr=error) == 2
     assert "nocturne-harness and osimos-harness share Python files" in error.getvalue()
-    assert "pipx install 'osimos-harness[memory]'" in error.getvalue()
+    assert f"{installer} install 'osimos-harness[memory]'" in error.getvalue()
     assert not home.exists()
 
 

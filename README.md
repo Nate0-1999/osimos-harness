@@ -1,16 +1,16 @@
 # Osimos
 
-For standalone chat, run `pipx install osimos-harness`, then `osimos init` and `osimos up`. Standalone Harness keeps conversations in its local journal.
+For standalone chat, run `uv tool install osimos-harness` or `pipx install osimos-harness`, then `osimos init` and `osimos up`. Standalone Harness keeps conversations in its local journal. Upgrade with `uv tool upgrade osimos-harness` or `pipx upgrade osimos-harness`.
 
-To add Memory later, stop Harness and inject the matching Memory version into the same environment with `pipx inject osimos-harness 'osimos-memory==VERSION'` (use the Harness version from `pipx list`). Run `osimos init --with-memory` for a local Palace or `osimos init --remote URL` for an existing one, then `osimos up`. Your conversations and settings stay in the same home.
+To add Memory later, stop Harness and run `uv tool install 'osimos-harness[memory]'` or `pipx inject osimos-harness 'osimos-memory==VERSION'` (use the Harness version from `pipx list`). Run `osimos init --with-memory` for a local Palace or `osimos init --remote URL` for an existing one, then `osimos up`. Your conversations and settings stay in the same home.
 
 ## Local quickstart
 
-Prerequisites: Python 3.12, [pipx](https://pipx.pypa.io/), and Docker Desktop
+Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/), and Docker Desktop
 or Colima. You do not need Git, a repository checkout, or Node.
 
 ```sh
-pipx install 'osimos-harness[memory]'
+uv tool install 'osimos-harness[memory]'  # or: pipx install 'osimos-harness[memory]'
 osimos init
 osimos up
 ```

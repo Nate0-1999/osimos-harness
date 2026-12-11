@@ -34,6 +34,7 @@ from urllib.parse import quote, urlsplit
 from packaging.version import Version
 
 from harness import __version__, memory_installed
+from harness._shared.installation import is_uv_tool
 from harness.browser_runtime import (
     BrowserRuntimeError,
     browser_runtime_is_ready,
@@ -96,10 +97,12 @@ class OnboardingError(RuntimeError):
 
 def require_memory_package() -> None:
     if not memory_installed():
-        raise OnboardingError(
-            f"Memory is required for this Palace. Run pipx inject osimos-harness "
-            f"'osimos-memory=={__version__}'."
+        command = (
+            "uv tool install 'osimos-harness[memory]'"
+            if is_uv_tool()
+            else f"pipx inject osimos-harness 'osimos-memory=={__version__}'"
         )
+        raise OnboardingError(f"Memory is required for this Palace. Run {command}.")
 
 
 def check_profile_package(home: Path) -> None:
@@ -746,7 +749,10 @@ def update_osimos(
     config = load_config()
     if getattr(config, "palace_mode", "local") == "standalone":
         if announce_current:
-            print("Update standalone Harness with pipx upgrade osimos-harness.", file=stdout)
+            installer = "uv tool" if is_uv_tool() else "pipx"
+            print(
+                f"Update standalone Harness with {installer} upgrade osimos-harness.", file=stdout
+            )
         return False
     if config.local_model:
         if announce_current:
