@@ -74,7 +74,8 @@ python -c 'import sys; from pathlib import Path; print("osimos-memory @", Path(s
   "$tmp/spine"/osimos_memory-*.whl > "$tmp/memory-constraint.txt"
 uv tool install --python "$(python -c 'import sys; print(sys.executable)')" \
   --constraints "$tmp/memory-constraint.txt" "$tmp/harness/osimos_harness-$VERSION-py3-none-any.whl[memory]"
-OSIMOS_HOME="$tmp/uv-home" "$UV_TOOL_BIN_DIR/osimos" init --verification --offline --with-memory
+"$UV_TOOL_BIN_DIR/osimos" --help > /dev/null
+(cd "$tmp" && "$UV_TOOL_DIR/osimos-harness/bin/python" "$root/harness/scripts/verify_wheel.py")
 echo "uv tool installed-wheel smoke passed"
 shasum -a 256 {harness,spine}/dist/* > SHA256SUMS
 cat SHA256SUMS
