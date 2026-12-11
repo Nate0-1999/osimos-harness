@@ -58,9 +58,8 @@ function PromptEditor({ prompt, side, saved }: { prompt: Prompt, side: Side, sav
       <Button aria-pressed={mode === 'view'} onClick={() => setMode('view')}>My prompt</Button>
       <Button aria-pressed={mode === 'diff'} onClick={() => setMode('diff')}>Compare with default</Button>
     </div>}
-    {mode === 'edit' ? <label>{prompt.name}
-      <TextArea autoFocus rows={8} value={draft} onChange={e => setDraft(e.target.value)} />
-    </label> : mode === 'diff' ? <PromptComparison diff={prompt.diff} /> : <pre className="prompt-copy">{prompt.edited ? prompt.text : prompt.template}</pre>}
+    {mode === 'edit' ? <TextArea aria-label={prompt.name} autoFocus rows={8} value={draft} onChange={e => setDraft(e.target.value)} />
+      : mode === 'diff' ? <PromptComparison diff={prompt.diff} /> : <pre className="prompt-copy">{prompt.edited ? prompt.text : prompt.template}</pre>}
     {prompt.fixed_text && <details><summary>Fixed instructions and response format</summary><pre>{prompt.fixed_text}</pre></details>}
     {mode === 'edit' && <div className="app-settings-actions">
       <Button action="save" variant="primary" disabled={busy} onClick={() => void save(draft)}>Save prompt</Button>
