@@ -16,7 +16,7 @@ exit=2
 Update standalone Harness with uv tool upgrade osimos-harness.
 Update standalone Harness with pipx upgrade osimos-harness.
 
-Version-preservation correction
+Superseded exact-pin experiment
 FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-local]
 FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-remote]
 2 failed, 2 passed in 3.37s
@@ -24,3 +24,17 @@ Initially standalone: Harness 0.1.997. Available pairs: 0.1.997 and 0.1.998.
 Clean resolution of unversioned extra: Harness 0.1.998, Memory 0.1.998.
 previous: uv tool install 'osimos-harness[memory]' => Harness 0.1.997, Memory 0.1.997
 corrected: uv tool install 'osimos-harness[memory]==0.1.997' => Harness 0.1.997, Memory 0.1.997
+
+Final unpinned command, local wheels only
+FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-local]
+FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-remote]
+2 failed, 2 passed in 2.69s
+osimos: Memory is required for this Palace. Run uv tool install 'osimos-harness[memory]'.
+Harness/Memory: 0.1.998 0.1.998 receipt: {'name': 'osimos-harness', 'extras': ['memory']}
+Harness/Memory: 0.1.998 0.1.998 receipt: {'name': 'osimos-harness', 'extras': ['memory'], 'specifier': '==0.1.998'}
+Pinned upgrade exit 0 Nothing to upgrade
+
+hint: `osimos-harness` is pinned to `0.1.998` (installed with an exact version pin); reinstall with `uv tool install osimos-harness@latest` to upgrade to a new version.
+Unpinned upgrade exit 0
+Harness/Memory: 0.1.999 0.1.999 receipt: {'name': 'osimos-harness', 'extras': ['memory']}
+Fresh resolution with both pairs available: 0.1.999 0.1.999

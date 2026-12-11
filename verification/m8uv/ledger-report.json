@@ -7,7 +7,7 @@
     {
       "repo": "harness",
       "base": "507e0b36544da7a75b48634879d723b97d354727",
-      "head": "15544e5cc470466607c7947c1df6c03c38ed3019"
+      "head": "e6ce6e755ecb444359e26a0de1595eb9e4a95f41"
     }
   ],
   "unmapped": {
@@ -154,7 +154,7 @@
       "verdict": "OUTSIDE-WALK",
       "screenshot": "",
       "flag": "",
-      "observed": "NONE: The standalone update command named uv, and uv upgraded 0.1.115 to 0.1.998 from local artifacts. The published paired updater prompt and deployment were outside this walk."
+      "observed": "NONE: The standalone update named uv, and the unpinned tool upgraded the paired wheels from 0.1.998 to 0.1.999. The published paired updater prompt and deployment were outside this walk."
     },
     "FL-168": {
       "label": "A restore popup that asks whether to roll back these memories and lists them.",
