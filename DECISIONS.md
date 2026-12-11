@@ -4737,3 +4737,7 @@ The bookmark and its T3 frame share one approved device and use separate HTTPS o
 ## M8TK — Resume chat after its workspace changes [P3, ADR-014]
 
 A successful write added a directory entry to the next request's system prompt. OpenRouter replayed thinking signed under the old listing, and Claude refused the tool result and the next turn. For OpenRouter models whose SDK profile declares thinking binding, request the provider's mismatch-only drop when sending signed history. The provider can validate the original signature even after Harness has removed old memory instructions from history. This keeps valid thinking and avoids a second model request.
+
+## M8UV — Identify the installer from the running environment [P4.1, ADR-019]
+
+A scratch `uv tool install` placed `uv-receipt.toml` in the tool interpreter's `sys.prefix`. Use that receipt for install advice. Adding the `memory` extra reuses Harness's matching Memory pin and leaves the tool eligible for `uv tool upgrade`.
