@@ -134,9 +134,8 @@ export function SpendDaily({ snapshot }: { snapshot: SpendTableSnapshot }) {
 export function SpendReceipts({ snapshot }: { snapshot: SpendTableSnapshot }) {
   return <details className="spend-history">
     <summary>Spend receipts · {snapshot.receipts.length} lines</summary>
-    <p>Oldest first. Each receipt keeps its original ID and amount.</p>
     {snapshot.receipts.length === 0 ? <p>Run a prompt to add spend receipts.</p> : <div className="spend-table__scroll"><table className="spend-receipts" aria-label="Spend receipts">
-      <thead><tr><th>Receipt ID · ULID</th><th>Model / purpose</th><th>Quantity</th><th>USD · basis</th></tr></thead>
+      <thead><tr><th aria-sort="ascending" title="Each receipt keeps its original ULID and amount.">Receipt ID · oldest first</th><th>Model / purpose</th><th>Quantity</th><th>USD · basis</th></tr></thead>
       <tbody>{snapshot.receipts.map((receipt) => <tr key={receipt.event_uid} data-receipt-id={receipt.event_uid}>
         <th>{receipt.event_uid}<small>{new Date(receipt.ts).toLocaleString()}</small></th>
         <td title={receipt.ref}>{receipt.model ?? receipt.purpose}<div>{receipt.quantity_type.replaceAll('_', ' ')}</div></td>
