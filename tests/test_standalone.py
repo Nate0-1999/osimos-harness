@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import sys
 
 import pytest
 
@@ -86,7 +87,10 @@ def test_unusable_judge_uses_max_without_overwriting_its_source(
 
 
 @pytest.mark.parametrize("mode", ["local", "remote"])
-def test_missing_memory_refuses_configured_home_before_profile_upgrade(tmp_path, monkeypatch, mode):
+@pytest.mark.parametrize("uv_tool", [False, True])
+def test_missing_memory_refuses_configured_home_before_profile_upgrade(
+    tmp_path, monkeypatch, mode, uv_tool
+):
     """SD-178 / P4.1 protects an existing Palace profile across a bare Harness upgrade."""
     profile = tmp_path / "env"
     original = f'OSIMOS_CONFIG_VERSION="5"\nOSIMOS_PALACE_MODE="{mode}"\n'
@@ -97,7 +101,16 @@ def test_missing_memory_refuses_configured_home_before_profile_upgrade(tmp_path,
     monkeypatch.setattr(
         importlib.util, "find_spec", lambda name: None if name == "spine" else real_find(name)
     )
-    remedy = f"pipx inject osimos-harness 'osimos-memory=={__version__}'"
+    prefix = tmp_path / "venv"
+    prefix.mkdir()
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    if uv_tool:
+        (prefix / "uv-receipt.toml").touch()
+    remedy = (
+        "uv tool install 'osimos-harness[memory]'"
+        if uv_tool
+        else f"pipx inject osimos-harness 'osimos-memory=={__version__}'"
+    )
     error = io.StringIO()
     assert main(["up", "--no-open"], stderr=error) == 2
     assert len(error.getvalue().splitlines()) == 1 and remedy in error.getvalue()
@@ -107,7 +120,7 @@ def test_missing_memory_refuses_configured_home_before_profile_upgrade(tmp_path,
     with pytest.raises(OnboardingError) as refused:
         create_dev_app(settings=HarnessSettings(osimos_home=tmp_path))
     assert remedy in str(refused.value)
-    assert list(tmp_path.iterdir()) == [profile] and profile.read_text() == original
+    assert set(tmp_path.iterdir()) == {profile, prefix} and profile.read_text() == original
 
 
 def test_tokenless_daemon_starts_without_palace_workers(tmp_path, monkeypatch):

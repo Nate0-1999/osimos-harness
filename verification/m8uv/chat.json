@@ -1,0 +1,51 @@
+{
+  "thread": "98458f92-e10d-4d02-92ba-229ef89cbe7a",
+  "model": "openrouter:anthropic/claude-haiku-5.5",
+  "init": "Preparing Osimos's headless browser\u2026\nInitialized Osimos at <scratch>. Run `osimos up`.",
+  "memory": true,
+  "usage": {
+    "requests": 1,
+    "input_tokens": 3743,
+    "output_tokens": 109,
+    "cache_write_tokens": 3739,
+    "run_id": "01M9K0NNSXJ199CKAG57BYQXVH"
+  },
+  "done": {
+    "run_id": "01M9K0NNSXJ199CKAG57BYQXVH",
+    "stop_reason": "end_turn",
+    "partial": false
+  },
+  "answer": "1081\n\n",
+  "ledger": [
+    {
+      "model": "text-embedding-3-small",
+      "purpose": "embedding",
+      "basis": "measured",
+      "cost_usd": "2.40000E-7"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "purpose": "building",
+      "basis": "allocated",
+      "cost_usd": "5.42341E-7"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "purpose": "building",
+      "basis": "allocated",
+      "cost_usd": "0.000506953848"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "purpose": "building",
+      "basis": "allocated",
+      "cost_usd": "0.000006236928"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "purpose": "building",
+      "basis": "allocated",
+      "cost_usd": "0.000008541883"
+    }
+  ]
+}

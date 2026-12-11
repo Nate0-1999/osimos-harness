@@ -2,6 +2,7 @@
 
 import io
 import json
+import sys
 from dataclasses import replace
 from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
@@ -9,6 +10,23 @@ from types import SimpleNamespace
 import pytest
 
 from harness import onboarding
+
+
+@pytest.mark.parametrize("installer", ["uv tool", "pipx"])
+def test_standalone_update_names_its_tool_manager(tmp_path, monkeypatch, installer):
+    """SD-193 / ADR-019 keeps standalone owners on the upgrade path for their installation."""
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    if installer == "uv tool":
+        (tmp_path / "uv-receipt.toml").touch()
+    monkeypatch.setattr(
+        onboarding, "load_config", lambda: SimpleNamespace(palace_mode="standalone")
+    )
+    output = io.StringIO()
+    assert not onboarding.update_osimos(announce_current=True, stdout=output)
+    assert (
+        output.getvalue().strip()
+        == f"Update standalone Harness with {installer} upgrade osimos-harness."
+    )
 
 
 @pytest.mark.usefixtures("memory_package")

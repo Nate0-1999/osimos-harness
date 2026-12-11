@@ -68,5 +68,14 @@ python -m venv "$tmp/smoke"
 for project in spine harness; do
   (cd "$tmp" && "$tmp/smoke/bin/python" "$root/$project/scripts/verify_wheel.py")
 done
+if ! command -v uv > /dev/null; then python -m pip install uv; fi
+export UV_TOOL_DIR="$tmp/uv-tools" UV_TOOL_BIN_DIR="$tmp/uv-bin" UV_PYTHON_DOWNLOADS=never
+python -c 'import sys; from pathlib import Path; print("osimos-memory @", Path(sys.argv[1]).as_uri())' \
+  "$tmp/spine"/osimos_memory-*.whl > "$tmp/memory-constraint.txt"
+uv tool install --python "$(python -c 'import sys; print(sys.executable)')" \
+  --constraints "$tmp/memory-constraint.txt" "$tmp/harness/osimos_harness-$VERSION-py3-none-any.whl[memory]"
+"$UV_TOOL_BIN_DIR/osimos" --help > /dev/null
+(cd "$tmp" && "$UV_TOOL_DIR/osimos-harness/bin/python" "$root/harness/scripts/verify_wheel.py")
+echo "uv tool installed-wheel smoke passed"
 shasum -a 256 {harness,spine}/dist/* > SHA256SUMS
 cat SHA256SUMS
