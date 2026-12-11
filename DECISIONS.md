@@ -4740,4 +4740,4 @@ A successful write added a directory entry to the next request's system prompt. 
 
 ## M8UV — Identify the installer from the running environment [P4.1, ADR-019]
 
-A scratch `uv tool install` placed `uv-receipt.toml` in the tool interpreter's `sys.prefix`. Use that receipt for install advice. Adding the `memory` extra reuses Harness's matching Memory pin and leaves the tool eligible for `uv tool upgrade`.
+A scratch `uv tool install` placed `uv-receipt.toml` in the tool interpreter's `sys.prefix`. Use that receipt for install advice. When adding the `memory` extra, pin Harness to its installed version so uv installs matching Memory and keeps the app at that version.

@@ -2,7 +2,7 @@
 
 For standalone chat, run `uv tool install osimos-harness` or `pipx install osimos-harness`, then `osimos init` and `osimos up`. Standalone Harness keeps conversations in its local journal. Upgrade with `uv tool upgrade osimos-harness` or `pipx upgrade osimos-harness`.
 
-To add Memory later, stop Harness and run `uv tool install 'osimos-harness[memory]'` or `pipx inject osimos-harness 'osimos-memory==VERSION'` (use the Harness version from `pipx list`). Run `osimos init --with-memory` for a local Palace or `osimos init --remote URL` for an existing one, then `osimos up`. Your conversations and settings stay in the same home.
+To add Memory later, stop Harness and run `uv tool install 'osimos-harness[memory]==VERSION'` or `pipx inject osimos-harness 'osimos-memory==VERSION'`. Use the installed Harness version from `uv tool list` or `pipx list`. Run `osimos init --with-memory` for a local Palace or `osimos init --remote URL` for an existing one, then `osimos up`. Your conversations and settings stay in the same home.
 
 ## Local quickstart
 

@@ -98,7 +98,7 @@ class OnboardingError(RuntimeError):
 def require_memory_package() -> None:
     if not memory_installed():
         command = (
-            "uv tool install 'osimos-harness[memory]'"
+            f"uv tool install 'osimos-harness[memory]=={__version__}'"
             if is_uv_tool()
             else f"pipx inject osimos-harness 'osimos-memory=={__version__}'"
         )
