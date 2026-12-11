@@ -1,3 +1,4 @@
+Original installer walk (before the version-preservation correction)
 FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-local]
 FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-remote]
 FAILED tests/test_onboarding_portability.py::test_standalone_update_names_its_tool_manager[uv
@@ -14,3 +15,12 @@ osimos: Memory is required for this Palace. Run pipx inject osimos-harness 'osim
 exit=2
 Update standalone Harness with uv tool upgrade osimos-harness.
 Update standalone Harness with pipx upgrade osimos-harness.
+
+Version-preservation correction
+FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-local]
+FAILED tests/test_standalone.py::test_missing_memory_refuses_configured_home_before_profile_upgrade[True-remote]
+2 failed, 2 passed in 3.37s
+Initially standalone: Harness 0.1.997. Available pairs: 0.1.997 and 0.1.998.
+Clean resolution of unversioned extra: Harness 0.1.998, Memory 0.1.998.
+previous: uv tool install 'osimos-harness[memory]' => Harness 0.1.997, Memory 0.1.997
+corrected: uv tool install 'osimos-harness[memory]==0.1.997' => Harness 0.1.997, Memory 0.1.997
