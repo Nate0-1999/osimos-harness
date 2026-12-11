@@ -6,13 +6,13 @@
 .jobs-scroll { overflow: auto; }
 .jobs-instrument table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
 /* M4VW: the table never outgrows its module; cells wrap instead of widening it. */
-.jobs-instrument td, .jobs-instrument th { padding: .8rem .5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.jobs-instrument td, .jobs-instrument th { padding: .25rem .5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .jobs-instrument th:first-child { width: 26%; }
 .jobs-instrument th:last-child { width: 3rem; }
 .jobs-instrument table[aria-label="Workflow tiers"] th { width: 25%; }
 .jobs-instrument table[aria-label="Workflow tiers"] .kit-button { max-width: 100%; white-space: normal; }
 .jobs-instrument td:first-child .kit-button { max-width: 100%; white-space: normal; text-align: left; }
-.jobs-instrument td small { margin-top: .5rem; }
+.jobs-instrument td small { margin-top: .25rem; }
 .jobs-instrument [data-selected] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .jobs-instrument [role=alert], .jobs-instrument [data-state=failed] { color: var(--accent-secondary, var(--accent)); }
 .jobs-instrument aside { margin-top: 1rem; border-top: 1px solid var(--line); }
