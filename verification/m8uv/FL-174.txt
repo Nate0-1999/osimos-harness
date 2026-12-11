@@ -1,0 +1,8 @@
+Identity: osimos-verification-4aa8d5e9-bb38-4762-84db-7734c8dbef81; home: /private/tmp/m8uv-work/profile.BpzAlf
+Shell fence: Seatbelt ready
+Local models: none detected; start Ollama or llama.cpp, or set a URL in Models
+Local when offline: off
+Web app: served by osimos-verification-4aa8d5e9-bb38-4762-84db-7734c8dbef81 at /private/tmp/m8uv-work/profile.BpzAlf
+Port: 62784 is owned by the running Osimos daemon
+Startup toolchain: already running
+Osimos memory: not running; warning above 3.6 GiB (10% of this machine's 36.0 GiB)
