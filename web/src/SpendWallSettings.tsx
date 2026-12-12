@@ -33,10 +33,10 @@ export function SpendWallSettings() {
     } catch (error) { setStatus(failureMessage(error, 'Spend walls were not saved. Enter positive dollar limits and try again.')) }
   }
   return <section className="agent-policy-settings">
-    <h2>Spend walls</h2>
-    <form onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <label>Per run · USD<TextField aria-label="Per-run spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause a run when its reported spend reaches this; a request already underway can finish past it." type="number" min="0.000001" step="any" value={run} disabled={!loaded} onChange={(event) => setRun(event.target.value)} /></label>
-      {(memoryAvailable || savedDay !== '') && <label>Per UTC day · USD<TextField aria-label="Daily spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause ordinary runs at this spend; the day resets at midnight UTC." type="number" min="0.000001" step="any" value={day} disabled={!loaded} onChange={(event) => setDay(event.target.value)} /></label>}
+    <h2>Spend walls · USD</h2>
+    <form className="spend-wall-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
+      <label>Per run<TextField aria-label="Per-run spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause a run when its reported spend reaches this; a request already underway can finish past it." type="number" min="0.000001" step="any" value={run} disabled={!loaded} onChange={(event) => setRun(event.target.value)} /></label>
+      {(memoryAvailable || savedDay !== '') && <label>Per UTC day<TextField aria-label="Daily spend wall USD" data-tooltip-detail="Leave blank for no limit. Pause ordinary runs at this spend; the day resets at midnight UTC." type="number" min="0.000001" step="any" value={day} disabled={!loaded} onChange={(event) => setDay(event.target.value)} /></label>}
       <Button action="save" variant="primary" data-tooltip-detail="Save both limits; paused runs recheck them." disabled={!loaded} type="submit">Save spend walls</Button>
     </form>
     <p role="status">{status}</p>

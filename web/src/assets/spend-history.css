@@ -20,6 +20,10 @@
 .spend-history form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-block: 0.75rem; }
 .spend-history form label { display: grid; gap: 0.25rem; }
 .spend-history input { min-width: 0; width: 100%; }
+.spend-wall-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space-3); }
+.spend-wall-form label { display: grid; min-width: 0; }
+.spend-wall-form input { min-width: 0; }
+.spend-wall-form button { grid-column: 1 / -1; justify-self: start; }
 /* FL-160: spend per minute, one graph per series on one scale. */
 .spend-lines { display: grid; gap: 0.35rem; padding: 0.35rem 0.6rem 0.5rem; }
 .spend-lines__controls { display: flex; gap: 0.75rem; align-items: center; font-size: var(--text-sm); color: var(--muted); }
