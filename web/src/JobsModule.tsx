@@ -15,7 +15,8 @@ type Snapshot = { jobs: Job[]; runs: Run[]; scheduler_error: string | null; resu
 type Tier = { error?: string; workflows: Record<string, { digest: string | null; verdict: string; attempted_digest?: string; enabled: boolean; proven?: boolean }> }
 // M4VW: every time in the module reads in UTC, the zone its cron schedules are written in.
 const time = (value: string | null) => value ? `${new Date(value).toLocaleString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} UTC` : '—'
-const spend = (runs: Run[]) => `$${runs.reduce((sum, run) => sum + Number(run.spend_usd), 0).toFixed(5)}${runs.some(run => run.unpriced_lines > 0) ? ' + unpriced' : ''}`
+const jobDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 5 })
+const spend = (runs: Run[]) => `${jobDollars.format(runs.reduce((sum, run) => sum + Number(run.spend_usd), 0))}${runs.some(run => run.unpriced_lines > 0) ? ' + unpriced' : ''}`
 
 export function JobsModule() {
   const { query, events } = useRackPlugin()
