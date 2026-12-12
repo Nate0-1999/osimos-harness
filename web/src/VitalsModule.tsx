@@ -126,7 +126,7 @@ export function VitalsModule() {
         <div aria-live="polite">
           {phase === 'failed' && <span role="alert">Spend couldn’t refresh.</span>}
           {phase === 'refreshing' && <span>Refreshing…</span>}
-          <Button action="refresh" type="button" data-tooltip-detail="Read the latest spend now." onClick={refresh}>Refresh</Button>
+          <Button action="refresh" iconOnly type="button" data-tooltip-detail="Read the latest spend now." onClick={refresh}>Refresh</Button>
         </div>
       </div>
       <SpendLines snapshot={snapshot} window={window} onWindowChange={setWindow} />
