@@ -67,10 +67,7 @@ export function RecipeModule() {
   return (
     <section className="recipe-instrument" data-testid="recipe-module" data-grammar="annotated-sheet">
       <header className="recipe-instrument__header">
-        <div>
-          <p>Living plan</p>
-          <h1>Recipe</h1>
-        </div>
+        <h1>Recipe</h1>
         {snapshot !== null && completion !== null && (
           <div className="recipe-instrument__counts" aria-label="Recipe counts">
             <strong>{snapshot.nodes.filter((node) => node.state === 'passed').length}</strong>
