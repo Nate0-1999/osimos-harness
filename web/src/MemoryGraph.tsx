@@ -123,8 +123,8 @@ export function MemoryGraph() {
   const viewHeight = 18 + Math.ceil(drawn.length / columns) * 25
   return <section className="instrument instrument--graph">
     <header><h1>Memory Graph</h1></header>
-    <label className="graph-search">Find a memory by name
-      <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Memory name" />
+    <label className="graph-search">Memory name
+      <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
     </label>
     {search.trim() && <ul className="graph-search-results" aria-label="Matching memories">
       {matches.length === 0 ? <li>Try another name to find a memory.</li> : matches.map((node) => <li key={node.memory.memory_id}>
