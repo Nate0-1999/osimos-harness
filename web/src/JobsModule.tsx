@@ -108,7 +108,7 @@ export function JobsModule() {
         const last = history[0]
         const active = history.find(run => ['running', 'waiting', 'awaiting acknowledgement'].includes(run.state))
         return <tbody key={job.job_id}><tr data-selected={job.job_id === selected || undefined}>
-          <td><Button type="button" data-tooltip-detail="Show this job's prompt, settings and run history." onClick={() => setSelected(job.job_id)}>{job.definition.name}</Button><small>{job.definition.cron ? `${job.definition.cron} UTC` : job.definition.trigger ? `On ${job.definition.trigger} change` : 'On demand'}{!job.enabled ? ' · paused' : ''}{job.definition.bundle ? ` · bundle ${job.definition.bundle.digest.slice(7, 19)}` : ''}</small></td>
+          <td><Button type="button" data-tooltip-detail="Show this job's prompt, settings and run history." onClick={() => setSelected(job.job_id)}>{job.definition.name}</Button><small>{job.definition.cron ? `${job.definition.cron} UTC` : job.definition.trigger ? `On ${job.definition.trigger} change` : 'On demand'}{!job.enabled ? ' · paused' : ''}</small></td>
           <td>{time(job.next_run_at)}</td><td>{time(last?.started_at ?? null)}</td>
           <td data-state={job.check_error ? 'failed' : last?.state}>{job.check_error ? 'Check failed' : last?.state ?? 'Ready'}</td><td>{spend(history)}</td><td>{job.check_error ?? last?.verdict ?? '—'}</td>
           <td><Button action="run" iconOnly variant="primary" type="button" data-tooltip-detail="Start this job once, outside its schedule." disabled={busy || !!active} onClick={() => job.definition.request_timeout_seconds ? setSelected(job.job_id) : void act({ type: 'jobs.run', job_id: job.job_id })}>Run now</Button></td>
