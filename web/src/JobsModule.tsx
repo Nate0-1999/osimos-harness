@@ -122,9 +122,10 @@ export function JobsModule() {
       <dl>{Object.entries({ Folder: selectedJob.definition.folder, Model: selectedJob.definition.model_policy, Tools: selectedJob.definition.tools, Memory: selectedJob.definition.memory_scope, 'Run budget': `$${selectedJob.definition.budget_usd}`, 'Exit check': selectedJob.definition.exit_condition, ...(selectedJob.definition.bundle ? { Bundle: selectedJob.definition.bundle.digest, 'Bundle tools': selectedJob.definition.bundle.tools.map(tool => `${tool.name} — ${tool.summary}`).join('; ') || '—', 'Vault keys': selectedJob.definition.bundle.keys.join(', ') || '—' } : {}), ...(selectedJob.definition.allow?.length ? { 'Crosses unattended': selectedJob.definition.allow.join(', ') } : {}) }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <ol className="jobs-timeline" aria-label="Run history">{runs.map(run => <li key={run.run_id} data-state={run.state}>
         {run.request && <details><summary>Request · revision {run.request.revision}</summary><p>{run.request.input}</p><small>Sender {run.request.sender} · Deadline {time(run.request.deadline)}</small></details>}
-        <time>{time(run.started_at)}</time><strong>{run.state}</strong><span>{spend([run])}</span><p>{run.verdict ?? 'In progress'}</p>
+        <time>{time(run.started_at)}</time><strong>{run.state}</strong><span>{spend([run])}</span>
         <Button action="thread" iconOnly type="button" data-tooltip-detail="Open the conversation this run wrote." onClick={() => void act({ type: 'thread.select', thread_id: run.thread_id })} />
         {['running', 'waiting'].includes(run.state) && <Button action="stop" iconOnly variant="danger" type="button" data-tooltip-detail="Stop this run now; its work so far is kept." disabled={busy} onClick={() => void act({ type: 'jobs.stop', run_id: run.run_id })}>Stop run</Button>}
+        <p>{run.verdict ?? 'In progress'}</p>
       </li>)}</ol>
     </aside>}
   </section>
