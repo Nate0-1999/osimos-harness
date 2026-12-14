@@ -180,10 +180,13 @@ export function VitalsModule() {
                   )) : []),
                 ]
               })}
+            </tbody>
+            {snapshot.purposes.length > 0 && <tbody>
+              <tr><th scope="rowgroup" colSpan={7}>Other work</th></tr>
               {snapshot.purposes.map((row) => (
                 <SpendRow key={`purpose:${row.purpose}`} name={row.label} metrics={row} purpose />
               ))}
-            </tbody>
+            </tbody>}
           </table>
         </div>
       )}
@@ -221,7 +224,6 @@ function SpendRow({
             <small>{disclosure.count} {disclosure.count === 1 ? 'model' : 'models'}</small>
           </Button>
         )}
-        {purpose && <small>Other work</small>}
       </th>
       <Metric value={metrics.input_tokens} />
       <Metric value={metrics.kv_cache_tokens} />
