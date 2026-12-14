@@ -98,7 +98,7 @@ export function SecurityModule() {
                     <td>{formatHumanCount(cut.share.tokens)} · {formatHumanPercent(cut.share.percent)}</td>
                     <td>
                       {cut.action === 'cut'
-                        ? 'Cut · head delivered'
+                        ? <span title="Cut · head delivered">Cut</span>
                         : `Sent back ×${cut.attempt} · shorten by ${formatHumanCount(cut.shorten_by ?? 0)}`}
                     </td>
                   </tr>
