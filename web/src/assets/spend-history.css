@@ -14,6 +14,8 @@
 .spend-history--compact svg { height: 36px; }
 .spend-history--compact figcaption { font-size: var(--text-sm); }
 .spend-history meter { width: 4rem; }
+.spend-table table.spend-daily { width: auto; }
+.spend-table .spend-daily th:first-child { min-width: 0; }
 .spend-table .spend-receipts td { white-space: normal; overflow-wrap: anywhere; }
 .spend-table .spend-receipts th small { display: block; }
 .spend-table__name { overflow: hidden; text-overflow: ellipsis; }

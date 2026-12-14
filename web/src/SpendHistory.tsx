@@ -124,7 +124,7 @@ function DayReconciliation({ value, canCheck }: { value: ReconciliationSnapshot 
 export function SpendDaily({ snapshot }: { snapshot: SpendTableSnapshot }) {
   return <details className="spend-history">
     <summary>Daily spend · UTC</summary>
-    {snapshot.days.length === 0 ? <p>Run a prompt to record daily spend.</p> : <table><thead><tr><th>Day</th><th>Models</th><th>Infrastructure</th><th>Total</th></tr></thead>
+    {snapshot.days.length === 0 ? <p>Run a prompt to record daily spend.</p> : <table className="spend-daily"><thead><tr><th>Day</th><th>Models</th><th>Infrastructure</th><th>Total</th></tr></thead>
       <tbody>{snapshot.days.map((day) => <tr key={day.day}><th>{day.day.slice(0, 10)}</th><td>{money(day.model_usd)}</td><td>{money(day.infrastructure_usd)}</td><td>{money(day.total_usd)}{day.unpriced_lines > 0 && ' + unpriced receipts'}</td></tr>)}</tbody>
     </table>}
     <small title="Infrastructure appears on its ledger date; a missing bill is not zero spend.">Check invoice dates when comparing totals.</small>
