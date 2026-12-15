@@ -157,10 +157,12 @@ export function CacheHistory({ snapshot, threadNames }: { snapshot: SpendTableSn
   return <section className="spend-history" aria-label="Cache efficiency">
     <h3>Cache efficiency by message</h3>
     {threads.length === 0 ? <p>Send a prompt to record message receipts.</p> : <>
-      <Select aria-label="Cache conversation" data-tooltip-detail="Pick the conversation whose cache reads and writes to show." value={thread} onChange={(event) => setSelected(event.target.value)}>
-        {threads.map((id) => <option key={id} value={id}>{threadNames.get(id) ?? `Conversation ${id.slice(0, 8)}`}</option>)}
-      </Select>
-      {priced.length > 0 && <p data-testid="cache-saved"><strong>Saved {formatHumanUsd(saved.toFixed(12))}</strong> <small title="Cached tokens priced at the model's fresh prompt price minus its cache-read price, from today's model list.">by cache reads{priced.length < messages.length ? ` · ${messages.length - priced.length} unpriced` : ''}</small></p>}
+      <div className="spend-history__controls">
+        <Select aria-label="Cache conversation" data-tooltip-detail="Pick the conversation whose cache reads and writes to show." value={thread} onChange={(event) => setSelected(event.target.value)}>
+          {threads.map((id) => <option key={id} value={id}>{threadNames.get(id) ?? `Conversation ${id.slice(0, 8)}`}</option>)}
+        </Select>
+        {priced.length > 0 && <span data-testid="cache-saved"><strong>Saved {formatHumanUsd(saved.toFixed(12))}</strong> <small title="Cached tokens priced at the model's fresh prompt price minus its cache-read price, from today's model list.">by cache reads{priced.length < messages.length ? ` · ${messages.length - priced.length} unpriced` : ''}</small></span>}
+      </div>
       <table><thead><tr><th>Message</th><th>Fresh</th><th>Cached</th><th>Cache writes</th><th>Reuse</th><th>Saved</th></tr></thead>
         <tbody>{messages.map((message, index) => {
           const denominator = Number(message.fresh_tokens) + Number(message.cached_tokens)
