@@ -90,8 +90,13 @@ export function MemoryRestore() {
             <strong>{memory.label}</strong>
           </li>)}</ul>}
         </section>)}
-        <h3>Records · now → after restore</h3>
-        <ul>{preview.manifest.event_counts.map((count) => <li key={count.table}>{EVENT_NAMES[count.table] ?? 'Other records'}: {count.current} → {count.candidate}</li>)}</ul>
+        <table aria-label="Records" style={{ borderSpacing: '0.75rem 0.25rem', textAlign: 'end' }}>
+          <thead><tr><th scope="col" style={{ textAlign: 'start' }}>Records</th><th scope="col">Now</th><th scope="col">After restore</th></tr></thead>
+          <tbody>{preview.manifest.event_counts.map((count) => <tr key={count.table}>
+            <th scope="row" style={{ textAlign: 'start' }}>{EVENT_NAMES[count.table] ?? 'Other records'}</th>
+            <td>{count.current}</td><td>{count.candidate}</td>
+          </tr>)}</tbody>
+        </table>
         <p>Stop Osimos, then run the copied restore command.</p>
         <Button type="button" data-tooltip-detail="Copy the command for this backup; it rechecks the list and asks before restoring." onClick={() => {
           setCopyStatus('')
