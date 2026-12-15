@@ -541,14 +541,14 @@ export function ModelDevice() {
           <h3>Your subscriptions</h3>
           <p className="model-pin-hint">Press and hold a model to pin it.</p>
           {groups.map(source => <details key={source.tool} open>
-            <summary title={`Show or hide ${source.name} models`}><strong>{source.name}</strong><span>{subscriptionState(source)}</span></summary>
+            <summary title={`Show or hide ${source.name} models`}><strong>{source.name}</strong><span>{subscriptionState(source)}{source.models.length > 0 && ' · Included with your plan'}</span></summary>
             {source.models.length > 0 && <ul aria-label={source.name}>
               {source.models.map(item => <li key={item.model} className="model-row">
                 <Button variant="bare" type="button" className="subscription-pick" data-model={item.model}
                   data-tooltip={modelLabel(item.model)} data-tooltip-detail="Use this plan for this conversation."
                   aria-current={item.model === resolved || undefined} disabled={!editable || item.model === resolved || Boolean(item.banned_by)}
                   onClick={() => { void configure({policy: `pinned:${item.model}`, model: item.model, reason: 'keeps this model'}) }}>
-                  <span>{item.model.split('/').slice(2).join('/')}</span><small>Included with your plan</small>
+                  <span>{item.model.split('/').slice(2).join('/')}</span>
                 </Button>
                 <Button type="button" iconOnly action={pins.includes(item.model) ? 'unpin' : 'pin'}
                   disabled={Boolean(item.banned_by)} aria-pressed={pins.includes(item.model)} data-tooltip={pins.includes(item.model) ? 'Unpin' : 'Pin model'}
