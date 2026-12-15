@@ -14,7 +14,7 @@ type Run = { run_id: string; job_id: string; thread_id: string; started_at: stri
 type Snapshot = { jobs: Job[]; runs: Run[]; scheduler_error: string | null; result_notices?: string[]; palace_unavailable?: boolean; pending_results?: { job_id: string; name: string; state: string; verdict: string }[] }
 type Tier = { error?: string; workflows: Record<string, { digest: string | null; verdict: string; attempted_digest?: string; enabled: boolean; proven?: boolean }> }
 // M4VW: every time in the module reads in UTC, the zone its cron schedules are written in.
-const time = (value: string | null) => value ? `${new Date(value).toLocaleString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} UTC` : '—'
+const time = (value: string | null, showZone = true) => value ? `${new Date(value).toLocaleString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}${showZone ? ' UTC' : ''}` : '—'
 const spend = (runs: Run[]) => `$${runs.reduce((sum, run) => sum + Number(run.spend_usd), 0).toFixed(5)}${runs.some(run => run.unpriced_lines > 0) ? ' + unpriced' : ''}`
 
 export function JobsModule() {
@@ -102,14 +102,14 @@ export function JobsModule() {
       </tr>)}</tbody>
     </table></div>}
     {!snapshot ? !loadFailure && <p role="status">Loading jobs…</p> : snapshot.palace_unavailable ? null : snapshot.jobs.length === 0 ? <p title="Save a recipe with osimos jobs save recipe.json; include its prompt, folder, model policy, tools, memory scope, budget and exit check.">Import a recipe to add a job.</p> : <div className="jobs-scroll"><table>
-      <thead><tr><th>Workflow</th><th>Next run</th><th>Last run</th><th>State</th><th>Spend</th><th>Exit verdict</th><th>Run</th></tr></thead>
+      <thead><tr><th>Workflow</th><th>Next run · UTC</th><th>Last run · UTC</th><th>State</th><th>Spend</th><th>Exit verdict</th><th>Run</th></tr></thead>
       {snapshot.jobs.map(job => {
         const history = snapshot.runs.filter(run => run.job_id === job.job_id).sort((a, b) => b.started_at.localeCompare(a.started_at))
         const last = history[0]
         const active = history.find(run => ['running', 'waiting', 'awaiting acknowledgement'].includes(run.state))
         return <tbody key={job.job_id}><tr data-selected={job.job_id === selected || undefined}>
           <td><Button type="button" data-tooltip-detail="Show this job's prompt, settings and run history." onClick={() => setSelected(job.job_id)}>{job.definition.name}</Button><small>{job.definition.cron ? `${job.definition.cron} UTC` : job.definition.trigger ? `On ${job.definition.trigger} change` : 'On demand'}{!job.enabled ? ' · paused' : ''}{job.definition.bundle ? ` · bundle ${job.definition.bundle.digest.slice(7, 19)}` : ''}</small></td>
-          <td>{time(job.next_run_at)}</td><td>{time(last?.started_at ?? null)}</td>
+          <td>{time(job.next_run_at, false)}</td><td>{time(last?.started_at ?? null, false)}</td>
           <td data-state={job.check_error ? 'failed' : last?.state}>{job.check_error ? 'Check failed' : last?.state ?? 'Ready'}</td><td>{spend(history)}</td><td>{job.check_error ?? last?.verdict ?? '—'}</td>
           <td><Button action="run" iconOnly variant="primary" type="button" data-tooltip-detail="Start this job once, outside its schedule." disabled={busy || !!active} onClick={() => job.definition.request_timeout_seconds ? setSelected(job.job_id) : void act({ type: 'jobs.run', job_id: job.job_id })}>Run now</Button></td>
         </tr>{job.result_notices?.map((notice, index) => <tr key={index}><td colSpan={7}>{notice}</td></tr>)}</tbody>
