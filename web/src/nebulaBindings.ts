@@ -1,12 +1,12 @@
 export type NebulaHardwareTier = 'efficient' | 'full'
-export type NebulaEventClass = 'add' | 'delete' | 'modify' | 'merge' | 'split'
+export type NebulaEventClass = 'add' | 'delete' | 'modify' | 'merge' | 'split' | 'revision'
 
 export interface RevisionTrailItem {
   rev_uid: string
-  parent_uid: string | null
-  revision: number | null
-  ts: string
-  reason: string
+  parent_uid?: string | null
+  revision?: number | null
+  ts?: string
+  reason?: string
 }
 
 export interface PalaceMemoryNode {
@@ -95,6 +95,7 @@ export const NEBULA_EVENT_COLORS: Record<NebulaEventClass, readonly [number, num
   modify: [0.96, 0.68, 0.25],
   merge: [0.28, 0.91, 0.78],
   split: [0.98, 0.42, 0.68],
+  revision: [0.8, 0.87, 1],
 }
 
 /** FL-138: the axis connecting the memories — which shared trait joins them into families; switching it re-binds
@@ -115,7 +116,7 @@ export const NEBULA_BINDINGS = {
     'Shape · memory.revision (vertical stretch)',
   ],
   shared: [
-    'Size · memory.stats.injections (log scale)',
+    'Size · injections (log scale), scaled together to separate close neighbours',
     'Inner glow and bright rim · injections (log), dimmed by age since memory.updated_at',
     'Brighter still · memory.pin or current-context membership; point of light · barely injected',
     'Filament · lineage; nearest links sharing the chosen axis (similar meaning: the Palace similarity edges)',
@@ -123,7 +124,7 @@ export const NEBULA_BINDINGS = {
   ],
   current: [
     'Particle · one memory revision event (never decorative)',
-    'Hue · add / delete / modify / merge / split',
+    'Hue · add / delete / modify / merge / split; pale blue for an unclassified revision',
     'Curve around its memory · event timestamp; density · event rate',
     'No revision event · no particle; replay · identical current',
     'Arrival · a memory that appears while you watch grows in with a ring of light',
@@ -152,7 +153,7 @@ export function buildNebulaBodies(
     node.memory.memory_id, familyColor(members[0].memory.memory_id),
   ] as const)))
 
-  return active.map((node, index) => {
+  const bodies = active.map((node, index) => {
     const injection = injections[index]
     const revision = revisions[index]
     const updated = timestamp(node.memory.updated_at)
@@ -169,13 +170,30 @@ export function buildNebulaBodies(
       label: node.memory.label,
       kind: node.memory.kind,
       position,
-      scale: [radius, radius * stretch, radius],
+      scale: [radius, radius * stretch, radius] as const,
       color: hues.get(node.memory.memory_id)!,
       recency_glow: 0.18 + 0.82 / (1 + ageDays / 14),
       injections: injection,
       pinned: node.memory.pin,
       in_current_context: node.in_current_context,
     }
+  })
+  // The busiest orbits shrink as their inhabitants grow. Fit the same ruler to
+  // the closest angular neighbours, retaining relative sizes and a picking floor.
+  const ordered = [...bodies].sort((a, b) => angles.get(a.id)! - angles.get(b.id)!)
+  let ruler = 1
+  for (let i = 0; ordered.length > 1 && i < ordered.length; i++) {
+    const a = ordered[i], b = ordered[(i + 1) % ordered.length]
+    const gap = Math.hypot(...a.position.map((v, k) => v - b.position[k]))
+    ruler = Math.min(ruler, Math.max(0.08, 0.81 * gap / (a.scale[1] + b.scale[1])))
+  }
+  // Keep even the smallest point visible when the outer orbit sets the zoom.
+  const outer = 8 / (1 + Math.min(...injections))
+  const lift = Math.max(0, outer * 0.009 - Math.min(...bodies.map(body => body.scale[0])) * ruler)
+  return bodies.map(body => {
+    const [x, y, z] = body.scale
+    const factor = ruler + lift / x
+    return { ...body, scale: [x * factor, y * factor, z * factor] }
   })
 }
 
@@ -194,23 +212,23 @@ export function buildNebulaEvents(snapshot: PalaceNebulaSnapshot, axis: NebulaAx
     left.node.memory.memory_id.localeCompare(right.node.memory.memory_id) ||
     left.revision.rev_uid.localeCompare(right.revision.rev_uid)
   ))
-  const times = raw.map((event) => event.timestamp)
+  const times = raw.map((event) => event.timestamp).filter(Boolean)
   return raw.map(({ node, revision, timestamp: eventTime }) => {
-    const progress = times.length <= 1 ? 0.5 : normalizeRange(eventTime, times)
+    const progress = !eventTime || times.length <= 1 ? 0.5 : normalizeRange(eventTime, times)
     const body = anchors.get(node.memory.memory_id)!
-    const angle = progress * Math.PI * 2, radius = body.scale[1] + 0.15
+    const angle = progress * Math.PI * 2, radius = body.scale[1] + Math.min(0.15, body.scale[1] * 0.52)
     const eventClass = classifyRevision(revision)
     return {
       id: `${node.memory.memory_id}:${revision.rev_uid}`,
       memory_id: node.memory.memory_id,
       memory_label: node.memory.label,
       event_class: eventClass,
-      reason: revision.reason,
-      ts: revision.ts,
+      reason: revision.reason ?? '',
+      ts: revision.ts ?? '',
       position: [
         body.position[0] + Math.cos(angle) * radius,
         body.position[1] + Math.sin(angle) * radius,
-        body.position[2] - (node.memory.revision - (revision.revision ?? 1)) * 0.12,
+        body.position[2] - (node.memory.revision - (revision.revision ?? node.memory.revision)) * 0.12,
       ],
       color: NEBULA_EVENT_COLORS[eventClass],
     }
@@ -343,6 +361,8 @@ export function buildNebulaCreatureFamilies(
 }
 
 function classifyRevision(revision: RevisionTrailItem): NebulaEventClass {
+  // Some snapshots supply only a revision ID. Show it without guessing an action.
+  if (!revision.reason) return 'revision'
   const reason = revision.reason.toLowerCase()
   if (reason.includes('split')) return 'split'
   if (reason.includes('merge')) return 'merge'

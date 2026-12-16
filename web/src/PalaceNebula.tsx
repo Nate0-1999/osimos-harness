@@ -2,9 +2,12 @@ import { Canvas, useFrame, useThree, type GLProps } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   BufferGeometry,
+  BufferAttribute,
   AdditiveBlending,
+  Box3,
   CatmullRomCurve3,
   Color,
+  Euler,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
@@ -12,14 +15,13 @@ import {
   Matrix4,
   PerspectiveCamera,
   Mesh,
-  PointsMaterial,
   REVISION,
   TubeGeometry,
   Vector3,
 } from 'three'
-import { color as tslColor, normalView, pass, positionViewDirection, uniform } from 'three/tsl'
+import { cameraWorldMatrix, color as tslColor, modelWorldMatrixInverse, mx_noise_float, normalView, pass, positionLocal, positionViewDirection, uniform, uv, vec3, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
-import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, PostProcessing, WebGPURenderer } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, PostProcessing, SpriteNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { useRackPlugin, useRackSelection, useRackSnapshot } from './rack'
 import { MemoryTrace, SelectedMemoryPanel } from './MemoryPanel'
 import { Button, Select } from './kit'
@@ -82,6 +84,7 @@ export function PalaceNebula() {
   const [fps, setFps] = useState(0)
   const [triangles, setTriangles] = useState(0)
   const [backend, setBackend] = useState<ThreeBackend>('starting')
+  const [hovered, setHovered] = useState<string | null>(null)
   const threadId = scope === 'ATTUNED' ? rack.selectedThreadId ?? undefined : undefined
 
   useEffect(() => {
@@ -159,6 +162,7 @@ export function PalaceNebula() {
     [...new Set(bodies.map((body) => body.kind))].sort()
   ), [bodies])
   const latestEvent = memoryEvents.at(-1)
+  const inspected = bodies.find(body => body.id === (hovered ?? (selected?.kind === 'memory' ? selected.id : null)))
   const splitCount = memoryEvents.filter((event) => event.event_class === 'split').length
   const mergeCount = memoryEvents.filter((event) => event.event_class === 'merge').length
   const learning = load.kind === 'ready' ? load.scorer?.learning : undefined
@@ -192,17 +196,23 @@ export function PalaceNebula() {
         reportBackend={setBackend}
         reportFps={setFps}
         reportTriangles={setTriangles}
+        onHover={setHovered}
         onSelect={(id) => selection.select({ kind: 'memory', id, as_of: selected?.as_of ?? null })}
       />}
       <div className="palace-nebula__readouts" aria-label="Attuned Palace readouts">
-        <article><span>Constellation</span><strong>{bodies.length} bodies</strong><small>{filaments.length} real filaments</small></article>
+        <article><span>Constellation</span><strong>{bodies.length} bodies</strong><small>{filaments.length} filaments</small></article>
         <article><span>Memory current</span><strong>{memoryEvents.length} events</strong><small>{latestEvent === undefined ? 'Save or edit a memory to record an event.' : `${latestEvent.event_class} · ${latestEvent.memory_label}`}</small></article>
-        <article><span>Creature</span><strong>{families.length} families</strong><small>{splitCount} splits · {mergeCount} merges</small></article>
+        <article><span>Creature</span><strong>{families.length} {families.length === 1 ? 'family' : 'families'}</strong><small>{splitCount} splits · {mergeCount} merges</small></article>
         <article aria-label="Curator progress"><span>Curator progress</span><strong>{ghosts.length} targets</strong><small>{curatorProgress ? `${curatorProgress.phase} · ${new Date(curatorProgress.ts).toLocaleTimeString()}` : 'A curator pass records its progress here.'}</small></article>
         {!selected?.as_of && <article><span>Optimization</span><strong>{load.kind === 'ready' ? load.scorer?.active_version ?? 'Unavailable' : 'Waiting'}</strong><small>{learning === undefined ? 'Learning surface unavailable' : `${learning.eligible_dispositions ?? 0} signals · ${(learning.retrain_runs ?? []).length} runs`}</small></article>}
       </div>
+      {inspected && <aside className="palace-nebula__focus">
+        <strong>{inspected.label}</strong>
+        <span>{inspected.kind} · {inspected.injections} injections{inspected.pinned && ' · pinned'}</span>
+      </aside>}
       <div className="palace-nebula__event-key" aria-label="Memory event hues">
         {(Object.keys(NEBULA_EVENT_COLORS) as (keyof typeof NEBULA_EVENT_COLORS)[]).map((eventClass) => (
+          (eventClass !== 'revision' || memoryEvents.some(event => event.event_class === 'revision')) &&
           <span key={eventClass} style={{ '--event-color': rgbCss(NEBULA_EVENT_COLORS[eventClass]) } as CSSProperties}>{eventClass}</span>
         ))}
       </div>
@@ -243,6 +253,7 @@ function ThreeNebula({
   reportBackend,
   reportFps,
   reportTriangles,
+  onHover,
   onSelect,
 }: {
   bodies: readonly NebulaBody[]
@@ -255,6 +266,7 @@ function ThreeNebula({
   reportBackend: (backend: ThreeBackend) => void
   reportFps: (fps: number) => void
   reportTriangles: (triangles: number) => void
+  onHover: (id: string | null) => void
   onSelect: (id: string) => void
 }) {
   const mostInjected = Math.max(0, ...bodies.map((body) => body.injections))
@@ -281,6 +293,16 @@ function ThreeNebula({
   }
   }, [tier])
   const camera = useMemo(() => new PerspectiveCamera(48, 1, 0.1, 1000), [])
+  // Frame even a small, off-centre family around its own centre of rotation.
+  const rotation = new Euler(-0.76, 0.08, -0.27)
+  const bounds = new Box3()
+  for (const body of bodies) {
+    const centre = new Vector3(...body.position).applyEuler(rotation)
+    bounds.union(new Box3().setFromCenterAndSize(centre, new Vector3(...body.scale).multiplyScalar(2.2)))
+  }
+  for (const event of events) bounds.expandByPoint(new Vector3(...event.position).applyEuler(rotation))
+  const extent = bounds.getSize(new Vector3())
+  const centre = bounds.getCenter(new Vector3())
 
   return <Canvas
     key={tier}
@@ -292,21 +314,23 @@ function ThreeNebula({
       const selected = (gl as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
       reportBackend(selected?.isWebGPUBackend === true ? 'WebGPU' : 'WebGL2')
     }}
-    scene={{ background: new Color(0.004, 0.006, 0.015) }}
+    scene={{ background: new Color(0.001, 0.002, 0.006) }}
   >
     <ChromeEnvironment />
     <ambientLight color={new Color(0.1, 0.08, 0.2)} intensity={Math.PI * 0.8} />
     <directionalLight color="#dbe5ee" intensity={tier === 'full' ? 2.1 : 1.45} position={[5, 8, 7]} />
-    <NebulaEventTorrent events={events} tier={tier} />
-    <NebulaFilaments filaments={filaments} ghosts={ghosts} tier={tier} />
-    <CuratorStream route={curatorRoute} resting={ghosts.length === 0} tier={tier} />
-    {families.filter((family) => family.stipple_count > 0).map((family) => <NebulaCreatureCluster key={family.id} family={family} tier={tier} />)}
-    {bodies.map((body) => <NebulaMemoryBody key={body.id} body={body} arriving={!present.has(body.id)}
-      share={mostInjected > 0 ? Math.log2(1 + body.injections) / Math.log2(1 + mostInjected) : 0}
-      tier={tier} onSelect={onSelect} />)}
-    <CuratorGhost targets={ghosts} route={curatorRoute} tier={tier} />
-    <CameraControls distance={Math.max(10, ...bodies.map((body) => (Math.abs(body.position[1]) + body.scale[1]) * 2.5))}
-      width={Math.max(10, ...bodies.map((body) => (Math.abs(body.position[0]) + body.scale[0]) * 2))} />
+    <group position={centre.negate()} rotation={rotation}>
+      {events.length > 0 && <NebulaEventTorrent events={events} tier={tier} />}
+      {filaments.length > 0 && <NebulaFilaments filaments={filaments} ghosts={ghosts} tier={tier} />}
+      <CuratorStream route={curatorRoute} resting={ghosts.length === 0} tier={tier} />
+      {families.filter((family) => family.stipple_count > 0).map((family) => <NebulaCreatureCluster key={family.id} family={family} tier={tier} />)}
+      {bodies.map((body) => <NebulaMemoryBody key={body.id} body={body} arriving={!present.has(body.id)}
+        share={mostInjected > 0 ? Math.log2(1 + body.injections) / Math.log2(1 + mostInjected) : 0}
+        tier={tier} onHover={onHover} onSelect={onSelect} />)}
+      <CuratorGhost targets={ghosts} route={curatorRoute} tier={tier} />
+    </group>
+    <CameraControls distance={Math.max(1.6, extent.y * 1.37 + extent.z * 0.49)}
+      width={extent.x * 1.12 + extent.z * 0.4} />
     <NebulaBloom tier={tier} />
     <FpsMeter reportFps={reportFps} />
     <SceneStatistics report={reportTriangles} />
@@ -390,7 +414,7 @@ function NebulaBloom({ tier }: { tier: NebulaHardwareTier }) {
   const pipeline = useMemo(() => {
     const post = new PostProcessing(gl as unknown as WebGPURenderer)
     const color = pass(scene, camera).getTextureNode('output')
-    post.outputNode = color.add(bloom(color, tier === 'full' ? 1 : 0.85, 0.45, 0.9))
+    post.outputNode = color.add(bloom(color, tier === 'full' ? 0.78 : 0.7, 0.55, 0.82))
     return post
   }, [gl, scene, camera, tier])
   useEffect(() => () => pipeline.dispose(), [pipeline])
@@ -398,7 +422,8 @@ function NebulaBloom({ tier }: { tier: NebulaHardwareTier }) {
   return null
 }
 
-function NebulaMemoryBody({ body, share, arriving, tier, onSelect }: {
+function NebulaMemoryBody({ body, share, arriving, tier, onHover, onSelect }: {
+  onHover: (id: string | null) => void
   body: NebulaBody; share: number; arriving: boolean; tier: NebulaHardwareTier; onSelect: (id: string) => void
 }) {
   const meshRef = useRef<Mesh>(null), ringRef = useRef<Mesh>(null)
@@ -427,30 +452,42 @@ function NebulaMemoryBody({ body, share, arriving, tier, onSelect }: {
   const [red, green, blue] = body.color
   const focused = body.pinned || body.in_current_context
   // Lit from within: inner glow and a bright rim, both scaled by injections; barely-injected memories shine as points of light.
-  const glow = (0.1 + 0.9 * share) * (0.55 + 0.45 * body.recency_glow) * (focused ? 1.35 : 1)
-  const rim = (0.6 + 1.8 * share) * (focused ? 1.6 : 1)
+  const glow = (0.1 + 0.9 * share) * (0.55 + 0.45 * body.recency_glow) * (focused ? 1.8 : 1)
+  const rim = (0.6 + 1.8 * share) * (focused ? 1.8 : 1)
   const point = 1.6 * (1 - share) ** 10
   // FL-138: one material per body for its life; a new axis or count only moves its uniforms. A new material per
   // change recompiled every body's pipeline, so an axis switch dropped the scene to ~6 fps.
   const glass = useMemo(() => {
     // Glass: a dark family-tinted body whose reflections come from the studio environment, strongest at the rim.
-    const next = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1 })
+    const next = new MeshPhysicalNodeMaterial({ roughness: 0.24, clearcoat: 0.35, clearcoatRoughness: 0.12, envMapIntensity: 0.12 })
     const facing = normalView.dot(positionViewDirection).abs()
     const tint = uniform(new Color()), glowLevel = uniform(0), rimLevel = uniform(0), pointLevel = uniform(0)
-    next.colorNode = tint.mul(0.04)
-    next.emissiveNode = tint.mul(facing.pow(3).mul(glowLevel))
-      .add(tslColor('#cfe0ff').mul(facing.oneMinus().pow(6).mul(rimLevel)))
+    const corona = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+    const radius = uv().sub(0.5).length().mul(12)
+    corona.colorNode = tint.mul(radius.mul(-1.38).exp()).mul(glowLevel).mul(1.6)
+    const edge = facing.oneMinus()
+    const key = normalView.dot(vec3(-0.65, 0.72, 0.23)).mul(0.5).add(0.5)
+    const plasma = tier === 'full'
+      ? mx_noise_float(positionLocal.mul(8).add(mx_noise_float(positionLocal.mul(3)).mul(4))).abs().mul(4)
+      : key
+    next.colorNode = tint.mul(0.018)
+    next.emissiveNode = tint.mul(edge.pow(1.6).add(0.016)).mul(plasma.pow(2).add(0.12)).mul(glowLevel)
+      .add(tslColor('#8bcaff').mul(edge.pow(4)).mul(rimLevel).mul(key.pow(4).mul(5).add(0.06)))
+      .add(tslColor('#ff6a24').mul(edge.pow(2)).mul(rimLevel).mul(key.oneMinus().pow(5)).mul(3))
       .add(tint.mul(2.4).mul(facing.pow(3).mul(pointLevel)))
-    return { material: next, tint, glowLevel, rimLevel, pointLevel }
-  }, [])
+    return { material: next, corona, tint, glowLevel, rimLevel, pointLevel }
+  }, [tier])
   useLayoutEffect(() => { lightGlass(glass, [red, green, blue], glow, rim, point) }, [glass, red, green, blue, glow, rim, point])
-  useEffect(() => () => glass.material.dispose(), [glass])
+  useEffect(() => () => { glass.material.dispose(); glass.corona.dispose() }, [glass])
   const material = glass.material
   return <>
     <mesh ref={meshRef} name={body.label} position={body.position} scale={body.scale} material={material}
+      onPointerOver={(event) => { event.stopPropagation(); onHover(body.id) }}
+      onPointerOut={() => onHover(null)}
       onClick={(event) => { event.stopPropagation(); onSelect(body.id) }}>
       <sphereGeometry args={[1, tier === 'full' ? 40 : 20, tier === 'full' ? 28 : 14]} />
     </mesh>
+    {tier === 'full' && <sprite position={body.position} scale={[sx * 12, sy * 12, 1]} material={glass.corona} />}
     <mesh ref={ringRef} position={body.position} visible={false} material={ring}>
       <torusGeometry args={[1, 0.02, 6, 64]} />
     </mesh>
@@ -467,6 +504,18 @@ function lightGlass(glass: GlassUniforms, [red, green, blue]: readonly number[],
 
 function NebulaEventTorrent({ events, tier }: { events: readonly NebulaMemoryEvent[]; tier: NebulaHardwareTier }) {
   const meshRef = useRef<InstancedMesh>(null)
+  // One camera-facing diffraction pattern per revision, in its event hue.
+  const material = useMemo(() => {
+    const next = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+    next.positionNode = modelWorldMatrixInverse.mul(cameraWorldMatrix).mul(vec4(positionLocal, 0)).xyz
+    const p = uv().sub(0.5).abs()
+    const distance = p.length()
+    const core = distance.mul(-65).exp()
+    const rays = p.x.mul(-10).sub(p.y.mul(360)).exp().add(p.y.mul(-19).sub(p.x.mul(420)).exp())
+    next.colorNode = vec3(core.mul(4).add(rays.mul(0.8)).add(distance.mul(-10).exp().mul(0.045)))
+    return next
+  }, [])
+  useEffect(() => () => material.dispose(), [material])
   useLayoutEffect(() => {
     const mesh = meshRef.current
     if (mesh === null) return
@@ -474,7 +523,7 @@ function NebulaEventTorrent({ events, tier }: { events: readonly NebulaMemoryEve
     events.forEach((event, index) => {
       matrix.makeTranslation(...event.position)
       mesh.setMatrixAt(index, matrix)
-      mesh.setColorAt(index, new Color(...event.color).multiplyScalar(2.4))
+      mesh.setColorAt(index, new Color(...event.color).convertSRGBToLinear().multiplyScalar(5))
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true
@@ -485,8 +534,8 @@ function NebulaEventTorrent({ events, tier }: { events: readonly NebulaMemoryEve
     renderOrder={3}
     args={[undefined, undefined, events.length]}
   >
-    <sphereGeometry args={[tier === 'full' ? 0.035 : 0.028, 6, 4]} />
-    <meshBasicMaterial transparent opacity={0.96} depthWrite={false} toneMapped={false} />
+    <planeGeometry args={tier === 'full' ? [0.52, 0.52] : [0.36, 0.36]} />
+    <primitive object={material} attach="material" />
   </instancedMesh>
 }
 
@@ -498,33 +547,70 @@ function NebulaFilaments({ filaments, ghosts, tier }: {
     const [links, targets] = JSON.parse(geometryKey) as [NebulaFilament[], [number, number, number][]]
     const next = new BufferGeometry()
     const positions: number[] = [], colors: number[] = []
+    const strands = tier === 'full' ? Math.max(1, Math.min(12, Math.floor(1200 / links.length))) : 1
+    const samples = tier === 'full' ? Math.min(12000, Math.floor(320000 / links.length)) : 0
+    const veil = pointGeometry(samples * links.length)
+    let particle = 0
     for (const filament of links) {
       const from = new Vector3(...filament.from), to = new Vector3(...filament.to)
       const midpoint = from.clone().lerp(to, 0.5)
       // Bow the real relationship away from the palace centre, keeping both measured endpoints exact.
       const outward = new Vector3(midpoint.x, midpoint.y, 0)
-      midpoint.add((outward.lengthSq() > 1e-6 ? outward.normalize() : new Vector3(0, 1, 0)).multiplyScalar(Math.min(1.2, from.distanceTo(to) * 0.15)))
-      midpoint.z -= 0.3
-      const curve = new CatmullRomCurve3([from, midpoint, to])
-      const points = curve.getPoints(tier === 'full' ? 32 : 12)
+      const length = from.distanceTo(to)
+      const bend = new Vector3(to.y - from.y, from.x - to.x, 0).normalize()
+      if (bend.dot(outward) < 0) bend.negate()
       const working = targets.some((point) => new Vector3(...point).equals(from) || new Vector3(...point).equals(to))
-      for (let index = 1; index < points.length; index++) {
-        positions.push(...points[index - 1].toArray(), ...points[index].toArray())
-        for (const step of [index - 1, index]) {
-          const color = working ? new Color('#8d50f5').lerp(new Color('#ff5957'), step / (points.length - 1))
-            : new Color(...filament.color)
-          colors.push(color.r, color.g, color.b)
+      // Each edge is a bundle of silk, tightly gathered at both memories.
+      const hue = new Color(...filament.color).convertSRGBToLinear()
+      const span = Math.min(2, length)
+      // Sample a folded veil around this edge. The same endpoints and
+      // low-discrepancy sequence give exactly the same grain on replay.
+      for (let i = 1; i <= samples; i++) {
+        const t = (i * 0.754877666) % 1
+        const v = (i * 0.569840291) % 1
+        const phase = 2 * Math.PI * (t + v) + length
+        const swell = Math.sin(Math.PI * t) * span
+        const spread = 0.42 * Math.sin(phase) + Math.sin(phase * 2.3 + t * 9) * 0.12
+        const grain = Math.sin(i * 123.456)
+        const offset = swell * (0.18 + spread + grain ** 7 * 0.13)
+        veil.attributes.position.setXYZ(particle, from.x + (to.x - from.x) * t + bend.x * offset,
+          from.y + (to.y - from.y) * t + bend.y * offset,
+          from.z + (to.z - from.z) * t + swell * (0.45 * Math.cos(phase) - 0.18 + grain * 0.06))
+        const energy = (0.08 + 1.35 * v ** 6) * (1.1 - Math.abs(grain)) * Math.min(1, length)
+        const ember = Math.pow(Math.abs(2 * t - 1), 2)
+        veil.attributes.color.setXYZ(particle, (hue.r + ember * 3.2) * energy, (hue.g + ember * 0.58) * energy, hue.b * (1 - ember) * energy)
+        particle++
+      }
+      for (let strand = 0; strand < strands; strand++) {
+        const phase = strand * 2.4
+        const arch = span * (0.14 + 0.44 * Math.sin(phase))
+        const control = midpoint.clone().addScaledVector(bend, arch)
+        control.z -= Math.min(1, length) * (0.3 + 0.4 * Math.cos(phase))
+        const points = new CatmullRomCurve3([from, control, to]).getPoints(tier === 'full' ? 48 : 12)
+        for (let step = 0; step < points.length; step++) {
+          const t = step / (points.length - 1)
+          const color = working ? new Color('#8d50f5').lerp(new Color('#ff5957'), t) : hue.clone()
+          color.multiplyScalar((strand ? 0.16 : 1.25) * (1.6 - Math.sin(t * Math.PI)))
+          for (let copy = 0; copy < (t === 0 || t === 1 ? 1 : 2); copy++) {
+            positions.push(...points[step].toArray())
+            colors.push(color.r, color.g, color.b)
+          }
         }
       }
     }
     next.setAttribute('position', new Float32BufferAttribute(positions, 3))
     next.setAttribute('color', new Float32BufferAttribute(colors, 3))
-    return next
+    return { next, veil }
   }, [geometryKey, tier])
-  const material = useMemo(() => new LineBasicMaterial({ transparent: true, opacity: 0.32, vertexColors: true, toneMapped: false }), [])
-  useEffect(() => () => geometry.dispose(), [geometry])
+  const material = useMemo(() => new LineBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false, vertexColors: true, toneMapped: false }), [])
+  useEffect(() => () => { geometry.next.dispose(); geometry.veil.dispose() }, [geometry])
   useEffect(() => () => material.dispose(), [material])
-  return <lineSegments key={geometry.uuid} name="memory-relationships" geometry={geometry} material={material} />
+  return <group key={geometry.next.uuid}>
+    <lineSegments name="memory-relationships" geometry={geometry.next} material={material} />
+    {tier === 'full' && <points geometry={geometry.veil}>
+      <pointsMaterial size={1} sizeAttenuation={false} transparent blending={AdditiveBlending} depthWrite={false} vertexColors />
+    </points>}
+  </group>
 }
 
 function NebulaCreatureCluster({ family, tier }: { family: NebulaCreatureFamily; tier: NebulaHardwareTier }) {
@@ -533,37 +619,35 @@ function NebulaCreatureCluster({ family, tier }: { family: NebulaCreatureFamily;
   const [red, green, blue] = family.color
   const memberCount = family.memory_ids.length
   const geometry = useMemo(() => {
-    const positions: [number, number, number][] = []
-    const colors: [number, number, number][] = []
-    const count = tier === 'full' ? stippleCount : Math.ceil(stippleCount / 2)
-    const radius = 0.72 + memberCount * 0.16
+    const count = tier === 'full' ? Math.min(24000, stippleCount * 48) : stippleCount
+    const cloud = pointGeometry(count)
+    const radius = 0.53 + Math.sqrt(memberCount) * 0.25
     for (let index = 0; index < count; index += 1) {
       const latitude = 1 - ((index + 0.5) / count) * 2
       const ring = Math.sqrt(Math.max(0, 1 - latitude * latitude))
       const theta = phase + index * 2.399963229728653
-      positions.push([
-        x + Math.cos(theta) * ring * radius,
-        y + latitude * radius,
-        z + Math.sin(theta) * ring * radius,
-      ])
-      // The family's hue, lifted toward white: the cloud is light around the family's glass.
-      colors.push([red * 0.6 + 0.4, green * 0.6 + 0.4, blue * 0.6 + 0.4])
+      const wave = Math.sin(theta * 3 + 6 * latitude + Math.cos(theta * 5 - latitude * 4))
+      const distance = radius * (1 + wave * 0.18 + 0.36 * Math.cos(index * 37.2))
+      const light = (0.04 + 0.72 * Math.pow(Math.abs(wave), 12)) * (1 + Math.sin(index * 42.1))
+      cloud.attributes.position.setXYZ(index,
+        x + Math.cos(theta) * ring * distance * 1.32,
+        y + latitude * distance * 0.62,
+        z + Math.sin(theta) * ring * distance * 0.66,
+      )
+      cloud.attributes.color.setXYZ(index, red * light, green * light, blue * light)
     }
-    return pointGeometry(positions, colors)
+    return cloud
   }, [x, y, z, stippleCount, phase, memberCount, tier, red, green, blue])
-  const material = useMemo(() => new PointsMaterial({ size: 0.7, sizeAttenuation: false, transparent: true, opacity: 0.18, vertexColors: true }), [])
   useEffect(() => () => geometry.dispose(), [geometry])
-  useEffect(() => () => material.dispose(), [material])
-  return <points key={geometry.uuid} name={`memory-family-${family.id}`} geometry={geometry} material={material} />
+  return <points key={geometry.uuid} name={`memory-family-${family.id}`} geometry={geometry}>
+    <pointsMaterial size={1} sizeAttenuation={false} transparent blending={AdditiveBlending} depthWrite={false} vertexColors />
+  </points>
 }
 
-function pointGeometry(
-  positions: readonly (readonly [number, number, number])[],
-  colors: readonly (readonly [number, number, number])[],
-): BufferGeometry {
+function pointGeometry(count: number) {
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(positions.flatMap((position) => [...position]), 3))
-  geometry.setAttribute('color', new Float32BufferAttribute(colors.flatMap((color) => [...color]), 3))
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3), 3))
   return geometry
 }
 
