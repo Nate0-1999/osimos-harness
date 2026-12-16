@@ -58,6 +58,7 @@ export function RecipeModule() {
     [snapshot],
   )
   const selected = snapshot?.nodes.find((node) => node.node_id === selectedNodeId) ?? null
+  const hasSteps = failure === null && snapshot !== null && snapshot.nodes.length > 0
 
   function inspect(node: RecipeGraphNode) {
     setInspectedNodeId(node.node_id)
@@ -71,20 +72,20 @@ export function RecipeModule() {
           <p>Living plan</p>
           <h1>Recipe</h1>
         </div>
-        {snapshot !== null && completion !== null && (
+        {hasSteps && (
           <div className="recipe-instrument__counts" aria-label="Recipe counts">
             <strong>{snapshot.nodes.filter((node) => node.state === 'passed').length}</strong>
             <span>complete · {snapshot.ready_node_ids.length} ready</span>
           </div>
         )}
       </header>
-      <details><summary>Legend</summary><aside className="recipe-sheet-key" aria-label="Annotated sheet data bindings">
+      {hasSteps && <details><summary>Legend</summary><aside className="recipe-sheet-key" aria-label="Annotated sheet data bindings">
         {/* TASTE-05: the legend law keeps every binding labeled, in plain words. */}
         <span><b>Row</b> one packet</span>
         <span><b>Column</b> run order</span>
         <span><b>Color</b> state now</span>
         <span><b>Line</b> blocks or judges</span>
-      </aside></details>
+      </aside></details>}
       {failure !== null ? (
         <p className="recipe-instrument__message" role="alert">{failure}</p>
       ) : snapshot === null ? (
