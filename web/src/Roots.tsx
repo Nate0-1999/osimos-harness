@@ -1,6 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DataTexture, DataUtils, EquirectangularReflectionMapping, Group, HalfFloatType, LinearFilter, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NormalBlending, RGBAFormat, type Texture, TubeGeometry, Vector3 } from 'three'
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DataTexture, DataUtils, EquirectangularReflectionMapping, Group, HalfFloatType, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NormalBlending, RGBAFormat, type Texture, TubeGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { agentColor, buildRootTree, type DetailTier, type Point3, type RootBlush, type RootTube, type VisualizationSnapshot, type WorkAgent } from './visualization'
 import { ChromeEnvironment } from './ChromeEnvironment'
@@ -40,6 +40,8 @@ export function Roots({ data, agents, selectedId, tier, pick, newest }: {
   useFrame(({ invalidate: frame }) => {
     const group = river.current
     if (!group) return
+    // OrbitControls changes the pose before Three updates the view matrix. Project labels in this frame's pose.
+    camera.updateMatrixWorld()
     if (pending.current > 1) { pending.current--; frame(); return }
     if (pending.current) {
       pending.current = 0
@@ -52,7 +54,6 @@ export function Roots({ data, agents, selectedId, tier, pick, newest }: {
       const high = 2 * camera.position.length() * Math.tan(fov * Math.PI / 360), wide = high * view.width / Math.max(1, view.height)
       let scale = Math.min(2.5, 0.9 * wide / Math.max(1e-3, size.x), 0.8 * high / Math.max(1e-3, size.y))
       // Depth is time, so later work sits further back and looks smaller: refit on what the camera actually projects.
-      camera.updateMatrixWorld()
       for (let pass = 0; pass < 2; pass++) {
         group.scale.setScalar(scale)
         group.position.copy(center).multiplyScalar(-scale)
@@ -68,10 +69,10 @@ export function Roots({ data, agents, selectedId, tier, pick, newest }: {
           corner.set(point[0] + dx * tree.gauge, point[1] + dy * tree.gauge, point[2]).applyMatrix4(group.matrixWorld).project(camera)
           x = Math.max(x, Math.abs(corner.x)); y = Math.max(y, Math.abs(corner.y))
         }
-        scale *= Math.min(0.94 / x, 0.76 / y)
+        scale *= Math.min(0.94 / x, 0.9 / y)
       }
-      // Lifted a little, so the river clears the readout along the bottom of the view.
-      const target: [Vector3, number] = [center.multiplyScalar(-scale).add(new Vector3(0, 0.07 * high, 0)), scale]
+      // The readout has its own row below the canvas.
+      const target: [Vector3, number] = [center.multiplyScalar(-scale), scale]
       const first = was[1] === 1 && was[0].lengthSq() === 0
       group.scale.setScalar(first ? scale : was[1])
       group.position.copy(first ? target[0] : was[0])
@@ -85,10 +86,10 @@ export function Roots({ data, agents, selectedId, tier, pick, newest }: {
     group.scale.setScalar(move.from[1] + (move.to[1] - move.from[1]) * eased)
     if (t >= 1) framing.current = null
     frame()
-  })
+  }, -1)
   return <>
     <ChromeEnvironment />
-    <color attach="background" args={[SHEET ? '#ffffff' : '#000000']} />
+    <color attach="background" args={[SHEET ? '#ffffff' : '#030509']} />
     <group ref={river}>
       {ordered.map((agent) => <AgentRoots key={agent.id} name={agent.id} tubes={owned.get(agent.id) ?? NONE} studio={studio}
         tier={tier} state={agent.state} joins={LIVE[ordered.find((item) => item.id === agent.parent_id)?.state ?? ''] ? 1 : 0} selected={selectedId === agent.id || newest && latest === agent.id} pick={() => pick(agent)} />)}
@@ -102,6 +103,8 @@ export function Roots({ data, agents, selectedId, tier, pick, newest }: {
         const owner = ordered.find((item) => item.id === agent)!, selected = selectedId === agent
         // The plate's source mark: a chrome ring around a chrome bead where a project's root enters.
         return <group key={agent} position={point} onClick={(event) => { event.stopPropagation(); pick(owner) }}>
+          {!SHEET && <SourceLabel owner={owner} gauge={tree.gauge} />}
+          {!SHEET && tier === 'full' && LIVE[owner.state] && <Radiance marks={SOURCE} intensity={LIVE[owner.state]} />}
           <mesh><sphereGeometry args={[tree.gauge * 0.32, tier === 'full' ? 20 : 8, 12]} />
             <meshPhysicalMaterial envMap={studio} color={selected ? agentColor(agent) : PAINT.body} metalness={1} roughness={0.14} clearcoat={1} clearcoatRoughness={0.12} envMapIntensity={2.2} /></mesh>
           <mesh><torusGeometry args={[tree.gauge * 0.75, tree.gauge * 0.05, 8, tier === 'full' ? 40 : 16]} />
@@ -161,7 +164,26 @@ function AgentRoots({ name, tubes, studio, tier, state, joins = 0, selected, pic
       return merged
     }
     const thick = (tube: RootTube) => tube.kind === 'root' || Math.max(...tube.radii) >= 0.28
-    return { chrome: build(tubes.filter(thick), true), fine: build(tubes.filter((tube) => !thick(tube)), false) }
+    // xyz, diameter, strength, coral share, mode (scatter, event tip, source)
+    const marks: number[] = []
+    if (full && live && !SHEET) for (const tube of tubes) {
+      // Scatter along the actual path, and a single pinpoint at the end of each recorded event.
+      let distance = 0
+      tube.points.forEach((point, i) => {
+        if (i) distance += Math.hypot(...point.map((v, j) => v - tube.points[i - 1][j]))
+        const radius = tube.radii[i]
+        if (distance < Math.max(1.5, radius)) return
+        marks.push(...point, 13 + radius * 18, live * (0.009 + 0.02 * Math.min(radius, 2)), tube.pink[i], 0)
+        distance = 0
+      })
+      for (const { at, weight, dir } of tube.blush) {
+        const k = Math.min(tube.points.length - 1, Math.round(at))
+        const joint = tube.points[k].map((v, j) => v + dir[j] * tube.radii[k])
+        marks.push(...joint, 6 + tube.radii[k] * 5, live * weight * 0.46, 1, 0)
+      }
+      if (tube.kind !== 'root') marks.push(...tube.points.at(-1)!, { file: 1.6, tool: 3, turn: 5 }[tube.kind], live, 0, 1)
+    }
+    return { chrome: build(tubes.filter(thick), true), fine: build(tubes.filter((tube) => !thick(tube)), false), marks }
   }, [tubes, tier, live, joins])
   useEffect(() => () => { geometry.chrome?.dispose(); geometry.fine?.dispose() }, [geometry])
   // A selected agent wears a halo in its fleet colour around every tube it owns (the growth light's shape, held), so
@@ -170,11 +192,13 @@ function AgentRoots({ name, tubes, studio, tier, state, joins = 0, selected, pic
   // (a quarter lane on the sheet, where the whole river is drawn small).
   const halo = useMemo(() => {
     if (!selected || !tubes.length) return null
-    const parts = tubes.map((tube) => tube3(tube.points, tube.radii.map((radius) => radius * 1.9 + (SHEET ? 0.5 : 0.12)), null, 24, 6))
+    const fine = tier === 'full' && !SHEET
+    const parts = tubes.map((tube) => tube3(tube.points, tube.radii.map((radius) => radius * (fine ? 1.34 : 1.9) + (SHEET ? 0.5 : 0.12)), null,
+      fine ? Math.min(120, tube.points.length) : 24, fine ? 10 : 6))
     const merged = mergeGeometries(parts)
     parts.forEach((part) => part.dispose())
     return merged
-  }, [selected, tubes])
+  }, [selected, tubes, tier])
   useEffect(() => () => halo?.dispose(), [halo])
   // A tube that appears while you watch grows: light runs from its junction to its tip, then fades.
   const growth = useRef<Group>(null), born = useRef<Set<string> | null>(null)
@@ -209,24 +233,178 @@ function AgentRoots({ name, tubes, studio, tier, state, joins = 0, selected, pic
     frame()
   })
   const click = (event: { stopPropagation: () => void }) => { event.stopPropagation(); pick() }
+  const filaments = tier === 'full' && !SHEET
   return <group name={`roots:${name}`}>
     <group ref={growth} />
+    {geometry.marks.length > 0 && <Radiance marks={geometry.marks} />}
     {/* Liquid chrome: a near-black mirror whose clear coat throws the studio's blue-white streaks, moving with the camera.
         Where it is stopped (gloss 0) it turns a round matte in its own colour: no clear coat, no reflection. */}
     {geometry.chrome && <mesh geometry={geometry.chrome} onClick={click}>
-      <meshPhysicalMaterial envMap={studio} vertexColors metalness={1} roughness={0.16} clearcoat={1} clearcoatRoughness={0.16}
-        envMapIntensity={selected ? 2.6 : 1.9} toneMapped={!stopped} {...chromeSurface(live)} />
+      {filaments ? <Filament live={live} /> : <meshPhysicalMaterial envMap={studio} vertexColors metalness={1} roughness={0.16} clearcoat={1} clearcoatRoughness={0.16}
+        envMapIntensity={selected ? 2.6 : 1.9} toneMapped={!stopped} {...chromeSurface(live)} />}
     </mesh>}
     {/* A stopped hair is the same round matte in its own blue tint, never a grey one and never lit into a sheen. */}
     {geometry.fine && <mesh geometry={geometry.fine} onClick={click}>
-      {stopped ? <meshPhysicalMaterial vertexColors clearcoat={1} toneMapped={false} {...chromeSurface(0)} />
+      {filaments ? <Filament live={live} /> : stopped ? <meshPhysicalMaterial vertexColors clearcoat={1} toneMapped={false} {...chromeSurface(0)} />
         : <meshStandardMaterial envMap={studio} vertexColors metalness={0.4} roughness={0.3} envMapIntensity={selected ? 1.8 : 1.2} />}
     </mesh>}
     {halo && <mesh geometry={halo} onClick={click}>
-      <meshBasicMaterial color={agentColor(name)} transparent opacity={SHEET ? 0.6 : 0.35} depthWrite={false} toneMapped={false}
-        blending={SHEET ? NormalBlending : AdditiveBlending} />
+      {filaments ? <shaderMaterial transparent depthWrite={false} uniforms={{ tint: { value: new Color(agentColor(name)) } }}
+        vertexShader={`
+          varying float rim;
+          void main() {
+            vec4 eye = modelViewMatrix * vec4(position, 1.);
+            rim = 1. - abs(dot(normalize(normalMatrix*normal), normalize(eye.xyz)));
+            gl_Position = projectionMatrix * eye;
+          }`}
+        fragmentShader={`
+          uniform vec3 tint;
+          varying float rim;
+          void main() {
+            gl_FragColor = vec4(tint, .14 + .86*rim*rim);
+            #include <colorspace_fragment>
+          }`} />
+        : <meshBasicMaterial color={agentColor(name)} transparent opacity={SHEET ? 0.6 : 0.35} depthWrite={false} toneMapped={false}
+          blending={SHEET ? NormalBlending : AdditiveBlending} />}
     </mesh>}
   </group>
+}
+
+/** Use the clear space just upstream of a source. Keep the table as the full readout at every zoom. */
+function SourceLabel({ owner, gauge }: { owner: WorkAgent; gauge: number }) {
+  const anchor = useRef<Group>(null), label = useRef<HTMLDivElement>(null)
+  const canvas = useThree(s => s.gl.domElement)
+  useLayoutEffect(() => {
+    const el = document.createElement('div')
+    el.style.cssText = 'position:absolute;top:0;left:0;width:164px;text-align:right;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:var(--text-md) var(--body-font)'
+    el.style.color = agentColor(owner.id)
+    el.textContent = owner.label
+    const detail = document.createElement('div')
+    detail.style.cssText = 'color:var(--dim);font:var(--text-sm) var(--data-font);text-transform:uppercase;letter-spacing:.08em;margin-top:4px'
+    detail.textContent = owner.state + (owner.cost_usd == null ? '' : ' · $' + Number(owner.cost_usd).toFixed(5))
+    el.append(detail)
+    canvas.parentElement!.append(el)
+    label.current = el
+    return () => el.remove()
+  }, [canvas, owner.id, owner.label, owner.state, owner.cost_usd])
+  useFrame(({ camera, size }) => {
+    if (!anchor.current || !label.current) return
+    const p = anchor.current.getWorldPosition(new Vector3()).project(camera)
+    const rim = anchor.current.localToWorld(new Vector3(-gauge, 0, 0)).project(camera)
+    const top = anchor.current.localToWorld(new Vector3(0, gauge, 0)).project(camera)
+    const x = (rim.x + 1) * size.width / 2 - 184, y = (1 - p.y) * size.height / 2
+    label.current.hidden = x < 8 || p.x > 0 || p.z > 1 || (top.y - p.y) * size.height < 16 ||
+      (p.x - rim.x) * size.width < 18 || y < 24 || y > size.height - 24
+    label.current.style.transform = `translate(${Math.round(x)}px,calc(${Math.round(y)}px - 50%))`
+  })
+  return <group ref={anchor} />
+}
+
+// Soft light is sampled from the tubes. Keep the scatter out of picking and the depth buffer.
+const SOURCE = [0, 0, 0, 16, 1, 0, 2]
+function Radiance({ marks, intensity = 1 }: { marks: number[]; intensity?: number }) {
+  const height = useThree(s => s.size.height * s.viewport.dpr)
+  const geometry = useMemo(() => {
+    const buffer = new InterleavedBuffer(new Float32Array(marks), 7)
+    return new BufferGeometry().setAttribute('position', new InterleavedBufferAttribute(buffer, 3, 0))
+      .setAttribute('light', new InterleavedBufferAttribute(buffer, 4, 3))
+  }, [marks])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <points geometry={geometry} raycast={() => {}}>
+    <shaderMaterial transparent blending={AdditiveBlending} depthWrite={false}
+      uniforms={{ height: { value: height }, intensity: { value: intensity } }}
+      vertexShader={`
+        uniform float height, intensity;
+        attribute vec4 light;
+        varying vec3 power;
+        void main() {
+          vec4 eye = modelViewMatrix * vec4(position, 1.);
+          float unit = length(modelMatrix[0].xyz);
+          float scale = .5 * height * projectionMatrix[1][1] * unit / -eye.z;
+          gl_PointSize = clamp(light.x * scale, 4., 480.);
+          power = light.yzw;
+          power.x *= intensity * min(1., light.x * scale / 4.);
+          // Lift the scatter to the near side of the tube. Tips stay at their true depth.
+          gl_Position = projectionMatrix * eye;
+          if (light.w != 1.) {
+            eye.z += light.x * unit * mix(.08, .2, light.z);
+            vec4 front = projectionMatrix * eye;
+            if (front.w > 0.) gl_Position.z = front.z / front.w * gl_Position.w;
+          }
+        }`}
+      fragmentShader={`
+        varying vec3 power;
+        void main() {
+          vec2 p = gl_PointCoord * 2. - 1.;
+          float r = length(p);
+          float fog = exp(-5. * r) * (1. - smoothstep(.6, 1., r));
+          vec3 tint = mix(vec3(.08,.39,1.), vec3(1.,.22,.08), power.y);
+          vec3 color = tint * fog * .75;
+          if (power.z > 1.) {
+            color += vec3(.42,.74,1.) * exp(-2.8*r) * (exp(-160.*abs(p.y)) + .5*exp(-260.*abs(p.x)));
+          }
+          color += vec3(1.,.96,.85) * exp(-165.*r*r) * min(power.z,1.);
+          gl_FragColor = vec4(color, power.x);
+        }`} />
+  </points>
+}
+
+/** Draw the grain in each tube's own coordinates so it stays attached through bends and camera moves. */
+function Filament({ live }: { live: number }) {
+  return <shaderMaterial uniforms={{ live: { value: live } }}
+    vertexShader={`
+      attribute float blush, gloss;
+      varying float shine;
+      varying vec3 N, V, grain;
+      void main() {
+        vec4 eye = modelViewMatrix * vec4(position, 1.);
+        N = normalMatrix * normal;
+        V = -eye.xyz;
+        grain = vec3(uv, blush);
+        shine = gloss;
+        gl_Position = projectionMatrix * eye;
+      }`}
+    fragmentShader={`
+      varying vec3 N, V, grain;
+      uniform float live;
+      varying float shine;
+      float ridge(float x, float width) {
+        float d = abs(fract(x) - .5);
+        float pixel = max(width, fwidth(x));
+        return (1. - smoothstep(0., pixel, d)) * width / pixel;
+      }
+      void main() {
+        vec3 n = normalize(N), v = normalize(V);
+        float edge = 1. - clamp(dot(n,v),0.,1.);
+        float t = grain.x, a = grain.y;
+        float flow = a + .023*sin(13.*t + 6.283*a) + .011*sin(34.*t + 12.566*a);
+        float thread = ridge(flow * 31., .065) + .6*ridge((flow-.016*sin(t*19.))*61.,.08);
+        float gleam = .5+.5*cos(43.*t+31.416*a);
+        vec3 reflection = reflect(-v,n);
+        float y = reflection.y + .13*sin(21.*t + 6.283*a) + .1*thread;
+        float strip = abs(abs(y-.12)-.57);
+        float spec = exp(-50.*strip) + .18*exp(-10.*strip);
+        float hair = smoothstep(.015,.07,fwidth(a));
+        float coral = smoothstep(.0,.29,grain.z);
+        vec3 tint = mix(vec3(.04,.46,1.), vec3(1.,.26,.15),coral);
+        vec3 color = vec3(.006,.012,.045) + tint*(.03 + .12*n.y*n.y + .86*edge*edge);
+        color += tint * thread * (.12 + 1.4*gleam);
+        float glint = .45 + .55 * cos(17.*t + 12.566*a);
+        color += mix(tint,vec3(.88,.97,1.),.85) * (spec*(.52 + 1.58*glint) + pow(edge,5.)*.8);
+        color += tint * (hair*.73 + coral*.55 + grain.z*.95);
+        // Stipple follows the grain. Filter away flecks below the pixel scale.
+        vec2 cell = vec2(t*255.,flow*94.);
+        vec3 hash = fract(floor(cell).xyx * vec3(.1031,.103,.0973));
+        hash += dot(hash, hash.yzx+33.33);
+        float flake = fract((hash.x+hash.y)*hash.z);
+        float dotLight = exp(-18.*dot(fract(cell)-.5,fract(cell)-.5));
+        float speckle = smoothstep(.73,1.,flake)*dotLight*(1.-smoothstep(.6,2.,length(fwidth(cell))));
+        color += vec3(.76,.9,1.) * speckle*(.7+3.*gleam);
+        color *= mix(1.,.62,hair * (1.-gleam));
+        float diffuse = max(0., dot(n,normalize(vec3(-.35,.65,.7))));
+        vec3 matte = vec3(.17,.25,.49)*(.24 + .63*diffuse + .64*thread + .42*hair + .86*edge + .64*speckle);
+        gl_FragColor = vec4(mix(matte, color * (live > 0. ? live : 1.), shine),1.);
+      }`} />
 }
 
 const smooth = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
