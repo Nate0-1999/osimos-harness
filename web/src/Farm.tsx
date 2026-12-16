@@ -1,29 +1,37 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, Group, InstancedMesh, LatheGeometry,
-  Matrix4, Quaternion, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  AdditiveBlending, CatmullRomCurve3, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, LatheGeometry,
+  Matrix4, Quaternion, SphereGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ChromeEnvironment } from './ChromeEnvironment'
 import { identitySeed, parentPath, type Chamber, type DetailTier, type Point3, type WorkAgent, type WorkProject } from './visualization'
 import type { FarmChamber } from './farmLayout'
+import { bloom, cell, conduit, membrane, shadow, shell, spill } from './farmMaterials'
 
-// The plate's farm: liquid-glass basins with chrome rims on a tilted ground, linked by glass limbs.
-const TILT = -1.0
-const BASIN_PROFILE = [[0.6, 0.03], [0.82, 0.08], [0.92, 0.2], [0.95, 0.34], [0.99, 0.4], [1.04, 0.38],
-  [1.07, 0.3], [1.06, 0.12], [0.98, 0.02], [0.84, -0.05], [0.6, -0.05]].map(([x, y]) => new Vector2(x, y))
+const TILT = -.96
+const BASIN_PROFILE = [[0, 0], [.6, 0], [.74, .02], [.82, .08], [.87, .22], [.91, .29], [.95, .32],
+  [.99, .31], [1.02, .27], [1.04, .18], [1.02, .02], [.96, -.1], [.84, -.18], [.6, -.22], [0, -.22]]
+  .map(([x, y]) => new Vector2(x, y))
 const TOUCH_HALF_LIFE_S = 600
+const recency = (asOf: number, touched: number) => Math.pow(.5, Math.max(0, asOf - touched) / 1000 / TOUCH_HALF_LIFE_S)
 
 type Cell = { path: string; position: Point3; size: number }
 
-export function Farm({ project, chambers, agents, selectedId, selectedPath, tier, asOf, pick, pickPath, expand }: {
+export function Farm({ project, chambers: layout, agents, selectedId, selectedPath, tier, asOf, pick, pickPath, expand }: {
   project: WorkProject; agents: WorkAgent[]; selectedId: string | null; tier: DetailTier
   chambers: FarmChamber[]; expand: (path: string) => void
   selectedPath: string | null; asOf: string
   pick: (agent: WorkAgent) => void; pickPath: (path: string) => void
 }) {
   const full = tier === 'full'
+  const limbs = useAntLimbs(full)
+  const aspect = useThree(({ size }) => size.width / size.height)
+  // Leave space for the joins on wide canvases without stretching the chambers.
+  const spread = Math.min(1.3, Math.max(1, aspect * .82))
+  const chambers = useMemo(() => layout.map((c) => ({ ...c,
+    position: [c.position[0] * spread, c.position[1], c.position[2]] as Point3 })), [layout, spread])
   const byPath = useMemo(() => new Map(chambers.map((chamber) => [chamber.path, chamber])), [chambers])
   const cells = useMemo(() => chambers.flatMap((chamber) => {
     const count = chamber.files.length, floor = chamber.radius * 0.62
@@ -33,7 +41,7 @@ export function Farm({ project, chambers, agents, selectedId, selectedPath, tier
       // Cell size follows the file's bytes (log scale), never larger than its share of the floor.
       const size = Math.min(room, 0.1 + 0.06 * Math.log10(1 + file.bytes))
       return { path: `${project.root}/${file.path}`, size,
-        position: [chamber.position[0] + Math.cos(angle) * r, chamber.position[1] + Math.sin(angle) * r, chamber.position[2] + 0.06 + size / 2] }
+        position: [chamber.position[0] + Math.cos(angle) * r, chamber.position[1] + Math.sin(angle) * r, chamber.position[2] + 0.015 + size / 2] }
     })
   }), [chambers, project.root])
   const lastTouch = useMemo(() => {
@@ -49,8 +57,7 @@ export function Farm({ project, chambers, agents, selectedId, selectedPath, tier
   return <>
     <ChromeEnvironment />
     <group rotation={[TILT, 0, 0]}>
-      <gridHelper args={[60, 30, '#141c26', '#0b1119']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -1.4]} />
-      <Basins chambers={chambers} full={full} selectedPath={selectedPath} root={project.root} pickPath={(path) => {
+      <Basins chambers={chambers} full={full} lastTouch={lastTouch} asOf={Date.parse(asOf)} selectedPath={selectedPath} root={project.root} pickPath={(path) => {
         pickPath(path)
         const chamber = byPath.get(path) as FarmChamber
         if (chamber.hiddenFiles || chamber.hiddenFolders) expand(path)
@@ -64,7 +71,7 @@ export function Farm({ project, chambers, agents, selectedId, selectedPath, tier
         let relative = agent.location === project.root ? '.' : agent.location.slice(project.root.length + 1)
         while (relative !== '.' && !byPath.has(relative)) relative = parentPath(relative)
         const peers = resident.filter((peer) => peer.location === agent.location)
-        return byPath.has(relative) && <Ant key={agent.id} agent={agent} chamber={relative} byPath={byPath}
+        return byPath.has(relative) && <Ant key={agent.id} agent={agent} chamber={relative} byPath={byPath} limbs={limbs}
           slot={peers.indexOf(agent)} selected={selectedId === agent.id} full={full} pick={() => pick(agent)} />
       })}
     </group>
@@ -89,56 +96,59 @@ function CollapsedCount({ chamber, expand }: { chamber: FarmChamber; expand: () 
   </sprite>
 }
 
-function Basins({ chambers, full, selectedPath, root, pickPath }: {
+function Basins({ chambers, full, lastTouch, asOf, selectedPath, root, pickPath }: {
   chambers: Chamber[]; full: boolean; selectedPath: string | null; root: string; pickPath: (path: string) => void
+  lastTouch: Map<string, number>; asOf: number
 }) {
-  const walls = useRef<InstancedMesh>(null), rims = useRef<InstancedMesh>(null), floors = useRef<InstancedMesh>(null)
+  const walls = useRef<InstancedMesh>(null), halos = useRef<InstancedMesh>(null)
   const geometry = useMemo(() => {
-    const wall = new LatheGeometry(BASIN_PROFILE, full ? 56 : 22).rotateX(Math.PI / 2)
-    const rim = new TorusGeometry(1.0, 0.075, full ? 12 : 5, full ? 72 : 28).translate(0, 0, 0.38)
-    const floor = new LatheGeometry([new Vector2(0, 0.035), new Vector2(0.7, 0.035), new Vector2(0.84, 0.07)], full ? 40 : 16).rotateX(Math.PI / 2)
-    return { wall, rim, floor }
+    const wall = new LatheGeometry(BASIN_PROFILE, full ? 128 : 32).rotateX(Math.PI / 2)
+    const p = wall.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), a = Math.atan2(y, x)
+      const ripple = 1 + .055 * Math.sin(3 * a) + .035 * Math.cos(5 * a) + .012 * Math.sin(9 * a)
+      p.setXYZ(i, x * ripple, y * ripple, p.getZ(i) * (1 + .12 * Math.sin(4 * a)))
+    }
+    wall.computeVertexNormals()
+    return wall
   }, [full])
-  useEffect(() => () => Object.values(geometry).forEach((item) => item.dispose()), [geometry])
+  useEffect(() => () => geometry.dispose(), [geometry])
   useLayoutEffect(() => {
     const matrix = new Matrix4(), rotation = new Quaternion(), color = new Color()
     chambers.forEach((chamber, index) => {
-      // Stable identity shapes each basin (ADR-018); its size is the files it holds.
       const seed = identitySeed(chamber.path), r = chamber.radius
       rotation.setFromAxisAngle(new Vector3(0, 0, 1), seed * Math.PI * 2)
       matrix.compose(new Vector3(...chamber.position), rotation,
-        new Vector3(r * (1 + (seed - 0.5) * 0.22), r * (1 - (seed - 0.5) * 0.22), 1.6 + Math.min(r, 1.7) * 0.6))
-      const empty = chamber.beneath === 0
+        new Vector3(r * (1 + (seed - 0.5) * 0.16), r * (1 - (seed - 0.5) * 0.16), 1.2))
       const selected = selectedPath === `${root}${chamber.path === '.' ? '' : `/${chamber.path}`}`
-      for (const [mesh, lit, dim] of [[walls, '#f2f6ff', '#4a5060'], [rims, '#f7f9ff', '#4d525e'], [floors, '#0a1430', '#020308']] as const) {
+      // Spill the most recently touched cell's warm light onto its own bowl.
+      const latest = Math.max(0, ...chamber.files.map((file) => lastTouch.get(`${root}/${file.path}`) ?? 0))
+      color.setRGB(selected ? 1.3 : chamber.beneath === 0 ? .32 : 1, selected ? 1 : 0, latest ? recency(asOf, latest) : 0)
+      for (const mesh of [walls, halos]) {
         mesh.current?.setMatrixAt(index, matrix)
-        mesh.current?.setColorAt(index, color.set(selected ? '#ffffff' : empty ? dim : lit))
+        mesh.current?.setColorAt(index, color)
       }
     })
-    for (const mesh of [walls, rims, floors]) {
+    for (const mesh of [walls, halos]) {
       if (!mesh.current) continue
       mesh.current.instanceMatrix.needsUpdate = true
       if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
       mesh.current.computeBoundingSphere()
     }
-  }, [chambers, geometry, selectedPath, root])
+  }, [chambers, geometry, lastTouch, asOf, selectedPath, root])
   const click = (event: { stopPropagation: () => void; instanceId?: number }) => {
     if (event.instanceId === undefined) return
     event.stopPropagation()
     pickPath(chambers[event.instanceId].path)
   }
   return <>
-    <instancedMesh key={`floor:${chambers.length}`} ref={floors} args={[geometry.floor, undefined, chambers.length]}>
-      <meshPhysicalMaterial metalness={0.7} roughness={0.22} clearcoat={0.4} envMapIntensity={0.22} />
+    <instancedMesh key={chambers.length} ref={walls} args={[geometry, undefined, chambers.length]} onClick={click}>
+      <shaderMaterial key={String(full)} {...membrane} defines={full ? { FINE: 1 } : {}} side={DoubleSide} />
     </instancedMesh>
-    <instancedMesh key={`wall:${chambers.length}`} ref={walls} args={[geometry.wall, undefined, chambers.length]} onClick={click}>
-      <meshPhysicalMaterial color={full ? '#ffffff' : '#2a4590'} metalness={0} roughness={0.02} clearcoat={1} clearcoatRoughness={0.02}
-        ior={1.5} transmission={full ? 1 : 0} thickness={0.35} attenuationColor="#b4c6ff" attenuationDistance={2.4}
-        transparent={!full} opacity={full ? 1 : 0.55} envMapIntensity={1.5} side={DoubleSide} depthWrite={full} />
-    </instancedMesh>
-    <instancedMesh key={`rim:${chambers.length}`} ref={rims} args={[geometry.rim, undefined, chambers.length]} onClick={click}>
-      <meshPhysicalMaterial metalness={1} roughness={0.08} clearcoat={1} envMapIntensity={1.7} />
-    </instancedMesh>
+    {full && <instancedMesh ref={halos} args={[undefined, undefined, chambers.length]} position={[0, 0, -.45]}>
+      <planeGeometry args={[6, 6]} />
+      <shaderMaterial {...spill} transparent blending={AdditiveBlending} depthWrite={false} />
+    </instancedMesh>}
   </>
 }
 
@@ -148,20 +158,22 @@ function Links({ chambers, byPath, full }: { chambers: Chamber[]; byPath: Map<st
       const parent = chamber.parent === null ? undefined : byPath.get(chamber.parent)
       if (!parent) return []
       const from = new Vector3(...parent.position), to = new Vector3(...chamber.position)
-      const direction = to.clone().sub(from).normalize()
-      const start = from.clone().addScaledVector(direction, parent.radius * 0.98).setZ(from.z + 0.3)
-      const end = to.clone().addScaledVector(direction, -chamber.radius * 0.98).setZ(to.z + 0.3)
-      const middle = start.clone().lerp(end, 0.5).setZ((start.z + end.z) / 2 - 0.15)
+      const direction = to.clone().sub(from).setZ(0).normalize()
+      const start = from.clone().addScaledVector(direction, parent.radius * .72).setZ(from.z - .14)
+      const end = to.clone().addScaledVector(direction, -chamber.radius * .72).setZ(to.z - .14)
+      const middle = start.clone().lerp(end, 0.5).setZ((start.z + end.z) / 2 + .17)
       // Link width follows the files beneath the child folder (log scale).
       const radius = 0.09 + 0.04 * Math.log2(1 + chamber.beneath)
       // Limbs flare where they meet a rim, like the plate's liquid joins.
       const length = full ? 32 : 12, sides = full ? 12 : 6, curve = new CatmullRomCurve3([start, middle, end])
       const tube = new TubeGeometry(curve, length, radius, sides, false), position = tube.attributes.position
       for (let ring = 0; ring <= length; ring++) {
-        const t = ring / length, center = curve.getPointAt(t), flare = 1 + 1.1 * Math.pow(Math.abs(2 * t - 1), 6)
+        const t = ring / length, center = curve.getPointAt(t), flare = 1 + .85 * Math.pow(Math.abs(2 * t - 1), 3)
         for (let side = 0; side <= sides; side++) {
           const index = ring * (sides + 1) + side
-          const point = new Vector3().fromBufferAttribute(position, index).sub(center).multiplyScalar(flare).add(center)
+          const point = new Vector3().fromBufferAttribute(position, index).sub(center)
+          point.z *= .58
+          point.multiplyScalar(flare * Math.min(1, 4 * t, 4 * (1 - t))).add(center)
           position.setXYZ(index, point.x, point.y, point.z)
         }
       }
@@ -174,7 +186,7 @@ function Links({ chambers, byPath, full }: { chambers: Chamber[]; byPath: Map<st
   }, [chambers, byPath, full])
   useEffect(() => () => geometry?.dispose(), [geometry])
   return geometry && <mesh geometry={geometry}>
-    <meshPhysicalMaterial color="#dfe8ff" metalness={0.85} roughness={0.08} clearcoat={1} envMapIntensity={1.5} />
+    <shaderMaterial {...conduit} />
   </mesh>
 }
 
@@ -183,23 +195,22 @@ function Cells({ cells, lastTouch, asOf, selectedPath, full, pickPath }: {
   pickPath: (path: string) => void
 }) {
   const glass = useRef<InstancedMesh>(null), glow = useRef<InstancedMesh>(null)
-  const seen = useRef(new Map<string, number>()), flashes = useRef(new Map<number, number>())
+  const seen = useRef(new Map<string, number>()), flashes = useRef(new Map<string, number>())
   const invalidate = useThree((state) => state.invalidate)
-  const box = useMemo(() => new BoxGeometry(1, 1, 1), [])
-  useEffect(() => () => box.dispose(), [box])
+  const sphere = useMemo(() => new SphereGeometry(.5, full ? 16 : 8, full ? 10 : 5), [full])
+  useEffect(() => () => sphere.dispose(), [sphere])
   const brightness = (index: number, now: number) => {
     const cell = cells[index], touched = lastTouch.get(cell.path)
     if (touched === undefined) return 0
     // A touched file glows, brighter the more recent the touch; a new touch flashes as it arrives.
-    const recency = Math.pow(0.5, Math.max(0, asOf - touched) / 1000 / TOUCH_HALF_LIFE_S)
-    const flash = flashes.current.get(index)
-    return 0.6 + 1.4 * recency + (flash === undefined ? 0 : 2.6 * Math.max(0, 1 - (now - flash) / 1600))
+    const flash = flashes.current.get(cell.path)
+    return 0.6 + 1.4 * recency(asOf, touched) + (flash === undefined ? 0 : 2.6 * Math.max(0, 1 - (now - flash) / 1600))
   }
   const paint = (now: number) => {
     const color = new Color()
     cells.forEach((cell, index) => {
       const light = brightness(index, now)
-      glow.current?.setColorAt(index, selectedPath === cell.path ? color.set('#ffffff') : color.set('#9cc0ff').multiplyScalar(light))
+      glow.current?.setColorAt(index, selectedPath === cell.path ? color.setRGB(3, 3, 3) : color.setRGB(1.34, .36, .048).multiplyScalar(light))
     })
     if (glow.current?.instanceColor) glow.current.instanceColor.needsUpdate = true
   }
@@ -208,12 +219,10 @@ function Cells({ cells, lastTouch, asOf, selectedPath, full, pickPath }: {
     cells.forEach((cell, index) => {
       matrix.makeScale(cell.size, cell.size, cell.size).setPosition(...cell.position)
       glass.current?.setMatrixAt(index, matrix)
-      // The light is a shell around the glass: anything inside a transmissive body would not show through it.
-      matrix.makeScale(cell.size * 1.18, cell.size * 1.18, cell.size * 1.18).setPosition(...cell.position)
       glow.current?.setMatrixAt(index, matrix)
       const touched = lastTouch.get(cell.path)
       const previous = seen.current.get(cell.path)
-      if (touched !== undefined && previous !== undefined && touched > previous) flashes.current.set(index, now)
+      if (touched !== undefined && previous !== undefined && touched > previous) flashes.current.set(cell.path, now)
       if (touched !== undefined) seen.current.set(cell.path, touched)
       else if (!seen.current.has(cell.path)) seen.current.set(cell.path, 0)
     })
@@ -226,22 +235,22 @@ function Cells({ cells, lastTouch, asOf, selectedPath, full, pickPath }: {
     // The scene renders on demand: a repaint or a new flash asks for frames.
     invalidate()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cells, lastTouch, asOf, selectedPath])
+  }, [cells, lastTouch, asOf, selectedPath, full])
   useFrame(({ invalidate }) => {
     if (!flashes.current.size) return
     const now = performance.now()
-    for (const [index, start] of flashes.current) if (now - start > 1600) flashes.current.delete(index)
+    for (const [path, start] of flashes.current) if (now - start > 1600) flashes.current.delete(path)
     paint(now)
     invalidate()
   })
   return <>
-    <instancedMesh key={`glass:${cells.length}`} ref={glass} args={[box, undefined, cells.length]}
+    <instancedMesh key={`glass:${cells.length}`} ref={glass} args={[sphere, undefined, cells.length]}
       onClick={(event) => { if (event.instanceId !== undefined) { event.stopPropagation(); pickPath(cells[event.instanceId].path) } }}>
-      <meshPhysicalMaterial color="#e6eeff" metalness={0} roughness={0.03} clearcoat={1} ior={1.5}
-        transmission={full ? 0.9 : 0} thickness={0.3} transparent={!full} opacity={full ? 1 : 0.42} envMapIntensity={1.8} />
+      <shaderMaterial {...cell} />
     </instancedMesh>
-    <instancedMesh key={`glow:${cells.length}`} ref={glow} args={[box, undefined, cells.length]} renderOrder={2}>
-      <meshBasicMaterial toneMapped={false} transparent opacity={0.55} blending={AdditiveBlending} depthWrite={false} />
+    <instancedMesh key={`glow:${cells.length}`} ref={glow} args={[undefined, undefined, cells.length]} renderOrder={2}>
+      <planeGeometry />
+      <shaderMaterial {...bloom} transparent blending={AdditiveBlending} depthWrite={false} />
     </instancedMesh>
   </>
 }
@@ -259,9 +268,37 @@ function route(from: string, to: string, byPath: Map<string, Chamber>): Chamber[
     .map((path) => byPath.get(path)!).filter(Boolean)
 }
 
-function Ant({ agent, chamber, byPath, slot, selected, full, pick }: {
+function useAntLimbs(full: boolean) {
+  const limbs = useMemo(() => {
+    const limb = (points: Point3[], radius: number) => {
+      const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)))
+      const steps = full ? 16 : 5, sides = full ? 6 : 3
+      const tube = new TubeGeometry(curve, steps, radius, sides)
+      const p = tube.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.floor(i / (sides + 1)) / steps
+        const point = new Vector3().fromBufferAttribute(p, i).lerp(curve.getPointAt(t), t * t * .76)
+        p.setXYZ(i, point.x, point.y, point.z)
+      }
+      return tube
+    }
+    const feet = [-1, 0, 1].map((i) => {
+      const side = i ? 1 : -1
+      return limb([[.035 + .04 * i, .02 * side, .065], [.04 + .092 * i, .1 * side, .105],
+        [.025 + .14 * i, .14 * side, .01], [.012 + .185 * i, (.19 - .025 * Math.abs(i)) * side, -.045]], .011)
+    })
+    const tripod = mergeGeometries(feet)
+    feet.forEach((tube) => tube.dispose())
+    const antenna = limb([[.19, .025, .09], [.24, .06, .14], [.3, .13, .11]], .007)
+    return { tripod, antenna }
+  }, [full])
+  useEffect(() => () => { limbs.tripod.dispose(); limbs.antenna.dispose() }, [limbs])
+  return limbs
+}
+
+function Ant({ agent, chamber, byPath, slot, selected, full, limbs, pick }: {
   agent: WorkAgent; chamber: string; byPath: Map<string, Chamber>; slot: number; selected: boolean
-  full: boolean; pick: () => void
+  full: boolean; limbs: ReturnType<typeof useAntLimbs>; pick: () => void
 }) {
   const group = useRef<Group>(null), legs = useRef<Group>(null)
   const walk = useRef<{ curve: CatmullRomCurve3; start: number; duration: number } | null>(null)
@@ -269,8 +306,8 @@ function Ant({ agent, chamber, byPath, slot, selected, full, pick }: {
   const invalidate = useThree((state) => state.invalidate)
   const home = byPath.get(chamber)!
   const angle = identitySeed(agent.id) * Math.PI * 2 + slot * 2.4
-  const rest = new Vector3(home.position[0] + Math.cos(angle) * home.radius * 0.45,
-    home.position[1] + Math.sin(angle) * home.radius * 0.45, home.position[2] + 0.2)
+  const rest = new Vector3(home.position[0] + Math.cos(angle) * home.radius * .7,
+    home.position[1] + Math.sin(angle) * home.radius * .7, home.position[2] + .47)
   const [rx, ry, rz] = rest.toArray()
   useLayoutEffect(() => {
     const node = group.current
@@ -296,26 +333,38 @@ function Ant({ agent, chamber, byPath, slot, selected, full, pick }: {
     node.position.copy(moving.curve.getPoint(eased))
     const tangent = moving.curve.getTangent(eased)
     node.rotation.set(0, 0, Math.atan2(tangent.y, tangent.x))
-    if (legs.current) legs.current.rotation.x = Math.sin(t * moving.duration / 45) * 0.35
-    if (t >= 1) { walk.current = null; if (legs.current) legs.current.rotation.x = 0 }
+    // Alternating tripods, with the feet planted at either end of a walk.
+    const stride = Math.sin(t * moving.duration / 45) * Math.min(1, (1 - t) * 12, t * 12)
+    legs.current?.children.forEach((tripod, i) => {
+      tripod.position.x = (i ? stride : -stride) * .045
+      tripod.position.z = Math.max(0, i ? stride : -stride) * .025
+    })
+    if (t >= 1) walk.current = null
     invalidate()
   })
-  const segments = full ? 18 : 8
-  return <group ref={group} scale={selected ? 3.1 : 2.2} onClick={(event) => { event.stopPropagation(); pick() }}>
-    {/* The plate's ant: blue head and thorax, pearl-white abdomen, dark legs. */}
-    <mesh position={[0.16, 0, 0.05]} scale={[1, 0.85, 0.85]}><sphereGeometry args={[0.07, segments, segments / 2]} />
-      <meshPhysicalMaterial color="#2448d8" metalness={0.55} roughness={0.12} clearcoat={1} envMapIntensity={1.6} /></mesh>
-    <mesh position={[0.04, 0, 0.05]} scale={[1.1, 0.8, 0.8]}><sphereGeometry args={[0.06, segments, segments / 2]} />
-      <meshPhysicalMaterial color="#1d3cc4" metalness={0.55} roughness={0.12} clearcoat={1} envMapIntensity={1.6} /></mesh>
-    <mesh position={[-0.13, 0, 0.06]} scale={[1.35, 1, 0.95]}><sphereGeometry args={[0.085, segments, segments / 2]} />
-      <meshPhysicalMaterial color="#f3f5fb" metalness={0.1} roughness={0.18} clearcoat={1} envMapIntensity={1.3}
-        emissive="#9cc0ff" emissiveIntensity={selected ? 0.8 : 0} /></mesh>
+  const segments = full ? 24 : 10
+  return <group ref={group} scale={selected ? 4 : 3.05} onClick={(event) => { event.stopPropagation(); pick() }}>
+    {full && <mesh position={[0, 0, -.025]} raycast={() => {}} renderOrder={3}>
+      <planeGeometry args={[.68, .32]} />
+      <shaderMaterial {...shadow} transparent depthWrite={false} />
+    </mesh>}
+    <mesh position={[.16, 0, .075]} scale={[1, .95, .85]}><sphereGeometry args={[.07, segments, segments / 2]} />
+      <meshPhysicalMaterial color="#153297" metalness={.65} roughness={.19} clearcoat={1} /></mesh>
+    <mesh position={[.035, 0, .065]} scale={[1.35, .88, .88]}><sphereGeometry args={[.06, segments, segments / 2]} />
+      <meshPhysicalMaterial color="#2556db" metalness={.58} roughness={.16} clearcoat={1} /></mesh>
+    <mesh position={[-.133, 0, .09]} scale={[1.32, 1, .95]}><sphereGeometry args={[.085, segments, segments / 2]} />
+      <shaderMaterial key={String(selected)} {...shell} defines={selected ? { SELECTED: 1 } : {}} />
+    </mesh>
+    {full && [-1, 1].map((side) => <mesh key={side} position={[.187, side * .048, .104]}>
+      <sphereGeometry args={[.019, 10, 6]} /><meshStandardMaterial color="#030509" metalness={.8} roughness={.15} />
+    </mesh>)}
     <group ref={legs}>
-      {[-1, 1].flatMap((side) => [-0.02, 0.04, 0.1].map((x) => <mesh key={`${side}:${x}`}
-        position={[x, side * 0.09, 0.02]} rotation={[side * 0.9, 0, (x - 0.04) * 6]}>
-        <cylinderGeometry args={[0.008, 0.006, 0.17, 4]} />
-        <meshStandardMaterial color="#14171f" metalness={0.6} roughness={0.35} />
-      </mesh>))}
+      {[-1, 1].map((side) => <mesh key={side} scale={[1, side, 1]} geometry={limbs.tripod}>
+        <meshStandardMaterial color="#f9bd75" metalness={.93} roughness={.19} emissive="#6f2a07" />
+      </mesh>)}
     </group>
+    {[-1, 1].map((side) => <mesh key={side} scale={[1, side, 1]} geometry={limbs.antenna}>
+      <meshStandardMaterial color="#f9bd75" metalness={.65} roughness={.22} emissive="#a94812" />
+    </mesh>)}
   </group>
 }
