@@ -1,14 +1,40 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CatmullRomCurve3, Color, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { DetailTier, Point3 } from './visualization'
 
-export function CameraControls({ distance, width = 0 }: { distance: number; width?: number }) {
+const RestDistance = createContext(1)
+const rise = 0.12, pitch = Math.atan(rise)
+
+// Fit the tilted plane once per layout or viewport change. Orbit and zoom then stay in the user's hands.
+export function FramedPlane({ children, tilt, bounds }: {
+  children: ReactNode; tilt: number; bounds: { position: Point3; radius: number }[]
+}) {
+  const distance = useContext(RestDistance)
+  const { size, camera } = useThree()
+  const vertical = camera.projectionMatrix.elements[5], horizontal = vertical * size.height / size.width
+  const { scale, shift } = useMemo(() => {
+    const axis = new Vector3(1, 0, 0)
+    const points = bounds.map(({ position, radius }) => ({
+      p: new Vector3(...position).applyAxisAngle(axis, tilt + pitch), margin: radius * 1.28 + .3,
+    }))
+    // Balance the near and far ends in perspective, allowing for the raised rims.
+    const top = Math.max(0, ...points.map(({ p, margin }) => p.z + (p.y + margin) * vertical))
+    const bottom = Math.max(0, ...points.map(({ p, margin }) => p.z + (margin - p.y) * vertical))
+    const required = Math.max(1, (top + bottom) / 2, ...points.map(({ p, margin }) => p.z + (Math.abs(p.x) + margin) * horizontal))
+    const scale = .9 * distance / required
+    const shift = new Vector3(0, (bottom - top) * scale / (2 * vertical) - .6 * scale, 0).applyAxisAngle(axis, -pitch)
+    return { scale, shift }
+  }, [bounds, vertical, horizontal, tilt, distance])
+  return <group rotation={[tilt, 0, 0]} position={shift} scale={scale}>{children}</group>
+}
+
+export function CameraControls({ distance, width = 0, children }: { distance: number; width?: number; children?: ReactNode }) {
   const { camera, gl, invalidate, size } = useThree()
   const fit = Math.max(distance, width * 1.5 / (size.width / size.height))
   useEffect(() => {
-    camera.position.set(0, fit * 0.12, fit)
+    camera.position.set(0, fit * rise, fit)
     const controls = new OrbitControls(camera, gl.domElement)
     controls.enableDamping = false
     controls.addEventListener('change', () => invalidate())
@@ -25,7 +51,7 @@ export function CameraControls({ distance, width = 0 }: { distance: number; widt
     controls.update()
     return () => { gl.domElement.removeEventListener('keydown', zoom); controls.dispose() }
   }, [camera, gl, fit, invalidate])
-  return null
+  return <RestDistance.Provider value={fit / Math.cos(pitch)}>{children}</RestDistance.Provider>
 }
 
 export function VisualizationScene({ children, tier, distance = 24, width = 0, label }: {
@@ -39,8 +65,7 @@ export function VisualizationScene({ children, tier, distance = 24, width = 0, l
     <directionalLight position={[0, 8, 12]} color="#eff8fa" intensity={4} />
     <directionalLight position={[-8, -4, 6]} color="#436ac5" intensity={3} />
     <pointLight position={[8, 4, 8]} color="#e8b29f" intensity={45} />
-    {children}
-    <CameraControls distance={distance} width={width} />
+    <CameraControls distance={distance} width={width}>{children}</CameraControls>
     <SceneStatistics report={setTriangles} />
   </Canvas><output className="work-viz__primitives" aria-label="Rendered triangles">{triangles.toLocaleString()} triangles · {tier}</output></>
 }
