@@ -14,7 +14,7 @@ export function InfrastructureInvoiceForm({ onSaved }: { onSaved: () => void }) 
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [invoice, setInvoice] = useState('')
   const [pending, setPending] = useState(false)
-  const [status, setStatus] = useState('Enter the cloud bill when it arrives. Recorded invoices cannot be edited.')
+  const [status, setStatus] = useState('Recorded invoices cannot be edited.')
   async function save() {
     setPending(true)
     try {
