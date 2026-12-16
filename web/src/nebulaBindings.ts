@@ -162,7 +162,7 @@ export function buildNebulaBodies(
     const orbit = 8 / (1 + injection), angle = angles.get(node.memory.memory_id)!
     const position = [Math.cos(angle) * orbit, Math.sin(angle) * orbit,
       spread(normalize(revision, revisions), 4)] as const
-    const radius = 0.12 + 0.34 * Math.log2(injection + 1)
+    const radius = 0.09 + 0.15 * Math.log2(injection + 1)
     const stretch = 1 + Math.min(revision, 12) * 0.015
     return {
       id: node.memory.memory_id,
@@ -377,9 +377,10 @@ function spread(value: number, extent: number): number {
   return (value - 0.5) * extent
 }
 
-/** A family's hue, from its first member's id: the plate's blue-violet range, wide enough that neighbours differ. */
+/** Stable family hues from cobalt through violet to the plate's warm highlights. */
 function familyColor(id: string): readonly [number, number, number] {
-  const hue = (190 + stableHash(id) % 130) / 360
+  const band = stableHash(id) % 130
+  const hue = ((band < 65 ? 184 + band * 1.25 : 330 + (band - 65)) % 360) / 360
   return hslToRgb(hue, 0.82, 0.36)
 }
 

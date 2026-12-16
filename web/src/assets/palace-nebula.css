@@ -90,57 +90,59 @@
 .palace-nebula__readouts {
   position: absolute;
   z-index: 3;
-  inset: .7rem .7rem auto;
+  inset: 1rem 1rem auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(8.5rem, 12rem));
+  grid-template-columns: repeat(2, minmax(8.5rem, min(14rem, 25%)));
   justify-content: space-between;
-  gap: .42rem;
+  gap: .75rem;
   pointer-events: none;
 }
 .palace-nebula__readouts article {
-  position: relative;
   display: grid;
-  gap: .12rem;
+  align-content: start;
+  gap: .22rem;
   min-width: 0;
-  padding: .48rem .58rem .5rem .72rem;
-  border-left: 2px solid var(--current-violet);
-  background: linear-gradient(90deg, rgb(5 5 14 / 88%), rgb(8 6 16 / 48%));
-  clip-path: polygon(0 0, calc(100% - .7rem) 0, 100% .7rem, 100% 100%, 0 100%);
+  padding: .6rem 0;
+  border-top: 1px solid;
+  border-image: linear-gradient(90deg, var(--current-violet), transparent) 1;
+  background: linear-gradient(90deg, rgb(3 4 10 / 84%), rgb(3 4 10 / 54%) 65%, transparent);
+  text-shadow: 0 1px 4px #03040a;
 }
 .palace-nebula__readouts article:nth-child(even) {
-  justify-self: end;
-  border-left-color: var(--current-ember);
+  text-align: end;
+  border-image: linear-gradient(270deg, var(--current-ember), transparent) 1;
+  background: linear-gradient(270deg, rgb(3 4 10 / 84%), rgb(3 4 10 / 54%) 65%, transparent);
 }
 .palace-nebula__readouts strong {
   overflow: hidden;
   color: #fff;
-  font: 600 var(--text-base)/1.25 var(--data-font, ui-monospace);
+  font: 600 var(--text-lg)/1.25 var(--data-font, ui-monospace);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .palace-nebula__readouts small {
   overflow: hidden;
-  color: #8f86a3;
-  font: var(--text-sm)/1.25 var(--body-font, sans-serif);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: #c4b6e8;
+  font: var(--text-md)/1.35 var(--body-font, sans-serif);
+  overflow-wrap: anywhere;
+  max-height: 2.7em;
 }
 
 .palace-nebula__event-key {
   position: absolute;
   z-index: 3;
-  right: .7rem;
-  bottom: .75rem;
+  right: 1rem;
+  bottom: 1rem;
   display: flex;
   gap: .5rem;
-  padding: .28rem .42rem;
-  border: 1px solid rgb(173 134 89 / 24%);
+  padding: .42rem 0;
+  border-top: 1px solid rgb(173 134 89 / 40%);
   background: rgb(3 4 10 / 82%);
   pointer-events: none;
 }
 .palace-nebula__event-key span {
-  color: #a59ab8;
-  font: var(--text-xs)/1.2 var(--data-font, ui-monospace);
+  color: #c4b6e8;
+  font: var(--text-sm)/1.2 var(--data-font, ui-monospace);
   text-transform: uppercase;
   letter-spacing: .08em;
 }
@@ -158,16 +160,18 @@
 .palace-nebula__telemetry {
   position: absolute;
   z-index: 3;
-  bottom: .72rem;
-  left: .7rem;
+  bottom: 1rem;
+  left: 1rem;
   display: grid;
   gap: .08rem;
   max-width: min(23rem, 55%);
-  color: #9c91b6;
-  font: var(--text-xs)/1.35 var(--data-font, ui-monospace);
+  color: #c4b6e8;
+  background: rgb(3 4 10 / 78%);
+  box-shadow: 0 0 .75rem .5rem rgb(3 4 10 / 78%);
+  font: var(--text-sm)/1.35 var(--data-font, ui-monospace);
   pointer-events: none;
 }
-.palace-nebula__telemetry strong { color: #f1c47d; }
+.palace-nebula__telemetry strong { color: #f1c47d; font-size: var(--text-base); }
 .palace-nebula__telemetry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palace-nebula__notice {
   position: absolute;
@@ -194,10 +198,12 @@
 }
 
 @media (max-width: 760px) {
-  .palace-nebula { grid-template-rows: auto minmax(24rem, 1fr) auto; }
+  .palace-nebula { grid-template-rows: auto auto minmax(24rem, 1fr) auto; }
   .palace-nebula__header { align-items: stretch; flex-direction: column; }
-  .palace-nebula__readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .palace-nebula__readouts article:nth-child(even) { justify-self: stretch; }
+  .palace-nebula__readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+  .palace-nebula__readouts article { padding: .25rem 0; }
+  .palace-nebula__readouts strong { font-size: var(--text-base); }
+  .palace-nebula__readouts small { white-space: nowrap; text-overflow: ellipsis; }
   .palace-nebula__legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .palace-nebula__event-key { display: grid; grid-template-columns: repeat(3, auto); }
 }
