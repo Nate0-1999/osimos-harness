@@ -1,5 +1,4 @@
 import {
-  chartPolyline,
   learningAgreementCopy,
   learningCadenceCopy,
   learningFloorCopy,
@@ -13,12 +12,30 @@ import {
   formatHumanPercent,
   formatHumanQuantity,
 } from './humanNumbers'
-import { Canvas } from '@react-three/fiber'
-import { useMemo, useState } from 'react'
-import { Button, TextField } from './kit'
+import { useId, useState } from 'react'
+import { Button, Select, TextField } from './kit'
+import { ScoreRelief } from './ScoreRelief'
+import './learningTelemetry.css'
 
 export type TerrainPoint = { tau: number; share: number; x?: number; y?: number; agreement: number }
 export type FitPoint = { phase: string; iteration: number; objective?: number; projects?: number; tau?: number; share?: number; observed_at: string }
+
+function Trace({ points, kind }: { points: { x: number; y: number }[]; kind: 'live' | 'generation' }) {
+  const id = useId()
+  if (points.length < 2) return null
+  const path = points.map(p => `${p.x},${p.y}`).join(' ')
+  return <g className={`trace trace--${kind}`} pointerEvents="none">
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop stopColor="currentColor" stopOpacity=".28" />
+        <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <polygon fill={`url(#${id})`} points={`${points[0].x},88 ${path} ${points.at(-1)!.x},88`} />
+    <path d={points.map(p => `M${p.x} ${p.y}V88`).join('')} stroke="currentColor" strokeOpacity=".24" strokeDasharray="1 3" vectorEffect="non-scaling-stroke" />
+    <polyline className={`learning-timeline__line learning-timeline__line--${kind}`} points={path} />
+  </g>
+}
 
 export function FitProgress({ points, pending }: { points: FitPoint[]; pending: boolean }) {
   const measured = points.filter((point) => point.objective !== undefined)
@@ -26,16 +43,30 @@ export function FitProgress({ points, pending }: { points: FitPoint[]; pending: 
   const iterations = Math.max(...measured.map((point) => point.iteration), 1)
   const latest = points.at(-1)
   if (!pending && points.length === 0) return null
-  return <section aria-label="Measured optimization progress">
-    <h3>{pending ? 'Fitting in progress' : 'Last fit'}</h3>
-    <p>{latest ? `${latest.phase} · iteration ${latest.iteration} · observed ${latest.observed_at}` : 'Waiting for the worker’s first measurement.'}</p>
+  const samples = measured.map(point => ({
+    x: 44.8 + 470.4 * point.iteration / iterations, y: 88 - 76 * point.objective! / maximum,
+  }))
+  return <section className="fit-progress" aria-label="Measured optimization progress">
+    <div>
+      <h3>{pending ? 'Fitting in progress' : 'Last fit'}</h3>
+      {latest ? <>
+        <strong>{latest.phase} · iteration {latest.iteration}</strong>
+        <p>Observed <time>{latest.observed_at}</time></p>
+      </> : <p>Waiting for the worker’s first measurement.</p>}
+      <small title="A last observation alone does not prove the worker is still running.">Observed worker steps</small>
+    </div>
     {measured.length > 0 && <figure className="learning-timeline">
-      <svg viewBox="0 0 100 100" role="img" aria-label="Measured training loss by iteration">
-        <polyline className="learning-timeline__line learning-timeline__line--live" points={measured.map((point) => `${8 + 84 * point.iteration / iterations},${88 - 76 * point.objective! / maximum}`).join(' ')} />
+      <svg viewBox="0 0 560 100" role="img" aria-label="Measured training loss by iteration">
+        <Trace points={samples} kind="live" />
+        {samples.map((p, i) => <circle className="learning-timeline__point learning-timeline__point--live" key={i} cx={p.x} cy={p.y} r="1.6">
+          <title>Iteration {measured[i].iteration} · loss {measured[i].objective!.toPrecision(5)}</title>
+        </circle>)}
+        <text x="38" y="14">{maximum.toPrecision(3)}</text>
+        <text x="38" y="90">0</text>
+        <line className="learning-timeline__grid" x1="44.8" x2="515.2" y1="88" y2="88" />
       </svg>
       <figcaption>Training loss {measured.at(-1)!.objective!.toPrecision(5)} · lower is better · sampled every 100 iterations</figcaption>
     </figure>}
-    <small title="A last observation alone does not prove the worker is still running.">Observed worker steps</small>
   </section>
 }
 export type CreationSummary = {
@@ -74,7 +105,9 @@ export function CreationScoreboard({ data, onBacktest }: {
     catch { setFailure('The compaction back-test did not complete. Try again; current values remain active.') }
     finally { setBusy(false) }
   }
-  return <section aria-label="Memory creation outcomes">
+  const maxCount = Math.max(1, ...(data?.sources.flatMap(row => [row.created, row.surviving, row.used]) ?? []))
+  return <section className="creation" aria-label="Memory creation outcomes">
+    <div>
     <h2>Memory creation</h2>
     <details><summary>Scoring legend</summary>
       <p>Compaction instructions replay recent source spans. Used facts earn one, removed facts cost one, new facts stay neutral; fewer or smaller facts win an equal score.</p>
@@ -104,58 +137,67 @@ export function CreationScoreboard({ data, onBacktest }: {
           <details><summary>Instructions</summary><pre className="compaction-instructions">{generation.instructions}</pre></details>
         </article>)}
     </details>
-    {!data ? <p>Creation history needs the current Palace release.</p> : <>
-      <p>{data.hygiene_excluded_events} verification or fixture events excluded.</p>
+    </div>
+    {!data ? <p>Creation history needs the current Palace release.</p> : <div>
       {data.sources.length === 0 ? <p>Save and use memories to record creation outcomes.</p> :
-        <table><thead><tr><th>Source</th><th>Created</th><th>Surviving</th><th>Used</th><th>Survival</th></tr></thead>
-          <tbody>{data.sources.map((row) => <tr key={row.source}><th>{row.source}</th><td>{row.created}</td><td>{row.surviving}</td><td>{row.used}</td><td>{row.survival_rate === null ? '—' : `${(100 * row.survival_rate).toFixed(1)}%`}</td></tr>)}</tbody>
+        <table className="creation-scores"><thead><tr><th>Source</th><th>Created</th><th>Surviving</th><th>Used</th><th>Survival</th></tr></thead>
+          <tbody>{data.sources.map(row => <tr key={row.source}>
+            <th>{row.source}</th>
+            {(['created', 'surviving', 'used'] as const).map(key => <td key={key}>
+              {row[key]}<div className="score-bar"><i style={{ width: `${100 * row[key] / maxCount}%` }} /></div>
+            </td>)}
+            <td>{row.survival_rate === null ? '—' : `${(100 * row.survival_rate).toFixed(1)}%`}</td>
+          </tr>)}</tbody>
         </table>}
+      <p>{data.hygiene_excluded_events} verification or fixture events excluded.</p>
       <details><summary>Replayable outcomes</summary><table><thead><tr><th>Time</th><th>Source</th><th>Outcome</th><th>Reason</th></tr></thead>
         <tbody>{data.events.map((event) => <tr key={event.event_key}><td>{event.ts}</td><td>{event.source}</td><td>{event.outcome}</td><td>{event.reason}</td></tr>)}</tbody>
       </table></details>
-    </>}
+    </div>}
   </section>
 }
 
 export function ScoreTerrain({ points, labels = ['Minimum match', 'Memory share'] }: { points: TerrainPoint[]; labels?: string[] }) {
   const [angle, setAngle] = useState(25)
-  const mesh = useMemo(() => {
-    const vertices: number[] = [], colors: number[] = []
-    const xs = points.map((point) => point.x ?? point.tau)
-    const ys = points.map((point) => point.y ?? point.share)
-    const minX = Math.min(...xs), minY = Math.min(...ys)
-    const rangeX = Math.max(...xs) - minX || 1, rangeY = Math.max(...ys) - minY || 1
-    const steps = Math.round(Math.sqrt(points.length))
-    for (let x = 0; x < steps - 1; x++) for (let y = 0; y < steps - 1; y++) {
-      const indices = [x * steps + y, (x + 1) * steps + y, x * steps + y + 1,
-        x * steps + y + 1, (x + 1) * steps + y, (x + 1) * steps + y + 1]
-      for (const index of indices) {
-        const point = points[index]
-        vertices.push((xs[index] - minX) / rangeX - 0.5, point.agreement / 100, (ys[index] - minY) / rangeY - 0.5)
-        colors.push(0.15 + 0.7 * point.agreement / 100, 0.65, 0.95)
-      }
-    }
-    return { vertices: new Float32Array(vertices), colors: new Float32Array(colors) }
-  }, [points])
-  return <section aria-label="Replay score terrain">
-    <h3>Score terrain</h3>
-    <p title={`Held-out decision agreement across ${labels.join(' × ')}. Height is agreement; the surface interpolates measured grid points.`}>Rotate the terrain to compare measured scores.</p>
-    {points.length === 0 ? <p>Review memory gates to supply decisions for replay.</p> : <>
-      <div className="score-terrain">
-        <Canvas camera={{ position: [1.8, 1.5, 1.8], fov: 42 }} frameloop="demand">
-          <group rotation={[0, angle * Math.PI / 180, 0]} position={[0, -0.4, 0]}>
-            <gridHelper args={[1, 8, '#60cfea', '#264455']} />
-            <axesHelper args={[1]} />
-            <mesh><bufferGeometry>
-              <bufferAttribute attach="attributes-position" args={[mesh.vertices, 3]} />
-              <bufferAttribute attach="attributes-color" args={[mesh.colors, 3]} />
-            </bufferGeometry><meshBasicMaterial vertexColors side={2} transparent opacity={0.72} /></mesh>
-            <mesh><bufferGeometry><bufferAttribute attach="attributes-position" args={[mesh.vertices, 3]} /></bufferGeometry><meshBasicMaterial color="#8ed8ef" wireframe /></mesh>
-          </group>
-        </Canvas>
+  const [selected, pick] = useState<number | null>(null)
+  const [efficient, setEfficient] = useState(() => navigator.hardwareConcurrency <= 4)
+  const scores = points.map(p => p.agreement)
+  const high = Math.max(...scores), low = Math.min(...scores)
+  const active = selected !== null && points[selected] ? selected : scores.indexOf(high)
+  const point = points[active]
+  const steps = Math.ceil(Math.sqrt(points.length))
+  const coordinates = (p: TerrainPoint) => [(p.x ?? p.tau).toPrecision(4), (p.y ?? p.share).toPrecision(4)]
+  return <section className="replay" aria-label="Replay score terrain">
+    {!point ? <><h3>Score terrain</h3><p>Review memory gates to supply decisions for replay.</p></> : <>
+      <div className="relief">
+        <div className="score-terrain">
+          <ScoreRelief points={points} angle={angle} efficient={efficient} active={active} onPick={pick} />
+        </div>
+        <aside className="relief-reading">
+          <h3 title={`Held-out decision agreement across ${labels.join(' × ')}. Height is agreement; the surface interpolates measured grid points.`}>Score terrain</h3>
+          <div>{point.agreement === high ? 'Peak agreement' : 'Selected agreement'}</div>
+          <strong>{point.agreement.toFixed(1)}%</strong>
+          {coordinates(point).map((value, i) => <div key={i} className={i ? 'axis-depth' : 'axis-x'}>{labels[i]}<b>{value}</b></div>)}
+        </aside>
+        <aside className="relief-map">
+          <div>{points.length} measured scores</div>
+          <div className="relief-grid" style={{ gridTemplateColumns: `repeat(${steps},1fr)` }}>
+            {points.map((p, i) => <button key={i} type="button" aria-pressed={active === i}
+              title={`${labels[0]} ${coordinates(p)[0]} · ${labels[1]} ${coordinates(p)[1]} · ${p.agreement.toFixed(1)}% agreement`}
+              style={{ gridColumn: Math.floor(i / steps) + 1, gridRow: i % steps + 1,
+                backgroundPositionX: `${100 * (p.agreement - low) / (high - low || 1)}%` }}
+              onClick={() => pick(i)} />)}
+          </div>
+          <div>{low.toFixed(1)}% – {high.toFixed(1)}%</div>
+        </aside>
       </div>
-      <label>Rotate terrain<input type="range" min="0" max="360" value={angle} onChange={(event) => setAngle(Number(event.target.value))} /></label>
-      <p>X: {labels[0]} · depth: {labels[1]} · height: agreement 0–100%</p>
+      <div className="relief-controls">
+        <label>Rotate terrain<input type="range" min="0" max="360" value={angle} title="Rotate the terrain to compare measured scores." onChange={event => setAngle(Number(event.target.value))} />{angle}°</label>
+        <span><span className="axis-x">X: {labels[0]}</span> · <span className="axis-depth">depth: {labels[1]}</span> · height: agreement 0–100%</span>
+        <Select aria-label="Terrain detail" title="Efficient uses fewer triangles" value={efficient ? 'efficient' : 'full'} onChange={e => setEfficient(e.target.value === 'efficient')}>
+          <option value="full">Full</option><option value="efficient">Efficient</option>
+        </Select>
+      </div>
       <details><summary>Measured grid values</summary><table><thead><tr><th>{labels[0]}</th><th>{labels[1]}</th><th>Agreement</th></tr></thead><tbody>
         {points.map((point, index) => <tr key={index}><td>{(point.x ?? point.tau).toPrecision(4)}</td><td>{(point.y ?? point.share).toPrecision(4)}</td><td>{point.agreement.toFixed(1)}%</td></tr>)}
       </tbody></table></details>
@@ -245,7 +287,7 @@ export function LearningTimeline({
 }) {
   const showLive = mode === 'both'
   // F226: the console's history graph is drawn as wide as its panel (rack.css keeps this ratio).
-  const width = showLive ? 560 : 100
+  const width = showLive ? 560 : 240
   const model = learningTimelineModel(learning, accuracy, width)
   const hasPoints = model.generations.length > 0 || (showLive && model.live.length > 0)
   const accessiblePoints = [
@@ -268,6 +310,7 @@ export function LearningTimeline({
         <p className="learning-timeline__empty">Review memory gates to record learning scores.</p>
       ) : (
         <svg viewBox={`0 0 ${width} 100`} role="img" aria-label="Learning score timeline">
+          {[100, 50, 0].map(value => <text key={value} x={width * .067} y={90 - value * .76}>{value}%</text>)}
           <line className="learning-timeline__grid" x1={width * 0.08} y1="12" x2={width * 0.92} y2="12" />
           <line className="learning-timeline__grid" x1={width * 0.08} y1="50" x2={width * 0.92} y2="50" />
           <line className="learning-timeline__grid" x1={width * 0.08} y1="88" x2={width * 0.92} y2="88" />
@@ -283,12 +326,8 @@ export function LearningTimeline({
               <title>{annotation.label} at {annotation.ts}</title>
             </line>
           ))}
-          {showLive && model.live.length > 1 && (
-            <polyline
-              className="learning-timeline__line learning-timeline__line--live"
-              points={chartPolyline(model.live)}
-            />
-          )}
+          {showLive && <Trace points={model.live} kind="live" />}
+          <Trace points={model.generations} kind="generation" />
           {showLive && model.live.map((point) => (
             <circle
               key={point.id}
@@ -300,19 +339,13 @@ export function LearningTimeline({
               <title>{formatHumanPercent(point.percent)} live agreement · {point.timestamp}</title>
             </circle>
           ))}
-          {model.generations.length > 1 && (
-            <polyline
-              className="learning-timeline__line learning-timeline__line--generation"
-              points={chartPolyline(model.generations)}
-            />
-          )}
           {model.generations.map((point) => (
             <circle
               key={point.id}
               className="learning-timeline__point learning-timeline__point--generation"
               cx={point.x}
               cy={point.y}
-              r="2"
+              r="2.6"
             >
               <title>{point.version} · {formatHumanPercent(point.percent)} held-out agreement</title>
             </circle>
@@ -320,8 +353,8 @@ export function LearningTimeline({
         </svg>
       )}
       <figcaption>
-        {showLive && <span className="learning-timeline__legend learning-timeline__legend--live">Live agreement history</span>}
-        <span className="learning-timeline__legend learning-timeline__legend--generation">Held-out generations</span>
+        {showLive && <span className="learning-timeline__legend learning-timeline__legend--live">Live agreement history {model.live.length > 0 && <b>{formatHumanPercent(model.live.at(-1)!.percent)}</b>}</span>}
+        <span className="learning-timeline__legend learning-timeline__legend--generation">Held-out generations {model.generations.length > 0 && <b>{formatHumanPercent(model.generations.at(-1)!.percent)}</b>}</span>
         {model.unmeasuredGenerations > 0 && (
           <small>{model.unmeasuredGenerations} legacy {model.unmeasuredGenerations === 1 ? 'generation' : 'generations'} not recorded</small>
         )}
