@@ -673,7 +673,6 @@ export function InjectionConsole() {
                     {receipt.holdout_dispositions} held-out dispositions · {receipt.simulation_digest.slice(0, 12)}
                   </small>
                   <AccuracyCurve slice={receipt.slice} />
-                  <ScoreTerrain points={receipt.terrain ?? []} labels={(receipt.terrain_parameters ?? terrainParameters).map((key) => CONTROL_LABELS[key.replace('scorer.', '')] ?? key)} />
                 </div>
               )}
               {scope === 'GLOBAL' && (
@@ -709,6 +708,7 @@ export function InjectionConsole() {
           {data?.candidates.length === 0 && <p>Send a prompt to measure why memories surfaced.</p>}
         </section>
       </div>
+      {receipt && <ScoreTerrain points={receipt.terrain ?? []} labels={(receipt.terrain_parameters ?? terrainParameters).map((key) => CONTROL_LABELS[key.replace('scorer.', '')] ?? key)} />}
       <section aria-label="Injection back-test history">
         <h3>Injection back-test history</h3>
         <table aria-label="Injection back-test history"><thead><tr><th>Time</th><th>Memory</th><th>Decision</th><th>Score</th></tr></thead>

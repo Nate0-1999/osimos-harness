@@ -250,7 +250,7 @@ export function learningTimelineModel(
   }
 }
 
-export function chartPolyline(points: readonly LearningChartPoint[]): string {
+export function chartPolyline(points: readonly Pick<LearningChartPoint, 'x' | 'y'>[]): string {
   return points.map((point) => `${point.x},${point.y}`).join(' ')
 }
 
