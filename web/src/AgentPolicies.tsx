@@ -70,7 +70,8 @@ export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: str
       const now = catalog?.configurations.find((item) => item.policy === value)?.model ?? (kind === 'pinned' && argument ? argument : null)
       const pick = level === undefined && role !== 'judge' ? null : [policyName(value), now === null ? null
         : shortName(catalog?.models.find((item) => item.model === now)?.name ?? modelLabel(now))].filter(Boolean).join(' · ')
-      return <fieldset key={role}>
+      const numeric = kind === 'floor' || kind === 'slope' || kind === 'budget'
+      return <fieldset key={role} className={numeric ? 'app-settings-actions' : undefined} style={numeric ? { alignItems: 'end' } : undefined}>
         <legend>{label}{pick !== null && <span className="agent-policy__pick"> · {pick}</span>}</legend>
         <label className="theme-control">Token-cost policy
           <Select aria-label={`${label} token-cost policy`} data-tooltip-detail={memoryRole ? `How Memory chooses its ${role} model for future passes.` : 'How this role\'s model is chosen. Applies to new threads and future rounds; existing choices stay fixed.'} value={kind} onChange={(event) => {
@@ -85,7 +86,7 @@ export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: str
         </label>
         {role === 'judge' && judgeNotice && <p>{judgeNotice}</p>}
         {separator >= 0 && <label>{kind === 'pinned' ? 'Model' : kind === 'floor' ? 'Intelligence floor' : kind === 'budget' ? 'Dollars per hour' : 'Price slope'}
-          <TextArea rows={2} aria-label={`${label} policy value`} data-tooltip-detail="The model id, intelligence floor, dollars per hour or price slope this policy uses. Floor: the cheapest model at or above that score. Budget: the most intelligent model the agents' measured hourly token burn can buy for that much." value={argument} onChange={(event) => setPolicies({ ...policies, [role]: `${kind}:${event.target.value}` })} />
+          <TextArea rows={numeric ? 1 : 2} cols={numeric ? 12 : undefined} aria-label={`${label} policy value`} data-tooltip-detail="The model id, intelligence floor, dollars per hour or price slope this policy uses. Floor: the cheapest model at or above that score. Budget: the most intelligent model the agents' measured hourly token burn can buy for that much." value={argument} onChange={(event) => setPolicies({ ...policies, [role]: `${kind}:${event.target.value}` })} />
         </label>}
         <div className="app-settings-actions"><Button action="save" variant="primary" type="button" data-tooltip-detail={memoryRole ? `Save the ${role} policy in Memory for future passes.` : 'Save this role\'s policy for new threads.'} onClick={() => void save(role)}>Save {label.toLowerCase()} policy</Button></div>
         {statusRole === role && <p role="status">{status}</p>}
