@@ -105,14 +105,15 @@ function DayReconciliation({ value, canCheck }: { value: ReconciliationSnapshot 
     } finally { setPending(false) }
   }
   return <div className={`spend-reconciliation${day?.drifting ? ' spend-reconciliation--drift' : ''}`} data-testid="spend-reconciliation">
-    <dl className="spend-history__totals">
-      <div><dt>Ledger today · UTC</dt><dd>{day === null ? 'Not checked' : formatDayUsd(day.ledger)}</dd></div>
-      <div><dt>OpenRouter bill today</dt><dd>{day === null ? 'Not checked' : formatDayUsd(day.broker)}</dd></div>
-      <div><dt>Drift</dt><dd>{day === null ? '—' : day.percent === null ? 'Check now to compare spend.' : `${day.percent > 0 ? '+' : ''}${formatHumanPercent(day.percent)}`}</dd></div>
-    </dl>
+    {day && <dl className="spend-history__totals">
+      <div><dt>Ledger today · UTC</dt><dd>{formatDayUsd(day.ledger)}</dd></div>
+      <div><dt>OpenRouter bill today</dt><dd>{formatDayUsd(day.broker)}</dd></div>
+      <div><dt>Drift</dt><dd>{day.percent === null ? 'Check now to compare spend.' : `${day.percent > 0 ? '+' : ''}${formatHumanPercent(day.percent)}`}</dd></div>
+    </dl>}
     <p>
-      <small title="The key may also pay for other Palaces and apps, and its bill can trail the ledger by a few minutes.">
-        {shown?.checked_at ? `Checked ${new Date(shown.checked_at).toLocaleString()}` : 'Checked once a day'}
+      <small title="Checked once a day. The key may also pay for other Palaces and apps, and its bill can trail the ledger by a few minutes.">
+        {!day && 'OpenRouter bill today (UTC) · '}
+        {shown?.checked_at ? `Checked ${new Date(shown.checked_at).toLocaleString()}` : 'Not checked yet'}
         {shown?.status === 'unavailable' && ' · OpenRouter did not answer'}
       </small>
       {canCheck && <Button action="refresh" type="button" disabled={pending} data-tooltip-detail="Read OpenRouter's bill for today now and compare it with the ledger." onClick={() => void check()}>{pending ? 'Checking…' : 'Check now'}</Button>}
