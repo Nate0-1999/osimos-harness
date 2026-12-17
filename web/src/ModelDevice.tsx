@@ -458,8 +458,7 @@ export function ModelDevice() {
       </div>
 
       {browser && <section className="model-bans" aria-label="Banned models and makers">
-        <h3>Banned models and makers</h3>
-        {Object.keys(browser.bans ?? {}).length === 0 && <p>No bans.</p>}
+        <h3>{Object.keys(browser.bans ?? {}).length === 0 ? 'No banned models or makers' : 'Banned models and makers'}</h3>
         {Object.entries(browser.bans ?? {}).map(([target, reason]) => <div key={target}>
           <p><strong>{target.replace(/^maker:/u, 'All models by ').replace(/^model:/u, '')}</strong><br />{reason}</p>
           <Button type="button" aria-label={`Lift ban on ${target}`} onClick={() => { void ban(target, false) }}>Lift ban</Button>
