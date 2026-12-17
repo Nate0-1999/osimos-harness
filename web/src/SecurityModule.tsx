@@ -91,7 +91,7 @@ export function SecurityModule() {
                 ? <tr><td colSpan={6} className="security-empty">Run a tool or sub-agent to record any context cuts here.</td></tr>
                 : cuts.map((cut, index) => (
                   <tr key={index} data-action={cut.action}>
-                    <td>{new Date(cut.at).toLocaleTimeString()}</td>
+                    <td>{new Date(cut.at).toLocaleTimeString(undefined, { hourCycle: 'h23' })}</td>
                     <td>{cut.kind === 'query' ? 'Query' : 'Sub-agent'}</td>
                     <td title={cut.agent_id}>{cut.source}</td>
                     <td>{formatHumanCount(cut.size_tokens)}</td>
