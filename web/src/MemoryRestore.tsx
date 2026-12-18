@@ -66,7 +66,7 @@ export function MemoryRestore() {
     }
   }
   return <section>
-    <h2>Memory restore</h2>
+    <h2 className="visually-hidden">Memory restore</h2>
     <div className="app-settings-actions"><Button action="restore" type="button" data-tooltip-detail="Preview a local Palace backup before restoring anything." onClick={() => void open()}>Restore memories</Button></div>
     <dialog ref={dialog} className="memory-restore-dialog" aria-labelledby="memory-restore-title">
       <h2 id="memory-restore-title">Roll back these memories?</h2>
