@@ -78,10 +78,10 @@ export function SpendReconciliation({ value, snapshot }: { value: Reconciliation
     return `${known.length === 0 && unpriced ? 'Price not reported' : formatHumanUsd(amount.toFixed(12))}${known.length > 0 && unpriced ? ' + unpriced receipts' : ''}`
   }
   return <section className="spend-history" aria-label="Spend totals">
-    <h3>Spend totals</h3>
+    <h3>Spend totals in this view</h3>
     <dl className="spend-history__totals">
-      <div><dt>Conversations in this view</dt><dd>{total(snapshot.threads)}</dd></div>
-      <div><dt>Other work in this view</dt><dd>{total(snapshot.purposes)}</dd></div>
+      <div><dt>Conversations</dt><dd>{total(snapshot.threads)}</dd></div>
+      <div><dt>Other work</dt><dd>{total(snapshot.purposes)}</dd></div>
     </dl>
     <DayReconciliation value={value} canCheck={snapshot.can_record_invoice === true} />
   </section>
