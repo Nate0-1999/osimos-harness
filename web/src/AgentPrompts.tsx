@@ -108,7 +108,7 @@ export function AgentPrompts() {
       <Select className="prompt-picker" aria-label="Choose an agent" value={selection} onChange={e => select(e.target.value)}>
         {sides.map(s => <optgroup key={s} label={labels[s]}>{agents(s).map(name => <option key={name} value={s + '/' + name}>{name}</option>)}</optgroup>)}
       </Select>
-      <small>{labels[side]}</small><h2>{agent}</h2>
+      <h2>{labels[side]} · {agent}</h2>
       {roles[agent] && <AgentPolicies key={agent} roleFilter={roles[agent]} />}
       <h3>Prompts</h3>
       {memoryAvailable && agent === 'Chat' && <Button onClick={() => { select('memory/Memory injection'); setOpen('inject.intro') }}>View recalled memory instructions</Button>}
