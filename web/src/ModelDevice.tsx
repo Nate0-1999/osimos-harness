@@ -80,14 +80,14 @@ function catalogMessage(browser: ModelBrowser): string | undefined {
   return browser.unavailable
 }
 
-function StrategyReadout({ browser }: { browser: ModelBrowser }) {
+function StrategyReadout({ browser, showMeaning = true }: { browser: ModelBrowser, showMeaning?: boolean }) {
   const choice = policyInForce(browser, null)
   const id = choice?.model ?? browser.last_pick?.model ?? null
   const entry = browser.models.find((item) => item.model === id)
   return <div className="model-strategy-readout">
     <small>New conversations</small>
     <strong>{policyName(browser.chat_policy)} · {entry ? shortName(entry.name) : id ? modelLabel(id) : 'No pick yet'}</strong>
-    <p>{strategyMeaning(browser.chat_policy)}</p>
+    {showMeaning && <p>{strategyMeaning(browser.chat_policy)}</p>}
     {browser.requested_policy && browser.requested_policy !== browser.chat_policy && <p>Your pinned model is banned. This strategy chooses while the ban is in place.</p>}
     {browser.last_pick && <small>Pick last changed {pickDate(browser.last_pick.changed)}</small>}
     {browser.last_pick && !browser.unavailable && <small>Offline pick saved {pickDate(browser.last_pick.checked)}</small>}
@@ -420,7 +420,8 @@ export function ModelDevice() {
         </div>
       </header>
 
-      {browser && <StrategyReadout browser={browser} />}
+      {browser && <StrategyReadout browser={browser}
+        showMeaning={subscription || !browser.configurations.some(item => item.policy === browser.chat_policy)} />}
       <div className="model-device__truth">
         <span>Model in use</span>
         <strong data-testid="model-device-resolved" title={resolved ?? undefined}>{subscription ? modelLabel(resolved) : inUse ? shortName(inUse.name) : resolved ?? 'No conversation model yet'}</strong>
