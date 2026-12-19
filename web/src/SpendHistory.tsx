@@ -168,7 +168,7 @@ export function CacheHistory({ snapshot, threadNames }: { snapshot: SpendTableSn
           return <tr key={`${message.prompt_id ?? 'unattributed'}:${message.model ?? ''}`}>
             <th title={`${message.prompt_id ?? 'Prompt identity not recorded'}${message.model ? ` · ${message.model}` : ''}`}>{message.prompt_id === null ? 'Unattributed' : index + 1} · {new Date(message.first_request_at).toLocaleTimeString()}</th>
             <td>{formatHumanQuantity(message.fresh_tokens)}</td><td>{formatHumanQuantity(message.cached_tokens)}</td><td>{formatHumanQuantity(message.cache_write_tokens)}</td>
-            <td>{percent === null ? 'No input' : <><meter min="0" max="100" value={percent} aria-label={`Message ${index + 1} cache reuse`} /> {percent.toFixed(1)}%</>}</td>
+            <td>{percent === null ? 'No input' : <><meter min="0" max="100" value={percent} aria-label={`Message ${index + 1} cache reuse`} /> <span style={{ display: 'inline-block', minWidth: '6ch' }}>{percent.toFixed(1)}%</span></>}</td>
             <td>{message.saved_usd === null ? '—' : formatHumanUsd(message.saved_usd)}</td>
           </tr>
         })}</tbody>
