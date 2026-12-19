@@ -678,20 +678,20 @@ export function ModelDevice() {
         </Button>
       </dialog>
 
-      <div className="model-device__history">
+      {live && live.changes.length > 0 && <div className="model-device__history">
         <label htmlFor="model-device-history">Control history</label>
         <input
           id="model-device-history"
           type="range"
           data-tooltip-detail="Scrub back through this conversation's control changes."
           min={0}
-          max={live?.changes.length ?? 0}
+          max={live.changes.length}
           value={historyIndex}
-          disabled={scope === 'GLOBAL' || (live?.changes.length ?? 0) === 0}
+          disabled={scope === 'GLOBAL'}
           onChange={(event) => { void scrub(Number(event.target.value)) }}
         />
-        <span>{historyIndex === (live?.changes.length ?? 0) ? 'Now' : `${historyIndex} / ${live?.changes.length ?? 0}`}</span>
-      </div>
+        <span>{historyIndex === live.changes.length ? 'Now' : `${historyIndex} / ${live.changes.length}`}</span>
+      </div>}
 
     </section>
   )
