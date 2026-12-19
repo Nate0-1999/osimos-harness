@@ -88,7 +88,7 @@ export function JobsModule() {
     {snapshot?.result_notices?.map(notice => <p role="status" key={notice}>{notice}</p>)}
     {Object.keys(tiers).length > 1 && <div className="jobs-scroll"><table aria-label="Workflow tiers">
       <thead><tr><th>Workflow</th>{Object.keys(tiers).map(tier => <th key={tier}>{tier}</th>)}</tr></thead>
-      <tbody>{Array.from(new Set(Object.values(tiers).flatMap(tier => Object.keys(tier.workflows)))).filter(name => !selectedJob || name === selectedJob.definition.name).map(name => <tr key={name}>
+      <tbody>{Array.from(new Set(Object.values(tiers).flatMap(tier => Object.keys(tier.workflows)))).filter(name => !selectedJob || name === selectedJob.definition.name).map(name => <tr key={name} style={{ verticalAlign: 'top' }}>
         <td>{name}</td>{Object.entries(tiers).map(([tier, state]) => {
           const release = state.workflows[name]
           const canPush = tier !== 'local' && !state.error && !!snapshot?.jobs.some(job => job.definition.name === name && job.definition.bundle)
