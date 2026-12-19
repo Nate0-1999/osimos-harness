@@ -17,7 +17,7 @@ const roles: Record<string, string> = {
 }
 
 export function PromptComparison({ diff }: { diff: Prompt['diff'] }) {
-  return <div className="prompt-diff">
+  return <div className="prompt-diff" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))' }}>
       <div><strong>− My active prompt</strong><pre>{diff.map(([op, value], i) =>
         op === 'removed' ? <del key={i}>{value}</del> : op === 'same' ? value : null)}</pre></div>
       <div><strong>+ Current default</strong><pre>{diff.map(([op, value], i) =>
