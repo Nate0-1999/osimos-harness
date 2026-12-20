@@ -119,7 +119,9 @@ export function AgentPrompts() {
         || (agent === 'Symphony judge' && ['symphony.components', 'symphony.context'].includes(p.id))).map(p =>
         <div className="prompt-row" key={p.id}>
           <button type="button" className="prompt-toggle" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
-            <span>{open === p.id ? '▾' : '▸'} &nbsp;{p.name}</span><small>{p.newer_default ? 'Newer default' : p.edited ? 'Edited' : p.editable ? 'Default' : 'Fixed'}</small>
+            <span>{open === p.id ? '▾' : '▸'} &nbsp;{p.name}</span>
+            <small>{p.newer_default ? 'Newer default' : p.edited ? 'Edited' : !p.editable ? 'Fixed' :
+              <span className={open === p.id ? undefined : 'visually-hidden'}>Default</span>}</small>
           </button>
           {open === p.id && <PromptEditor prompt={p} side={side} saved={saved} />}
         </div>)}
