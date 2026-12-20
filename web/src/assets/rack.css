@@ -1112,6 +1112,18 @@ button.rack-module__resize-handle--nw {
 .model-config > svg { grid-row: span 4; }
 .model-config > span { grid-column: 2; max-width: 100%; }
 
+@media (min-width: 48rem) {
+  .model-config { grid-template-columns: auto minmax(0, 1fr) 36%; grid-auto-flow: column; }
+  .model-config > svg { grid-row: span 2; }
+  .model-config > :is(.model-config__model, .model-config__price) {
+    grid-column: 3;
+    justify-self: end;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .model-config__model,
 .model-row__name {
   overflow: hidden;
