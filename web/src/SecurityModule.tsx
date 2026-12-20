@@ -54,6 +54,8 @@ export function SecurityModule() {
   const threadShare = rack.selectedThreadId ? snapshot?.shares[rack.selectedThreadId] ?? null : null
   const share = threadShare ?? Object.values(snapshot?.shares ?? {}).at(-1) ?? null
   const cuts = snapshot?.cuts.slice().reverse() ?? []
+  const showShare = !share || !cuts.length || cuts.some(cut =>
+    cut.share.tokens !== share.tokens || cut.share.percent !== share.percent)
   const sendBacks = cuts.filter((cut) => cut.action === 'send_back').length
 
   return (
@@ -85,7 +87,7 @@ export function SecurityModule() {
       {snapshot && (
         <div className="security-scroll">
           <table data-testid="security-cuts">
-            <thead><tr><th>When</th><th>Kind</th><th>Source</th><th>Size</th><th>Share</th><th>Action</th></tr></thead>
+            <thead><tr><th>When</th><th>Kind</th><th>Source</th><th>Size</th>{showShare && <th>Share</th>}<th>Action</th></tr></thead>
             <tbody>
               {cuts.length === 0
                 ? <tr><td colSpan={6} className="security-empty">Run a tool or sub-agent to record any context cuts here.</td></tr>
@@ -95,7 +97,7 @@ export function SecurityModule() {
                     <td>{cut.kind === 'query' ? 'Query' : 'Sub-agent'}</td>
                     <td title={cut.agent_id}>{cut.source}</td>
                     <td>{formatHumanCount(cut.size_tokens)}</td>
-                    <td>{formatHumanCount(cut.share.tokens)} · {formatHumanPercent(cut.share.percent)}</td>
+                    {showShare && <td>{formatHumanCount(cut.share.tokens)} · {formatHumanPercent(cut.share.percent)}</td>}
                     <td>
                       {cut.action === 'cut'
                         ? 'Cut · head delivered'
