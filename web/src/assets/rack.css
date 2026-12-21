@@ -3163,6 +3163,22 @@ button.rack-module__resize-handle--nw {
   border-top: 1px solid var(--line);
 }
 
+.app-settings-panel section:has(> .theme-control) {
+  flex-flow: row wrap;
+}
+
+.app-settings-panel section:has(> .theme-control) > h2 {
+  flex-basis: 100%;
+}
+
+.app-settings-panel section > .theme-control {
+  flex: auto;
+}
+
+.app-settings-panel section > .theme-control select {
+  max-width: 100%;
+}
+
 .app-settings-panel .theme-control {
   justify-content: space-between;
 }
