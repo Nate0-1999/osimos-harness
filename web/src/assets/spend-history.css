@@ -40,5 +40,7 @@
 header.spend-strip__summary { height: 100%; padding: 0 2.4rem 0 0.6rem; }
 .spend-strip__summary strong { color: var(--ink); letter-spacing: 0.08em; text-transform: uppercase; }
 .spend-strip__drift { overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
-.spend-reconciliation p { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.spend-reconciliation, .spend-reconciliation p { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.spend-reconciliation dl { margin: 0; }
+.spend-reconciliation [role="status"] { flex-basis: 100%; }
 .spend-reconciliation--drift dd { color: var(--danger); }
