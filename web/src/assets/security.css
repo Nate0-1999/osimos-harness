@@ -1,8 +1,7 @@
 .security-instrument { box-sizing: border-box; min-height: 100%; padding: 1.2rem; background: var(--surface-deep); color: var(--ink); }
-.security-instrument header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.security-instrument header, .security-shares { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1.2rem; margin: 0; }
 .security-instrument small, .security-instrument dt, .security-instrument th { display: block; color: var(--muted); font: var(--text-xs) var(--data-font); text-transform: uppercase; letter-spacing: .08em; }
-.security-shares { display: flex; gap: 1.2rem; margin: 0; }
-.security-shares dd { margin: .2rem 0 0; white-space: nowrap; }
+.security-shares > div { display: flex; align-items: baseline; gap: .5rem; }
 .security-scroll { overflow: auto; }
 .security-instrument table { width: 100%; border-collapse: collapse; text-align: left; font: var(--text-md) var(--data-font); }
 .security-instrument th { display: table-cell; font-weight: normal; }
