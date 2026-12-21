@@ -3865,9 +3865,10 @@ button.rack-module__resize-handle--nw {
   margin: 0.5rem 0 0.5rem 0.7rem;
 }
 
-.palace-health-report dl > div {
+.palace-health-report dl {
   display: flex;
-  gap: 0.7rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
 }
 
 .palace-health-report pre {
