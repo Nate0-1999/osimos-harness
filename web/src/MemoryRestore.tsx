@@ -69,14 +69,14 @@ export function MemoryRestore() {
     <h2>Memory restore</h2>
     <div className="app-settings-actions"><Button action="restore" type="button" data-tooltip-detail="Preview a local Palace backup before restoring anything." onClick={() => void open()}>Restore memories</Button></div>
     <dialog ref={dialog} className="memory-restore-dialog" aria-labelledby="memory-restore-title">
-      <h2 id="memory-restore-title">Roll back these memories?</h2>
+      <h2 id="memory-restore-title">Restore memories</h2>
       {backups?.length === 0 && <p>Run <code>osimos backup</code> to add a backup.</p>}
       {backups !== null && backups.length > 0 && <label>Backup <Select data-tooltip-detail="The backup to roll back to, newest first." value={backup} disabled={busy} onChange={(event) => {
         setBackup(event.target.value); setPreview(null); setError(''); setCopyStatus('')
       }}>{backups.map((item) => <option key={item.backup_id} value={item.backup_id}>
         {new Date(item.created_at).toLocaleString()} · {item.reason === 'manual' ? 'manual' : 'before an update'}
       </option>)}</Select></label>}
-      {backups !== null && backups.length > 0 && <Button action="preview" type="button" data-tooltip-detail="Show what this backup would change. Nothing is restored yet." disabled={busy || !backup.trim()} onClick={() => void inspect()}>{busy ? 'Inspecting…' : 'Preview memories'}</Button>}
+      {backups !== null && backups.length > 0 && <Button action="preview" type="button" aria-label={busy ? 'Inspecting…' : 'Preview memories'} data-tooltip-detail="Show what this backup would change. Nothing is restored yet." disabled={busy || !backup.trim()} onClick={() => void inspect()}>{busy ? 'Inspecting…' : 'Preview'}</Button>}
       {error && <p role="alert">{error}</p>}
       {preview && <>
         {([
@@ -102,7 +102,7 @@ export function MemoryRestore() {
         {copyStatus && <p role="status">{copyStatus}</p>}
         <p>Restoring uses a command so Osimos stays stopped while the Palace is replaced.</p>
       </>}
-      <Button action="close" type="button" data-tooltip-detail="Close without restoring anything." onClick={() => dialog.current?.close()} />
+      <Button action="close" iconOnly type="button" data-tooltip-detail="Close without restoring anything." onClick={() => dialog.current?.close()} />
     </dialog>
   </section>
 }
