@@ -1167,14 +1167,29 @@ button.rack-module__resize-handle--nw {
 .model-row__pick,
 .model-row--head {
   display: grid;
-  grid-template-columns: minmax(10rem, 1fr) 4rem 10rem 5rem;
+  grid-template-columns: minmax(0, 1fr) 4rem 10rem 5rem;
   align-items: baseline;
   gap: .75rem;
 }
 
-.model-row--head {
-  grid-template-columns: minmax(10rem, 1fr) 4rem 10rem 5rem var(--control-height);
-  padding: .3rem 0;
+.model-row--head { padding: .3rem 0; }
+
+@media (min-width: 48rem) {
+  .model-browser {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: .5rem;
+    align-content: start;
+  }
+
+  .model-browser > :not(.model-row--head) { grid-column: 1 / -1; }
+  .model-browser > .model-row--head > :last-child { display: none; }
+  .model-browser > ul,
+  .model-browser > ul > .model-row {
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+  .model-browser > ul > .model-row { grid-column: 1 / -1; }
 }
 
 .model-row__pick {
