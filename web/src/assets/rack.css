@@ -1296,7 +1296,17 @@ button.rack-module__resize-handle--nw {
   margin-top: .9rem;
 }
 .curator-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
-.curator-growth { margin: 1rem 0; }
+.curator-growth { margin: 1rem 0.65rem; }
+.curator-growth figcaption { display: flex; flex-wrap: wrap; gap: .75rem; }
+.curator-growth:has(svg) figcaption span::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: .35rem;
+  vertical-align: middle;
+  border-top: 2px solid var(--accent);
+}
+.curator-growth figcaption span:last-child::before { border-top: 2px dashed currentColor; }
 .curator-growth svg { display: block; width: 100%; max-height: 12rem; }
 .curator-growth th, .curator-growth td { padding: .35rem .75rem .35rem 0; text-align: left; }
 .curator-comparison blockquote { margin: 0 0 1rem; padding: .75rem; border-left: 1px solid var(--accent); }
