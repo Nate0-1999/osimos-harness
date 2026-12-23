@@ -71,7 +71,7 @@ export function AgentPolicies({ level, browser, roleFilter }: { roleFilter?: str
       const pick = level === undefined && role !== 'judge' ? null : [policyName(value), now === null ? null
         : shortName(catalog?.models.find((item) => item.model === now)?.name ?? modelLabel(now))].filter(Boolean).join(' · ')
       return <fieldset key={role}>
-        <legend>{label}{pick !== null && <span className="agent-policy__pick"> · {pick}</span>}</legend>
+        <legend className={roleFilter && pick === null ? 'visually-hidden' : undefined}>{label}{pick !== null && <span className="agent-policy__pick"> · {pick}</span>}</legend>
         <label className="theme-control">Token-cost policy
           <Select aria-label={`${label} token-cost policy`} data-tooltip-detail={memoryRole ? `How Memory chooses its ${role} model for future passes.` : 'How this role\'s model is chosen. Applies to new threads and future rounds; existing choices stay fixed.'} value={kind} onChange={(event) => {
             const next = event.target.value

@@ -4084,7 +4084,8 @@ details:not([open]) > .agent-policy-settings { display: none; } /* closed means 
 .prompt-role > small, .prompt-toggle small { color: var(--dim); }
 .prompt-role > h2 { margin: .25rem 0 .6rem; font-size: var(--text-lg); }
 .prompt-role > .kit-select-wrap { display: none; }
-.prompt-role .agent-policy-settings fieldset { margin: 0; }
+.prompt-role .agent-policy-settings fieldset { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.prompt-role .agent-policy-settings .theme-control { justify-content: start; }
 .prompt-role .agent-policy-settings p:empty { display: none; }
 .prompt-role h3 { margin: 1rem 0 .5rem; }
 .prompt-row { border-top: 1px solid var(--line); }
