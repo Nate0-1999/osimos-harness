@@ -62,9 +62,13 @@ export function JobsModule() {
   }
   const selectedJob = snapshot?.jobs.find(job => job.job_id === selected)
   const runs = snapshot?.runs.filter(run => run.job_id === selected).sort((a, b) => b.started_at.localeCompare(a.started_at)) ?? []
+  const empty = snapshot?.jobs.length === 0 && !snapshot.palace_unavailable
   return <section className="jobs-instrument" aria-label="Jobs monitor">
-    <header><h1>Jobs</h1>
-      <Button action="import" type="button" data-tooltip-detail="Load a saved workflow from a JSON file." disabled={busy} onClick={() => file.current?.click()}>Import recipe</Button>
+    <header><h1 className={empty ? 'visually-hidden' : undefined}>Jobs</h1>
+      <Button action="import" type="button" disabled={busy} onClick={() => file.current?.click()}
+        data-tooltip-detail={empty ? 'Add a job from a JSON file. Save a recipe with osimos jobs save recipe.json; include its prompt, folder, model policy, tools, memory scope, budget and exit check.' : 'Load a saved workflow from a JSON file.'}>
+        Import recipe
+      </Button>
       <input hidden ref={file} type="file" accept=".json,application/json" onChange={async event => {
         const selectedFile = event.target.files?.[0]
         event.target.value = ''
@@ -101,7 +105,7 @@ export function JobsModule() {
         })}
       </tr>)}</tbody>
     </table></div>}
-    {!snapshot ? !loadFailure && <p role="status">Loading jobs…</p> : snapshot.palace_unavailable ? null : snapshot.jobs.length === 0 ? <p title="Save a recipe with osimos jobs save recipe.json; include its prompt, folder, model policy, tools, memory scope, budget and exit check.">Import a recipe to add a job.</p> : <div className="jobs-scroll"><table>
+    {!snapshot ? !loadFailure && <p role="status">Loading jobs…</p> : snapshot.palace_unavailable || empty ? null : <div className="jobs-scroll"><table>
       <thead><tr><th>Workflow</th><th>Next run</th><th>Last run</th><th>State</th><th>Spend</th><th>Exit verdict</th><th>Run</th></tr></thead>
       {snapshot.jobs.map(job => {
         const history = snapshot.runs.filter(run => run.job_id === job.job_id).sort((a, b) => b.started_at.localeCompare(a.started_at))
