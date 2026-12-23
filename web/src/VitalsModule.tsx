@@ -187,9 +187,11 @@ export function VitalsModule() {
           </table>
         </div>
       )}
-      <SpendDaily snapshot={snapshot} />
-      <SpendReceipts snapshot={snapshot} />
-      <CacheHistory snapshot={snapshot} threadNames={threadNames} />
+      {(rowCount > 0 || snapshot.days.length > 0 || snapshot.receipts.length > 0 || snapshot.messages.length > 0) && <>
+        <SpendDaily snapshot={snapshot} />
+        <SpendReceipts snapshot={snapshot} />
+        <CacheHistory snapshot={snapshot} threadNames={threadNames} />
+      </>}
     </section>
   )
 }
