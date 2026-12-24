@@ -991,11 +991,12 @@ button.rack-module__resize-handle--nw {
 .model-strategy-readout p, .model-bans p { margin: 0; }
 .model-switch__list .model-strategy-readout { padding-inline: .75rem; }
 .model-switch__outage { display: block; white-space: normal; }
-.model-bans { margin-block: 1rem; }
+.model-bans { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: .75rem; width: fit-content; max-width: 100%; margin-block: 1rem; }
+.model-bans > * { grid-column: 1 / -1; }
 .model-bans h3 { margin: 0; }
-.model-bans > div { display: flex; align-items: center; gap: .75rem; padding-block: .35rem; }
-.model-bans select { min-width: 0; max-width: 100%; flex: 1; }
-.model-bans button { flex: none; }
+.model-bans > div { display: grid; grid-template-columns: subgrid; align-items: center; padding-block: .35rem; overflow-wrap: anywhere; }
+.model-bans .kit-select-wrap { min-width: 0; }
+.model-bans button { justify-self: start; }
 
 .model-device__truth strong {
   flex: 1 1 16rem;
