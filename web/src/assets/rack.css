@@ -1299,6 +1299,16 @@ button.rack-module__resize-handle--nw {
 .curator-growth { margin: 1rem 0; }
 .curator-growth svg { display: block; width: 100%; max-height: 12rem; }
 .curator-growth th, .curator-growth td { padding: .35rem .75rem .35rem 0; text-align: left; }
+@media (min-width: 52rem) {
+  .curator-growth:has(svg):has(details[open]) {
+    display: grid;
+    grid-template-columns: 1fr 24rem;
+    grid-template-rows: auto 1fr;
+    column-gap: 1.25rem;
+    margin-inline: .65rem;
+  }
+  .curator-growth details[open] { grid-area: 1 / 2 / 3; }
+}
 .curator-comparison blockquote { margin: 0 0 1rem; padding: .75rem; border-left: 1px solid var(--accent); }
 .curator-proposals textarea { display: block; width: 100%; min-height: 6rem; margin: .5rem 0; }
 
