@@ -95,7 +95,7 @@ export function SecurityModule() {
                     <td>{cut.kind === 'query' ? 'Query' : 'Sub-agent'}</td>
                     <td title={cut.agent_id}>{cut.source}</td>
                     <td>{formatHumanCount(cut.size_tokens)}</td>
-                    <td>{formatHumanCount(cut.share.tokens)} · {formatHumanPercent(cut.share.percent)}</td>
+                    <td>{formatHumanCount(cut.share.tokens)} · <span className="security-percent">{formatHumanPercent(cut.share.percent)}</span></td>
                     <td>
                       {cut.action === 'cut'
                         ? 'Cut · head delivered'

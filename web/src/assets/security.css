@@ -7,6 +7,8 @@
 .security-instrument table { width: 100%; border-collapse: collapse; text-align: left; font: var(--text-md) var(--data-font); }
 .security-instrument th { display: table-cell; font-weight: normal; }
 .security-instrument td, .security-instrument th { padding: .6rem .5rem; border-bottom: 1px solid var(--line); }
+.security-instrument tr > :is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.security-percent { display: inline-block; min-width: 5ch; }
 .security-instrument [data-action=cut] td:last-child { color: var(--danger); }
 .security-instrument [role=alert] { color: var(--danger); }
 .security-empty { color: var(--muted); }
