@@ -95,8 +95,10 @@ export function JobsModule() {
           const canPromote = tier !== 'local' && tier !== 'stage' && !state.error && tiers.stage?.workflows[name]?.proven && tiers.stage.workflows[name].enabled
           return <td key={tier}><code title={release?.digest ?? undefined}>{release?.digest?.slice(7, 19) ?? '—'}</code><small>{state.error ? serverMessage(state.error, 'Delivery could not be read. Reload to try again.') : (release ? `${release.verdict} · ${release.enabled ? 'enabled' : 'paused'}` : 'Push a bundle to add a release.')}</small>
             {release?.attempted_digest && release.attempted_digest !== release.digest && <small>Last proof: {release.attempted_digest.slice(7, 19)}</small>}
-            {canPush && <Button type="button" disabled={busy} data-tooltip-detail="Send this local bundle; enable only after its proof passes." onClick={() => void act({ type: 'jobs.deliver', workflow: name, target: tier, action: 'push' })}>Push to {tier}</Button>}
-            {canPromote && <Button type="button" disabled={busy} data-tooltip-detail="Send the exact bundle proven on stage; prove it again here." onClick={() => void act({ type: 'jobs.deliver', workflow: name, target: tier, action: 'promote' })}>Promote to {tier}</Button>}
+            {(canPush || canPromote) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.25rem' }}>
+              {canPush && <Button type="button" disabled={busy} aria-label={`Push to ${tier}`} data-tooltip-detail="Send this local bundle; enable only after its proof passes." onClick={() => void act({ type: 'jobs.deliver', workflow: name, target: tier, action: 'push' })}>Push</Button>}
+              {canPromote && <Button type="button" disabled={busy} aria-label={`Promote to ${tier}`} data-tooltip-detail="Send the exact bundle proven on stage; prove it again here." onClick={() => void act({ type: 'jobs.deliver', workflow: name, target: tier, action: 'promote' })}>Promote</Button>}
+            </div>}
           </td>
         })}
       </tr>)}</tbody>
