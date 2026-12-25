@@ -84,7 +84,7 @@ export function MemoryRestore() {
           ['Memories lost', preview.manifest.memories_lost],
           ['Edits reverted', preview.manifest.edits_reverted],
           ['Pins undone', preview.manifest.pins_undone],
-        ] as const).map(([heading, memories]) => <section key={heading}>
+        ] as const).map(([heading, memories]) => <section key={heading} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(15rem, 100%), 1fr))', alignItems: 'baseline' }}>
           <h3>{heading} · {memories.length}</h3>
           {memories.length === 0 ? <p>Choose a backup with changes to fill this list.</p> : <ul>{memories.map((memory) => <li key={memory.memory_id}>
             <strong>{memory.label}</strong>
