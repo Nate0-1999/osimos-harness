@@ -23,6 +23,8 @@
 /* FL-160: spend per minute, one graph per series on one scale. */
 .spend-lines { display: grid; gap: 0.35rem; padding: 0.35rem 0.6rem 0.5rem; }
 .spend-lines__controls { display: flex; gap: 0.75rem; align-items: center; font-size: var(--text-sm); color: var(--muted); }
+.spend-table:not(.spend-table--collapsed) .spend-lines__controls { flex-wrap: wrap; }
+.spend-lines__controls .spend-table__toolbar { padding: 0.25rem 0; border: 0; flex-wrap: wrap; }
 .spend-lines__graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; }
 .spend-lines figure { margin: 0; min-width: 0; }
 .spend-lines figcaption { display: flex; justify-content: space-between; gap: 0.5rem; font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }

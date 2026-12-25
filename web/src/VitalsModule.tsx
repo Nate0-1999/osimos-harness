@@ -121,15 +121,14 @@ export function VitalsModule() {
 
   return (
     <section className="spend-table" aria-label="Spend">
-      <div className="spend-table__toolbar">
+      <SpendLines snapshot={snapshot} window={window} onWindowChange={setWindow} lead={<div className="spend-table__toolbar">
         <p><span>As of {formatTime(snapshot.as_of)}</span></p>
         <div aria-live="polite">
           {phase === 'failed' && <span role="alert">Spend couldn’t refresh.</span>}
           {phase === 'refreshing' && <span>Refreshing…</span>}
           <Button action="refresh" type="button" data-tooltip-detail="Read the latest spend now." onClick={refresh}>Refresh</Button>
         </div>
-      </div>
-      <SpendLines snapshot={snapshot} window={window} onWindowChange={setWindow} />
+      </div>} />
       <SpendReconciliation value={reconciliation} snapshot={snapshot} />
       {scope === 'GLOBAL' && snapshot.can_record_invoice && <InfrastructureInvoiceForm onSaved={refresh} />}
       {rowCount === 0 ? (
