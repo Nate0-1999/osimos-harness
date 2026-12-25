@@ -235,7 +235,7 @@ export function ModelDevice() {
   const [view, setView] = useState<ParameterSnapshot | null>(null)
   const [historyIndex, setHistoryIndex] = useState(0)
   const [drafts, setDrafts] = useState<Record<string, number>>({})
-  const [status, setStatus] = useState('Ready')
+  const [status, setStatus] = useState('')
   const [browser, setBrowser] = useState<ModelBrowser | null>(null)
   const [browserError, setBrowserError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -337,6 +337,7 @@ export function ModelDevice() {
   )
   const effort = descriptors.find((item) => item.id === 'model.effort')
   const resolved = view?.resolved_model ?? null
+  const modelStatus = scope === 'GLOBAL' ? 'Provider defaults · read only' : status
   const inUse = browser?.models.find((item) => item.model === resolved)
   const subscription = resolved?.startsWith('subscription:') === true
   const StrategyRail = subscription ? 'details' : 'section'
@@ -421,9 +422,11 @@ export function ModelDevice() {
       </header>
 
       {browser && <StrategyReadout browser={browser} />}
-      <div className="model-device__truth">
-        <span>Model in use</span>
-        <strong data-testid="model-device-resolved" title={resolved ?? undefined}>{subscription ? modelLabel(resolved) : inUse ? shortName(inUse.name) : resolved ?? 'No conversation model yet'}</strong>
+      <div className={resolved === null ? 'model-device__header' : 'model-device__truth'}>
+        {resolved === null ? <small data-testid="model-device-resolved">No conversation model yet</small> : <>
+          <span>Model in use</span>
+          <strong data-testid="model-device-resolved" title={resolved}>{subscription ? modelLabel(resolved) : inUse ? shortName(inUse.name) : resolved}</strong>
+        </>}
         {effort !== undefined && inUse?.reasoning === true && (
           <label className="model-effort" htmlFor="model-device-effort">
             <span>Thinking</span>
@@ -454,7 +457,7 @@ export function ModelDevice() {
           </Button>
         )}
         {!subscription && resolved !== null && browser !== null && <details><summary>Model details</summary><p className="model-summary" data-testid="model-summary">{summary}</p></details>}
-        {(resolved !== null || !browser?.unavailable) && <small>{scope === 'GLOBAL' ? 'Provider defaults · read only' : status}</small>}
+        {modelStatus && (resolved !== null || !browser?.unavailable) && <small>{modelStatus}</small>}
       </div>
 
       {browser && <section className="model-bans" aria-label="Banned models and makers">
